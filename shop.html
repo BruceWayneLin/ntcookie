@@ -13,7 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/app.css?v=1125b">
 <link rel="stylesheet" href="css/shop-tiles.css?v=1011">
-<link rel="stylesheet" href="css/storefront.css?v=1129a">
+<link rel="stylesheet" href="css/storefront.css?v=1129b">
 <style>/* 11-23 j: a category card made from its first photo: the small line under its name */
 .store-category-sub { color: var(--store-muted); font: 600 .875rem/1.35 var(--serif); }
 </style>
@@ -95,8 +95,8 @@
   </div>
   <form method="dialog"><button type="submit" autofocus>關閉</button></form>
 </dialog>
-<script src="js/config.js?v=1129a"></script>
-<script src="js/app.js?v=1129a"></script>
+<script src="js/config.js?v=1129b"></script>
+<script src="js/app.js?v=1129b"></script>
 <script src="js/shop-tiles.js?v=1123k"></script>
 <script src="js/shop.js?v=1123k"></script>
 <script>
@@ -166,41 +166,44 @@
   // 11-29：搜尋所有商品。打字時分類格子先收起來，換成結果；每個結果直接連到那個商品的頁面。只搜客人看得到的（上架、分類沒被店家隱藏）
   const qIn = NTC.$('#store-q'); const qX = NTC.$('#store-q-x'); const results = NTC.$('#store-results');
   const norm = (v) => String(v || '').normalize('NFKC').toLowerCase().replace(/\s+/g, '');
-  let index = null;
+  let index = null; let loadFailed = false;
   function buildSearch(c, shown) {
-    const keys = new Set(shown.map((t) => t.key)); const S = c.settings; const P = c.products.filter((p) => p.active !== false);
+    const keys = new Set(shown.map((t) => t.key)); const S = c.settings; const P = c.products.filter((p) => p.active);
     const series = (S.cookie && S.cookie.series || []).filter((s) => (s.groups || []).some((g) => keys.has(`g-${g}`)));
     const sMap = new Map(series.map((s) => [s.id, s])); const cats = new Map((S.categories || []).map((x) => [x.id, x]));
+    const gName = new Map(((S.cookie && S.cookie.groups) || []).map((g) => [g.id, g.name]));
+    const sKw = (s) => [(s.groups || []).map((g) => gName.get(g) || '').join(' '), s.keywords || '', (s.lines || []).join(' '), s.desc || ''].join(' '); // 關鍵字：分類名（卡通・收涎…）、店主的關鍵字、小字、描述
     const rows = [];
     for (const s of series) { const n = P.filter((p) => p.category === 'cookie' && p.series === s.id).length; if (!n) continue;
-      rows.push({ name: s.name, sub: `造型餅乾系列・${n} 款`, photo: (s.photos && s.photos[0]) || s.photo || (P.find((p) => p.series === s.id && p.photo) || {}).photo, href: `cookies.html?s=${encodeURIComponent(s.id)}`, series: true }); }
+      rows.push({ name: s.name, sub: `造型餅乾系列・${n} 款`, photo: (s.photos && s.photos[0]) || s.photo || (P.find((p) => p.series === s.id && p.photo) || {}).photo, href: `cookies.html?s=${encodeURIComponent(s.id)}`, series: true, kw: sKw(s) }); }
     for (const p of P) {
-      let sub = ''; let href = '';
-      if (p.category === 'cookie') { const s = sMap.get(p.series); if (!s) continue; sub = s.name; href = `cookies.html?s=${encodeURIComponent(s.id)}`; }
+      let sub = ''; let href = ''; let kw = `${p.keywords || ''} ${p.desc || ''}`;
+      if (p.category === 'cookie') { const s = sMap.get(p.series); if (!s) continue; sub = s.name; href = `cookies.html?s=${encodeURIComponent(s.id)}`; } // 分類名、系列的關鍵字只比對系列那一列，不然「收涎」會跳出幾百片
       else if (p.category === 'canele') { if (!keys.has('canele')) continue; sub = '可麗露・單一口味禮盒'; href = 'canele.html'; }
       else if (p.category === 'meringue') { if (!keys.has('meringue')) continue; const bag = p.unit === '包'; sub = `馬林糖一口酥・${bag ? '大包裝' : '小罐'}`; href = bag ? 'meringue-bags.html' : 'meringue.html'; }
       else { const k = cats.get(p.category); if (!k || !keys.has(`c-${k.id}`)) continue; sub = k.name; href = `category.html?c=${encodeURIComponent(k.id)}`; }
-      rows.push({ name: p.name, sub, photo: p.photo || p.card, price: p.price, unit: p.unit, soldOut: p.soldOut, href });
+      rows.push({ name: p.name, sub, photo: p.photo || p.card, price: p.price, unit: p.unit, soldOut: p.soldOut, href, kw });
     }
-    rows.forEach((r) => { r.n = norm(r.name); r.h = norm(`${r.name} ${r.sub}`); });
+    rows.forEach((r) => { r.n = norm(r.name); r.h = norm(`${r.name} ${r.sub} ${r.kw || ''}`); });
     index = rows; if (qIn.value.trim()) search();
   }
   function search() {
     const q = qIn.value.trim(); qX.hidden = !q;
     const on = !!q; results.hidden = !on; collections.hidden = on; if (on) filters.hidden = true; else paintFilters();
     if (!on) return;
-    if (!index) { results.innerHTML = '<p class="sr-empty">商品載入中…</p>'; return; }
+    if (!index) { results.innerHTML = `<p class="sr-empty">${loadFailed ? '商品載入失敗，請重新整理這一頁' : '商品載入中…'}</p>`; return; }
     const terms = q.split(/\s+/).map(norm).filter(Boolean);
     const hits = index.filter((r) => terms.every((t) => r.h.includes(t)))
-      .map((r) => ({ r, score: (r.series ? 0 : 1) + (r.n.startsWith(terms[0]) ? 0 : r.n.includes(terms[0]) ? 2 : 4) }))
+      .map((r) => ({ r, score: (r.series ? 0 : 1) + (r.n.startsWith(terms[0]) ? 0 : r.n.includes(terms[0]) ? 2 : norm(r.sub).includes(terms[0]) ? 4 : 6) })) // 名字裡有 > 系列名裡有 > 只有關鍵字／描述裡有
       .sort((a, b) => a.score - b.score).map((x) => x.r);
     if (!hits.length) { results.innerHTML = `<p class="sr-empty">找不到「${e(q)}」<br>換個字試試，或按 ✕ 看全部分類</p>`; return; }
     const MAX = 60;
     results.innerHTML = `<p class="sr-count" role="status">找到 ${hits.length} 個</p><ul>${hits.slice(0, MAX).map((r) => `<li><a href="${e(r.href)}">${r.photo ? `<img src="${e(NTC.asset(r.photo))}" alt="" loading="lazy">` : '<span class="sr-ph"></span>'}<span class="sr-t"><b>${e(r.name)}</b><small>${e(r.sub)}${r.soldOut ? '・<span class="sr-so">售完</span>' : ''}</small></span>${r.price ? `<span class="sr-pr">${NTC.money(r.price)}</span>` : ''}</a></li>`).join('')}</ul>${hits.length > MAX ? `<p class="sr-more">先列出前 ${MAX} 個，多打幾個字可以找得更準</p>` : ''}`;
   }
   const paintFilters = () => { filters.hidden = filters.children.length < 3; };
-  qIn.addEventListener('input', search);
-  qIn.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); qIn.blur(); } });
+  qIn.addEventListener('input', (ev) => { if (!ev.isComposing) search(); }); // 注音打到一半（ㄆㄧ）先不搜，選好字才搜
+  qIn.addEventListener('compositionend', search);
+  qIn.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); qIn.blur(); } });
   qX.addEventListener('click', () => { qIn.value = ''; search(); qIn.focus(); });
   const info = NTC.$('#shopping-info');
   const infoButton = NTC.$('#show-shopping-info');
@@ -221,7 +224,7 @@
     const rows = NTC.shopNotes(c.settings).filter((r) => !r.hidden && (r.title || r.text));
     NTC.$('#shopping-body').innerHTML = `<dl class="store-rules">${rows.map((r) => `<dt>${e(r.title)}</dt><dd>${e(r.text).replace(/\n/g, '<br>')}</dd>`).join('')}</dl>`;
     if (location.hash === '#notes' && typeof info.showModal === 'function') info.showModal(); // the admin's 「看客人看到的樣子」
-  }).catch(() => {}).finally(() => collections.setAttribute('aria-busy', 'false'));
+  }).catch(() => { loadFailed = true; if (qIn.value.trim()) search(); }).finally(() => collections.setAttribute('aria-busy', 'false'));
 </script>
 </body>
 </html>

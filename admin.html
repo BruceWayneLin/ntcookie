@@ -265,8 +265,8 @@
 <div class="shopbar" id="shopbar" hidden></div>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <p class="note" id="ver" style="text-align:center;margin:0 0 24px;color:var(--muted)"></p>
-<script src="js/config.js?v=1129a"></script>
-<script src="js/app.js?v=1129a"></script>
+<script src="js/config.js?v=1129b"></script>
+<script src="js/app.js?v=1129b"></script>
 <script src="js/shop-tiles.js?v=1123k"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
@@ -811,13 +811,13 @@
     const isNew = !x;
     const sid = x ? x.id : draft?.sid || `s${Date.now().toString(36)}`;
     const st = {
-      name: x?.name || '', desc: x?.desc || '', lines: [...(x?.lines || [])], sort: x?.sort ?? '', single: !!x?.single,
+      name: x?.name || '', desc: x?.desc || '', lines: [...(x?.lines || [])], sort: x?.sort ?? '', single: !!x?.single, keywords: x?.keywords || '',
       photos: x ? (x.photos?.length ? [...x.photos] : x.photo ? [x.photo] : []) : [],
       groups: x ? [...(x.groups || [])].filter((g) => groupsOf().some((y) => y.id === g)) : groupsOf().some((g) => g.id === ckFilter) ? [ckFilter] : [],
       opts: (x ? piecesOf(x.id) : []).map((p) => ({ ...p, key: p.id })), removed: [],
     };
     const optShot = (o) => Object.keys(o).filter((k) => k !== 'key' && k !== 'priceAuto' && o[k] !== undefined && o[k] !== null && o[k] !== '').sort().map((k) => [k, o[k]]); // 欄位順序、空的欄位不算「有改」
-    const shot = (s) => JSON.stringify([s.name, s.desc, s.lines, String(s.sort), s.single, s.photos, s.groups, s.opts.map(optShot), s.removed]);
+    const shot = (s) => JSON.stringify([s.name, s.desc, s.lines, String(s.sort), s.single, s.keywords || '', s.photos, s.groups, s.opts.map(optShot), s.removed]);
     const snap = () => shot(st);
     const box = document.createElement('div'); box.className = 'ed'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', isNew ? '新增商品' : '編輯商品');
     box.innerHTML = `<header class="ed-top"><button type="button" class="ed-x">‹ 返回</button><h2>${isNew ? '新增商品' : '編輯商品'}</h2>${isNew ? '<span class="ed-x" style="visibility:hidden">‹ 返回</span>' : `<a class="ed-x ed-pv" href="cookies.html?s=${esc(sid)}&preview=1" target="_blank" rel="noopener">預覽 ›</a>`}</header>
@@ -836,6 +836,7 @@
         <details class="panel ed-more"><summary>更多設定</summary>
           <label class="field"><span>標題下的小字・第一行（單獨打開這個系列時顯示）</span><input id="ed-l1" maxlength="40" value="${esc(st.lines[0] || '')}"></label>
           <label class="field"><span>標題下的小字・第二行</span><input id="ed-l2" maxlength="40" value="${esc(st.lines[1] || '')}"></label>
+          <label class="field"><span>搜尋關鍵字（選填，客人在商店頁搜尋時也找得到）</span><input id="ed-kw" maxlength="200" placeholder="例如：寶可夢、男寶、生日、收涎" value="${esc(st.keywords || '')}"></label>
           <label class="tg" style="display:flex;margin:2px 0 4px">這個商品一片就可以訂（不用湊滿 ${esc(settings.cookie.minPieces)} 片）<span class="sp"></span><input type="checkbox" id="ed-single" ${st.single ? 'checked' : ''}></label>
           <p class="note" style="margin:0">打開後，客人的購物車裡只要有這個商品，就不受「最少幾片起訂」限制。適合大片的，例如巨型匾額。</p>
           ${isNew ? '' : `<button type="button" class="btn ghost block small" id="ed-del" style="margin-top:18px;color:var(--red)">刪除整個商品${st.opts.length ? `（${st.opts.length} 款一起）` : ''}</button>
@@ -846,7 +847,7 @@
     const backY = window.scrollY; // 列表原本捲到哪裡：關掉編輯頁時回到那裡
     document.body.appendChild(box); document.body.classList.add('ed-open'); window.scrollTo(0, 0);
     const q1 = (s) => box.querySelector(s);
-    const collect = () => { st.name = q1('#ed-name').value.trim(); st.desc = q1('#ed-desc').value; st.lines = [q1('#ed-l1').value.trim(), q1('#ed-l2').value.trim()].filter(Boolean); st.single = q1('#ed-single').checked; };
+    const collect = () => { st.name = q1('#ed-name').value.trim(); st.desc = q1('#ed-desc').value; st.lines = [q1('#ed-l1').value.trim(), q1('#ed-l2').value.trim()].filter(Boolean); st.single = q1('#ed-single').checked; st.keywords = q1('#ed-kw').value.trim(); };
     collect(); const base = JSON.parse(JSON.stringify(st)); const start = () => shot(base); // base＝現在存在伺服器上的樣子；照片一換就存，存好就寫進這裡
     const dirty = () => { collect(); return snap() !== start(); };
     if (draft && !isNew && draft.base !== start()) { // 這份沒存的編輯留下來之後，這個商品又改過了（換照片、改價格、搬餅乾…）：接著編輯再按「更新」會把舊的蓋回去，所以不用它
@@ -854,7 +855,7 @@
     }
     if (draft) { // 接著上次沒存的編輯
       Object.assign(st, { photos: draft.st.photos || [], groups: (draft.st.groups || []).filter((g) => groupsOf().some((y) => y.id === g)), opts: draft.st.opts || [], removed: draft.st.removed || [] });
-      q1('#ed-name').value = draft.st.name || ''; q1('#ed-desc').value = draft.st.desc || ''; q1('#ed-l1').value = (draft.st.lines || [])[0] || ''; q1('#ed-l2').value = (draft.st.lines || [])[1] || ''; q1('#ed-single').checked = !!draft.st.single;
+      q1('#ed-name').value = draft.st.name || ''; q1('#ed-desc').value = draft.st.desc || ''; q1('#ed-l1').value = (draft.st.lines || [])[0] || ''; q1('#ed-l2').value = (draft.st.lines || [])[1] || ''; q1('#ed-single').checked = !!draft.st.single; q1('#ed-kw').value = draft.st.keywords || '';
     }
     let dT = 0; let wrote = !!draft; // 草稿：有改就存，改回原樣或存好了就清掉
     const keep = () => { collect(); if (snap() !== start()) { draftSet({ sid, isNew, at: Date.now(), name0: x?.name || '', st, base: start() }); wrote = true; } else if (wrote) draftSet(null); };
@@ -1082,7 +1083,7 @@
       const stamp = Date.now().toString(36);
       st.opts.forEach((o, i) => { if (!o.id) o.id = `cookie-${sid}-${stamp}${i.toString(36)}`.slice(0, 40); });
       const body = {
-        series: { name: st.name, desc: st.desc, lines: st.lines, single: st.single, photos: st.photos, photo: st.photos[0] || '', groups: st.groups, ...(String(st.sort).trim() !== '' ? { sort: +st.sort } : {}) },
+        series: { name: st.name, desc: st.desc, lines: st.lines, keywords: st.keywords, single: st.single, photos: st.photos, photo: st.photos[0] || '', groups: st.groups, ...(String(st.sort).trim() !== '' ? { sort: +st.sort } : {}) },
         products: st.opts.map(({ key, priceAuto, szSrc, szPct, ...o }, i) => ({ ...o, name: String(o.name).trim(), price: +o.price, unit: o.unit || '片', sort: (i + 1) * 10, active: !!o.active, soldOut: !!o.soldOut })),
         remove: st.removed,
       };
@@ -1454,6 +1455,7 @@
         <label class="field"><span>單位</span>${p.category === 'meringue' ? `<select id="e-unit">${[...new Set(['罐', '包', p.unit].filter(Boolean))].map(u => `<option value="${esc(u)}" ${u === p.unit ? 'selected' : ''}>${esc(u === '罐' ? `${packs().jar.name}（罐）` : u === '包' ? `${packs().bag.name}（包）` : u)}</option>`).join('')}</select>` : `<input id="e-unit" value="${esc(p.unit || '')}" maxlength="4">`}</label></div>
       ${p.category === 'cookie' ? askHtml(p)
     : `<label class="field"><span>說明（選填，顯示在加入購物車的視窗）</span><textarea id="e-desc" maxlength="300">${esc(p.desc || '')}</textarea></label>`}
+      <label class="field"><span>搜尋關鍵字（選填，客人在商店頁搜尋時也找得到）</span><input id="e-kw" maxlength="200" placeholder="例如：送禮、抹茶、伴手禮" value="${esc(p.keywords || '')}"></label>
       <div class="row" style="gap:16px;margin-bottom:14px"><label class="tg">上架<input type="checkbox" id="e-active" ${p.active ? 'checked' : ''}></label><label class="tg red">售完<input type="checkbox" id="e-sold" ${p.soldOut ? 'checked' : ''}></label></div>
       <button class="btn block" id="e-save">${p.isNew ? '儲存' : '更新'}</button>
       ${p.isNew ? '' : `<button class="btn ghost block" id="e-del" style="margin-top:10px;color:var(--red)">${p.category === 'cookie' ? '刪除這一片' : '刪除這個商品'}</button>`}`);
@@ -1488,7 +1490,7 @@
       const ser = el.querySelector('#e-series')?.value;
       if (p.category === 'cookie' && !ser) return NTC.toast('請選這一片要放在哪個商品', 3200);
       const id = p.id || (p.category === 'cookie' ? `cookie-${ser}-${Date.now().toString(36)}` : `${p.category}-${Date.now().toString(36)}`);
-      const body = { ...p, category: el.querySelector('#e-cat')?.value || p.category, id, name, price: +el.querySelector('#e-price').value, unit: el.querySelector('#e-unit').value.trim(), desc: el.querySelector('#e-desc')?.value.trim() ?? p.desc,
+      const body = { ...p, category: el.querySelector('#e-cat')?.value || p.category, id, name, price: +el.querySelector('#e-price').value, unit: el.querySelector('#e-unit').value.trim(), desc: el.querySelector('#e-desc')?.value.trim() ?? p.desc, keywords: el.querySelector('#e-kw').value.trim(),
         ...(p.category === 'cookie' ? { series: ser, ...askRead(el) } : {}),
         sort: p.isNew ? Math.max(0, ...products.filter((x) => x.category === p.category && (p.category !== 'cookie' || x.series === ser)).map((x) => x.sort || 0)) + 10 : (p.sort ?? 100), active: el.querySelector('#e-active').checked, soldOut: el.querySelector('#e-sold').checked, photo };
       if (photo !== p.photo) body.card = null; // a new photo replaces the designed card
