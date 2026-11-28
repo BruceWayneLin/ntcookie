@@ -13,7 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/app.css?v=1125b">
 <link rel="stylesheet" href="css/shop-tiles.css?v=1011">
-<link rel="stylesheet" href="css/storefront.css?v=1129b">
+<link rel="stylesheet" href="css/storefront.css?v=1129c">
 <style>/* 11-23 j: a category card made from its first photo: the small line under its name */
 .store-category-sub { color: var(--store-muted); font: 600 .875rem/1.35 var(--serif); }
 </style>
@@ -95,8 +95,8 @@
   </div>
   <form method="dialog"><button type="submit" autofocus>關閉</button></form>
 </dialog>
-<script src="js/config.js?v=1129b"></script>
-<script src="js/app.js?v=1129b"></script>
+<script src="js/config.js?v=1129c"></script>
+<script src="js/app.js?v=1129c"></script>
 <script src="js/shop-tiles.js?v=1123k"></script>
 <script src="js/shop.js?v=1123k"></script>
 <script>
@@ -189,6 +189,7 @@
   }
   function search() {
     const q = qIn.value.trim(); qX.hidden = !q;
+    try { const u = new URL(location.href); if (q) u.searchParams.set('q', q); else u.searchParams.delete('q'); if (u.href !== location.href) history.replaceState(history.state, '', u.href); } catch (err) { /* old browser: no address update */ } // 點進商品再按返回，搜尋結果還在
     const on = !!q; results.hidden = !on; collections.hidden = on; if (on) filters.hidden = true; else paintFilters();
     if (!on) return;
     if (!index) { results.innerHTML = `<p class="sr-empty">${loadFailed ? '商品載入失敗，請重新整理這一頁' : '商品載入中…'}</p>`; return; }
@@ -205,6 +206,7 @@
   qIn.addEventListener('compositionend', search);
   qIn.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); qIn.blur(); } });
   qX.addEventListener('click', () => { qIn.value = ''; search(); qIn.focus(); });
+  { const q0 = new URLSearchParams(location.search).get('q'); if (q0) { qIn.value = q0.slice(0, 60); search(); } } // 從首頁的搜尋框來的（shop.html?q=…）
   const info = NTC.$('#shopping-info');
   const infoButton = NTC.$('#show-shopping-info');
   if (typeof info.showModal === 'function') {

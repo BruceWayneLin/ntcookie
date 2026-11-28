@@ -34,12 +34,20 @@
   .blk .hot.pill { border-radius: 999px; }
   .blk .badge { position: absolute; left: 62%; top: 14%; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/19px var(--sans); text-align: center; }
   .blk .badge:empty, .blk .badge[data-n="0"] { display: none; }
+  /* 11-29：首頁的搜尋框 → 打字按搜尋就到商店頁，直接列出結果 */
+  .home-search { flex: none; display: flex; align-items: center; gap: 8px; margin: calc(14 * var(--u)) calc(28 * var(--u)) 0; padding: 0 6px 0 14px; border: 1.5px solid #e6cfc2; border-radius: 999px; background: #fff; }
+  .home-search:focus-within { border-color: var(--brown); box-shadow: 0 0 0 3px rgba(122, 65, 40, .14); }
+  .home-search svg { flex: none; width: 18px; height: 18px; color: #8a6f62; }
+  .home-search input { flex: 1; min-width: 0; min-height: 46px; border: 0; outline: 0; background: none; font: 500 16px/1.2 var(--sans); color: var(--ink); }
+  .home-search button { flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--brown); color: #fff; font: 700 14px var(--sans); cursor: pointer; }
 </style>
 </head>
 <body>
 <main class="home">
   <h1 class="sr-only">N.T Cookie × N.T Canelé — 客製糖霜餅乾 × 豪宅裡の可麗露</h1>
   <div class="blk"><img data-edit-img="home.hero" data-edit-label="首頁最上面的大圖" src="assets/v2/03-homepage/home-hero.webp" width="946" height="307" alt="N.T Cookie × N.T Canelé　客製糖霜餅乾 × 豪宅裡の可麗露　造型訂製・節慶禮盒・活動甜點"></div>
+  <form class="home-search" action="shop.html" method="get" role="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input name="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="搜尋商品，例如：皮卡丘、抹茶" aria-label="搜尋所有商品" required><button type="submit">搜尋</button></form>
   <div class="gap" style="--g:13"></div>
   <nav class="blk" aria-label="商品分類" style="--h0:467">
     <img data-edit-img="home.cats" data-edit-label="首頁四格分類的圖" data-edit-hint="圖上的字是圖的一部分。換圖的時候，請照原本的位置排：按鈕是照位置算的，每個按鈕連到哪裡，點那個按鈕就可以改。" src="assets/v2/03-homepage/home-cats.webp" width="946" height="467" alt="">
@@ -67,8 +75,8 @@
   </nav>
 </main>
 
-<script src="js/config.js?v=1129b"></script>
-<script src="js/app.js?v=1129b"></script>
+<script src="js/config.js?v=1129c"></script>
+<script src="js/app.js?v=1129c"></script>
 <script>
   /* ================= 連結設定 =================
      'line'          → 開啟 LINE 官方帳號聊天室
