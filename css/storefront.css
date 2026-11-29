@@ -310,18 +310,15 @@ html:has(.storefront) { background: #faf4ed; }
 .store-results .sr-empty { padding: 18px 4px; text-align: center; color: var(--store-muted); line-height: 1.7; }
 .store-results .sr-more { margin: 10px 0 0; text-align: center; font-size: .875rem; color: var(--store-muted); }
 
-  /* 11-30 聯絡資訊（綠界審核要看得到的文字）：跟首頁一樣的奶茶色、金色細線 */
-  .contact-info { box-sizing: border-box; width: calc(100% - 32px); max-width: 420px; margin: 22px auto 28px; padding: 20px 20px 18px; border: 1px solid #ead6c6; border-radius: 22px;
-    background: linear-gradient(180deg, #fffaf6 0%, #fcefe7 100%); box-shadow: 0 6px 20px rgba(150, 95, 70, .10), inset 0 0 0 4px rgba(255, 255, 255, .7); text-align: center; color: #5a3a2c; }
-  .contact-info .ci-kicker { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 6px; font: 600 11px/1 var(--sans, system-ui); letter-spacing: .32em; color: #b08a5c; }
-  .contact-info .ci-kicker span { width: 28px; height: 1px; background: #d8bb94; }
-  .contact-info h2 { margin: 0; font: 900 18px/1.4 var(--serif, serif); letter-spacing: .04em; color: #3b2216; }
-  .contact-info .ci-tag { margin: 4px 0 14px; font: 500 12.5px/1.5 var(--sans, system-ui); letter-spacing: .08em; color: #8a6f62; }
-  .contact-info ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; text-align: left; }
-  .contact-info li { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 14px; background: rgba(255, 255, 255, .78); }
-  .contact-info .ci-ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #f4e1d4; }
-  .contact-info .ci-ic svg { width: 18px; height: 18px; fill: none; stroke: #7a4128; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .contact-info .ci-t { min-width: 0; }
-  .contact-info small { display: block; font: 600 11.5px/1.3 var(--sans, system-ui); letter-spacing: .06em; color: #9a7c6c; }
-  .contact-info a { display: block; font: 700 15px/1.45 var(--sans, system-ui); color: #4a2a1c; text-decoration: none; overflow-wrap: anywhere; }
-  .contact-info a:hover { text-decoration: underline; text-underline-offset: .2em; }
+  /* 11-30 聯絡資訊（綠界審核要看得到的文字）：像精品店的頁尾，沒有框，細金線＋小字 */
+  .contact-info { box-sizing: border-box; width: 100%; max-width: 420px; margin: 26px auto 30px; padding: 0 20px; text-align: center; color: #8a6a58; }
+  .contact-info .ci-orn { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 10px; }
+  .contact-info .ci-orn span { width: 56px; height: 1px; background: linear-gradient(90deg, transparent, #cfae84); }
+  .contact-info .ci-orn span:last-child { background: linear-gradient(90deg, #cfae84, transparent); }
+  .contact-info .ci-orn svg { width: 12px; height: 12px; fill: #c9a273; }
+  .contact-info h2 { margin: 0; font: 700 17px/1.3 var(--serif, serif); letter-spacing: .12em; color: #5a3a2c; }
+  .contact-info .ci-tag { margin: 4px 0 10px; font: 500 11.5px/1.6 var(--sans, system-ui); letter-spacing: .18em; color: #a8897a; }
+  .contact-info .ci-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 12px; margin: 0; font: 500 13px/2 var(--sans, system-ui); letter-spacing: .04em; }
+  .contact-info .ci-row i { width: 1px; height: 11px; background: #d9c2ad; }
+  .contact-info a { color: #6b4a3a; text-decoration: none; }
+  .contact-info a:hover { text-decoration: underline; text-underline-offset: .25em; }
