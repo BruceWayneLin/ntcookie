@@ -43,7 +43,8 @@
   // 11-30 綠界收款審核要看得到跟綠界賣家資料一樣的 Email。信箱在頁面打開時才組起來，原始碼裡沒有完整的信箱，自動抓信箱的機器人比較抓不到（減少騷擾信）
   (function () { const u = ['Ireneyang', '0609'].join(''); const d = ['gmail', 'com'].join('.'); const m = `${u}@${d}`;
     const el = document.getElementById('cp-mail'); el.innerHTML = ''; const a = document.createElement('a'); a.href = `mailto:${m}`; a.textContent = m; el.appendChild(a); })();
-  NTC.$('#back2').addEventListener('click', (event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); NTC.back(); });
+  // 返回上一頁：從本站來的就回去，不然（直接打開這一頁）就到首頁（href）
+  document.getElementById('back2').addEventListener('click', (event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; let same = false; try { same = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (err) { /* no referrer */ } if (same && history.length > 1) { event.preventDefault(); history.back(); } });
 </script>
 </body>
 </html>
