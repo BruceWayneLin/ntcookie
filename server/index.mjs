@@ -812,6 +812,36 @@ async function getImage(id) {
   return { statusCode: 200, headers: { 'content-type': it.type, 'cache-control': 'public, max-age=31536000, immutable' }, body: it.data, isBase64Encoded: true };
 }
 
+// ---------------------------------------------------------------- 聯絡我們表單（11-30）：客人留言 → 存起來、LINE 通知店家、寄一封信到店家信箱（CONTACT_EMAIL，用 Amazon SES）
+async function sendContactMail({ name, reply, message, at }) {
+  const to = String(env.CONTACT_EMAIL || '').trim(); if (!to) return false;
+  const { SESv2Client, SendEmailCommand } = await import('@aws-sdk/client-sesv2');
+  const ses = new SESv2Client({ region: env.SES_REGION || 'ap-northeast-1' });
+  const isMail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reply);
+  const text = `網站「聯絡我們」有新留言\n\n稱呼：${name || '（未填）'}\n聯絡方式：${reply}\n時間：${new Date(at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false })}\n\n${message}\n\n——\n${isMail ? '直接按「回覆」就會回信給客人。' : '請用客人留的聯絡方式回覆。'}`;
+  await ses.send(new SendEmailCommand({
+    FromEmailAddress: `N.T Cookie 網站 <${to}>`, Destination: { ToAddresses: [to] }, ...(isMail ? { ReplyToAddresses: [reply] } : {}),
+    Content: { Simple: { Subject: { Data: `【網站留言】${name || '客人'}：${message.replace(/\s+/g, ' ').slice(0, 30)}`, Charset: 'UTF-8' }, Body: { Text: { Data: text, Charset: 'UTF-8' } } } },
+  }));
+  return true;
+}
+async function createContact(event) {
+  const b = parseBody(event);
+  if (str(b.hp, 100)) return json(200, { ok: true }); // 機器人才會填的隱藏欄位：假裝成功，什麼都不做
+  const name = str(b.name, 40).trim(); const reply = str(b.reply, 80).trim(); const message = multiline(b.message, 1000).trim();
+  if (!reply) throw bad('請留下回覆您的方式（手機、Email 或 LINE ID）');
+  if (message.length < 2) throw bad('請寫下想詢問的內容');
+  const ip = event.requestContext?.http?.sourceIp || 'unknown'; const now = Date.now();
+  const rl = (await get('CONTACTRATE', ip)) || { count: 0, since: 0 }; const fresh = now - (rl.since || 0) > 864e5;
+  if (!fresh && rl.count >= 5) throw new HttpError(429, '今天已經留言很多次了，請改用 LINE 聯絡我們');
+  await put({ pk: 'CONTACTRATE', sk: ip, count: fresh ? 1 : rl.count + 1, since: fresh ? now : rl.since });
+  const at = new Date(now).toISOString();
+  await put({ pk: 'CONTACT', sk: `${at}#${rand(4)}`, name, reply, message, at });
+  await notifyAdmins(`💌 網站「聯絡我們」有新留言\n稱呼：${name || '（未填）'}\n聯絡方式：${reply}\n\n${message}`).catch(() => {});
+  let mailed = false; try { mailed = await sendContactMail({ name, reply, message, at }); } catch (e) { console.log(JSON.stringify({ contactMail: 'failed', err: String(e && e.message || e).slice(0, 200) })); }
+  return json(200, { ok: true, mailed });
+}
+
 // ---------------------------------------------------------------- 客製詢問：客人留言＋上傳參考照片 → 店家在 LINE 跟客人討論價格
 const INQ_STATUS = { new: '新詢問', talking: '討論中', quoted: '已報價', confirmed: '已成立', declined: '不接單' };
 const PURPOSES = ['收涎', '慶生', '抓週', '婚禮小物', '其他'];
@@ -918,6 +948,7 @@ async function route(event) {
     if (method === 'GET' && seg[0] === 'img' && seg[1]) return getImage(seg[1]);
     if (method === 'POST' && path === '/orders') return await createOrder(event);
     if (method === 'POST' && path === '/inquiries') return await createInquiry(event);
+    if (method === 'POST' && path === '/contact') return await createContact(event);
     if (method === 'POST' && path === '/orders/lookup') { // 查詢訂單：訂單編號＋下單時填的手機
       const b = parseBody(event);
       const ip = event.requestContext?.http?.sourceIp || 'unknown';

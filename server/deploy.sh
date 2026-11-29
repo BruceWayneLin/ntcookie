@@ -28,6 +28,7 @@ if ! aws iam get-role --role-name $ROLE >/dev/null 2>&1; then
   echo "role $ROLE created"
 fi
 aws iam put-role-policy --role-name $ROLE --policy-name ntcookie-tables --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"dynamodb:GetItem\",\"dynamodb:PutItem\",\"dynamodb:UpdateItem\",\"dynamodb:DeleteItem\",\"dynamodb:Query\"],\"Resource\":[\"arn:aws:dynamodb:$REGION:$ACCOUNT:table/ntcookie\",\"arn:aws:dynamodb:$REGION:$ACCOUNT:table/ntcookie/index/*\",\"arn:aws:dynamodb:$REGION:$ACCOUNT:table/ntcookie-*\",\"arn:aws:dynamodb:$REGION:$ACCOUNT:table/ntcookie-*/index/*\"]}]}"
+aws iam put-role-policy --role-name $ROLE --policy-name ntcookie-mail --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["ses:SendEmail"],"Resource":"*"}]}' # 11-30 聯絡我們表單寄信（Amazon SES）
 
 rm -f /tmp/ntcookie-api.zip && zip -q -j /tmp/ntcookie-api.zip index.mjs
 if ! aws lambda get-function --region $REGION --function-name $FN >/dev/null 2>&1; then

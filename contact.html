@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/app.css?v=1125b">
-<link rel="stylesheet" href="css/storefront.css?v=1130d">
+<link rel="stylesheet" href="css/storefront.css?v=1130e">
 <title>聯絡我們｜N.T Cookie × N.T Canelé</title>
 <meta name="description" content="N.T Cookie × N.T Canelé 聯絡我們：客製化糖霜餅乾、可麗露、手工甜點的訂購與詢問。">
 </head>
@@ -35,14 +35,41 @@
     <div><dt>LINE 官方帳號</dt><dd>@ntcookie</dd></div>
     <div><dt>客服信箱</dt><dd id="cp-mail"><noscript>請用 LINE 聯絡我們</noscript></dd></div>
   </dl>
+  <form class="cp-form" id="cp-form" novalidate>
+    <h2>留言給我們</h2>
+    <p class="cp-sub">填好送出，我們會盡快回覆您</p>
+    <label class="cp-f"><span>稱呼（選填）</span><input name="name" maxlength="40" autocomplete="name" placeholder="例如：王小姐"></label>
+    <label class="cp-f"><span>怎麼回覆您 <b>*</b></span><input name="reply" maxlength="80" autocomplete="off" placeholder="手機、Email 或 LINE ID"></label>
+    <label class="cp-f"><span>想詢問的事 <b>*</b></span><textarea name="message" rows="5" maxlength="1000" placeholder="例如：想訂 12/20 的收涎餅乾，大約 20 片"></textarea></label>
+    <input class="cp-hp" name="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <button type="submit" class="cp-send">送出</button>
+    <p class="cp-msg" id="cp-msg" role="status"></p>
+  </form>
   <a class="nt-back" id="back2" href="index.html"><i aria-hidden="true"></i>返回上一頁</a>
 </main>
-<script src="js/config.js?v=1130d"></script>
-<script src="js/app.js?v=1130d"></script>
+<script src="js/config.js?v=1130e"></script>
+<script src="js/app.js?v=1130e"></script>
 <script>
   // 11-30 綠界收款審核要看得到跟綠界賣家資料一樣的 Email。信箱在頁面打開時才組起來，原始碼裡沒有完整的信箱，自動抓信箱的機器人比較抓不到（減少騷擾信）
   (function () { const u = ['Ireneyang', '0609'].join(''); const d = ['gmail', 'com'].join('.'); const m = `${u}@${d}`;
     const el = document.getElementById('cp-mail'); el.innerHTML = ''; const a = document.createElement('a'); a.href = `mailto:${m}`; a.textContent = m; el.appendChild(a); })();
+  // 11-30 留言表單：送出 → 伺服器存起來、LINE 通知店家、寄一封信到店家信箱
+  (function () {
+    const f = document.getElementById('cp-form'); const msg = document.getElementById('cp-msg'); let sending = false;
+    f.addEventListener('submit', async (ev) => {
+      ev.preventDefault(); if (sending) return;
+      const body = { name: f.name.value.trim(), reply: f.reply.value.trim(), message: f.message.value.trim(), hp: f.hp.value };
+      msg.className = 'cp-msg err';
+      if (!body.reply) { msg.textContent = '請留下回覆您的方式（手機、Email 或 LINE ID）'; f.reply.focus(); return; }
+      if (body.message.length < 2) { msg.textContent = '請寫下想詢問的內容'; f.message.focus(); return; }
+      sending = true; f.querySelector('.cp-send').disabled = true; msg.className = 'cp-msg'; msg.textContent = '送出中…';
+      try {
+        await NTC.api('/contact', { method: 'POST', body });
+        f.innerHTML = '<div class="cp-done"><b>已經收到您的留言 ♡</b><p>我們會盡快用您留下的方式回覆。急的話也可以直接用上面的 LINE 聯絡我們。</p></div>';
+      } catch (e) { msg.className = 'cp-msg err'; msg.textContent = (e && e.message) || '沒有送出成功，請再試一次，或改用 LINE 聯絡我們'; }
+      finally { sending = false; const b = f.querySelector('.cp-send'); if (b) b.disabled = false; }
+    });
+  })();
   // 返回上一頁：從本站來的就回去，不然（直接打開這一頁）就到首頁（href）
   document.getElementById('back2').addEventListener('click', (event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; let same = false; try { same = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (err) { /* no referrer */ } if (same && history.length > 1) { event.preventDefault(); history.back(); } });
 </script>
