@@ -33,11 +33,21 @@
   .blk .hot { left: calc(var(--x) / 946 * 100%); top: calc(var(--y) / var(--h0) * 100%); width: calc(var(--w) / 946 * 100%); height: calc(var(--h) / var(--h0) * 100%); border-radius: calc(24 * var(--u)); }
   .blk .hot.pill { border-radius: 999px; }
   .blk .badge { position: absolute; left: 62%; top: 14%; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/19px var(--sans); text-align: center; }
-  /* 11-30 聯絡資訊（綠界審核要看得到的文字） */
-  .contact-info { margin: 18px auto 24px; padding: 14px 16px; max-width: 560px; border-radius: 16px; background: rgba(255, 255, 255, .72); text-align: center; color: #5a3a2c; font: 500 13.5px/1.75 var(--sans, system-ui); }
-  .contact-info h2 { margin: 0 0 4px; font: 800 15px/1.4 var(--serif, serif); color: #3b2216; }
-  .contact-info p { margin: 0; }
-  .contact-info a { color: inherit; text-underline-offset: .2em; }
+  /* 11-30 聯絡資訊（綠界審核要看得到的文字）：跟首頁一樣的奶茶色、金色細線 */
+  .contact-info { box-sizing: border-box; width: calc(100% - 32px); max-width: 420px; margin: 22px auto 28px; padding: 20px 20px 18px; border: 1px solid #ead6c6; border-radius: 22px;
+    background: linear-gradient(180deg, #fffaf6 0%, #fcefe7 100%); box-shadow: 0 6px 20px rgba(150, 95, 70, .10), inset 0 0 0 4px rgba(255, 255, 255, .7); text-align: center; color: #5a3a2c; }
+  .contact-info .ci-kicker { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 6px; font: 600 11px/1 var(--sans, system-ui); letter-spacing: .32em; color: #b08a5c; }
+  .contact-info .ci-kicker span { width: 28px; height: 1px; background: #d8bb94; }
+  .contact-info h2 { margin: 0; font: 900 18px/1.4 var(--serif, serif); letter-spacing: .04em; color: #3b2216; }
+  .contact-info .ci-tag { margin: 4px 0 14px; font: 500 12.5px/1.5 var(--sans, system-ui); letter-spacing: .08em; color: #8a6f62; }
+  .contact-info ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; text-align: left; }
+  .contact-info li { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 14px; background: rgba(255, 255, 255, .78); }
+  .contact-info .ci-ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #f4e1d4; }
+  .contact-info .ci-ic svg { width: 18px; height: 18px; fill: none; stroke: #7a4128; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .contact-info .ci-t { min-width: 0; }
+  .contact-info small { display: block; font: 600 11.5px/1.3 var(--sans, system-ui); letter-spacing: .06em; color: #9a7c6c; }
+  .contact-info a { display: block; font: 700 15px/1.45 var(--sans, system-ui); color: #4a2a1c; text-decoration: none; overflow-wrap: anywhere; }
+  .contact-info a:hover { text-decoration: underline; text-underline-offset: .2em; }
   .blk .badge:empty, .blk .badge[data-n="0"] { display: none; }
   /* 11-29：首頁的搜尋框 → 打字按搜尋就到商店頁，直接列出結果 */
   .home-search { flex: none; display: flex; align-items: center; gap: 8px; margin: calc(14 * var(--u)) calc(28 * var(--u)) 0; padding: 0 6px 0 14px; border: 1.5px solid #e6cfc2; border-radius: 999px; background: #fff; }
@@ -79,12 +89,15 @@
     <a class="hot" data-link="portfolio" data-edit-href="home.link-portfolio" data-edit-label="「作品集」按鈕連到哪裡"    href="#" style="--x:710;--y:9;--w:228;--h:170"><span class="sr-only">作品集（更多案例）</span></a>
   </nav>
   <section class="contact-info" aria-labelledby="contact-title"><!-- 11-30 綠界收款審核：銷售網頁要有跟綠界賣家資料一樣的 Email／電話（文字，不能只在圖片裡） -->
-    <h2 id="contact-title">N.T Cookie｜聯絡資訊</h2>
-    <p>客製化糖霜餅乾・可麗露・手工甜點</p>
-    <p>客服信箱：<a href="mailto:Ireneyang0609@gmail.com">Ireneyang0609@gmail.com</a></p>
-    <p>客服電話：<a href="tel:0926960962">0926960962</a></p>
-    <p>訂購諮詢：<a href="https://line.me/R/oaMessage/%40ntcookie/">LINE 官方帳號 @ntcookie</a></p>
-  </section>
+  <p class="ci-kicker" aria-hidden="true"><span></span>CONTACT<span></span></p>
+  <h2 id="contact-title">N.T Cookie｜聯絡資訊</h2>
+  <p class="ci-tag">客製化糖霜餅乾・可麗露・手工甜點</p>
+  <ul>
+    <li><span class="ci-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></span><span class="ci-t"><small>客服信箱</small><a href="mailto:Ireneyang0609@gmail.com">Ireneyang0609@gmail.com</a></span></li>
+    <li><span class="ci-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.6 3.5h2.6l1.4 4-1.9 1.3a11 11 0 0 0 6.5 6.5l1.3-1.9 4 1.4v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z"/></svg></span><span class="ci-t"><small>客服電話</small><a href="tel:0926960962">0926960962</a></span></li>
+    <li><span class="ci-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4C7 4 3 7.2 3 11.2c0 3.6 3.2 6.6 7.5 7.1l-.4 2.2 3.4-2.2c4.4-.4 7.5-3.4 7.5-7.1C21 7.2 17 4 12 4z"/></svg></span><span class="ci-t"><small>訂購諮詢</small><a href="https://line.me/R/oaMessage/%40ntcookie/">LINE 官方帳號 @ntcookie</a></span></li>
+  </ul>
+</section>
 </main>
 
 <script src="js/config.js?v=1130a"></script>
