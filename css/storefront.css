@@ -310,15 +310,12 @@ html:has(.storefront) { background: #faf4ed; }
 .store-results .sr-empty { padding: 18px 4px; text-align: center; color: var(--store-muted); line-height: 1.7; }
 .store-results .sr-more { margin: 10px 0 0; text-align: center; font-size: .875rem; color: var(--store-muted); }
 
-  /* 11-30 聯絡資訊（綠界審核要看得到的文字）：像精品店的頁尾，沒有框，細金線＋小字 */
-  .contact-info { box-sizing: border-box; width: 100%; max-width: 420px; margin: 26px auto 30px; padding: 0 20px; text-align: center; color: #8a6a58; }
-  .contact-info .ci-orn { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 10px; }
-  .contact-info .ci-orn span { width: 56px; height: 1px; background: linear-gradient(90deg, transparent, #cfae84); }
-  .contact-info .ci-orn span:last-child { background: linear-gradient(90deg, #cfae84, transparent); }
-  .contact-info .ci-orn svg { width: 12px; height: 12px; fill: #c9a273; }
-  .contact-info h2 { margin: 0; font: 700 17px/1.3 var(--serif, serif); letter-spacing: .12em; color: #5a3a2c; }
-  .contact-info .ci-tag { margin: 4px 0 10px; font: 500 11.5px/1.6 var(--sans, system-ui); letter-spacing: .18em; color: #a8897a; }
-  .contact-info .ci-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 12px; margin: 0; font: 500 13px/2 var(--sans, system-ui); letter-spacing: .04em; }
-  .contact-info .ci-row i { width: 1px; height: 11px; background: #d9c2ad; }
-  .contact-info a { color: #6b4a3a; text-decoration: none; }
-  .contact-info a:hover { text-decoration: underline; text-underline-offset: .25em; }
+/* 11-30 聯絡我們（contact.html） */
+.contact-page .cp-line { display: flex; align-items: center; justify-content: center; min-height: 52px; margin: 6px auto 8px; max-width: 420px; border-radius: 999px; background: #06c755; color: #fff; font: 800 1rem/1 var(--sans); text-decoration: none; box-shadow: 0 6px 16px rgba(6, 199, 85, .25); }
+.contact-page .cp-note { margin: 0 0 22px; text-align: center; font-size: .8125rem; color: var(--store-muted); }
+.contact-page .cp-info { max-width: 420px; margin: 0 auto 26px; padding: 6px 18px; border-top: 1px solid var(--store-rule); border-bottom: 1px solid var(--store-rule); }
+.contact-page .cp-info div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px dashed var(--store-rule); }
+.contact-page .cp-info div:last-child { border-bottom: 0; }
+.contact-page .cp-info dt { flex: none; font-size: .875rem; color: var(--store-muted); }
+.contact-page .cp-info dd { margin: 0; min-width: 0; text-align: right; font-weight: 700; color: var(--store-ink); overflow-wrap: anywhere; }
+.contact-page .cp-info a { color: inherit; text-decoration: none; }
