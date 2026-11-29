@@ -20,6 +20,7 @@
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preload" as="image" href="assets/v2/03-homepage/home-hero.webp" type="image/webp">
 <link rel="stylesheet" href="css/app.css?v=1125b">
+<link rel="stylesheet" href="css/storefront.css?v=1130c">
 <style>
   /* The designer's homepage (nt-homepage-my-orders-slices, 946 px wide) in its five sections. The page always fills the screen:
      when the screen is taller than the design, the spare height is shared out between the sections (never stretched);
@@ -37,6 +38,16 @@
   .home-sbtn { position: absolute; top: calc(16 * var(--u)); right: calc(18 * var(--u)); display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
     background: rgba(255, 250, 246, .9); color: #6b3d27; box-shadow: 0 3px 10px rgba(120, 70, 45, .18); -webkit-tap-highlight-color: transparent; }
   .home-sbtn svg { width: 19px; height: 19px; }
+  /* 11-30 放大鏡：不換頁，直接在首頁上面打開搜尋（結果樣式同線上商店 .store-results） */
+  .hs-panel { --store-accent: #803c22; --store-muted: #6b5143; --store-rule: #e4d4c7; --store-ink: #3c2217;
+    position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: rgba(251, 235, 228, .97); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .hs-panel[hidden] { display: none; }
+  .hs-bar { display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px; }
+  .hs-bar .store-search { flex: 1; margin: 0; }
+  .hs-bar > button { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; color: #6b3d27; font: 700 15px var(--sans); cursor: pointer; }
+  .hs-res { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 14px calc(20px + env(safe-area-inset-bottom, 0px)); }
+  .hs-res .store-results { margin: 0; }
+  .hs-tip { margin: 26px 0 0; text-align: center; font: 500 13.5px/1.8 var(--sans); color: #8a6f62; }
   .blk .badge:empty, .blk .badge[data-n="0"] { display: none; }
 </style>
 </head>
@@ -70,9 +81,16 @@
     <a class="hot" data-link="portfolio" data-edit-href="home.link-portfolio" data-edit-label="「作品集」按鈕連到哪裡"    href="#" style="--x:710;--y:9;--w:228;--h:170"><span class="sr-only">作品集（更多案例）</span></a>
   </nav>
 </main>
+<div class="hs-panel" id="hs" role="dialog" aria-modal="true" aria-label="搜尋商品" hidden>
+  <div class="hs-bar"><div class="store-search" role="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="hs-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="搜尋商品，例如：皮卡丘、抹茶" aria-label="搜尋所有商品"><button type="button" id="hs-x" aria-label="清除" hidden>✕</button></div>
+    <button type="button" id="hs-close">取消</button></div>
+  <div class="hs-res"><div class="store-results" id="hs-out"><p class="hs-tip">打商品名稱、角色或口味<br>例如：麵包超人、收涎、抹茶</p></div></div>
+</div>
 
-<script src="js/config.js?v=1130b"></script>
-<script src="js/app.js?v=1130b"></script>
+<script src="js/config.js?v=1130c"></script>
+<script src="js/app.js?v=1130c"></script>
+<script src="js/search.js?v=1130c"></script>
 <script>
   /* ================= 連結設定 =================
      'line'          → 開啟 LINE 官方帳號聊天室
@@ -95,6 +113,35 @@
     a.dataset.href0 = a.href = v === 'line' ? NTC.chatUrl('') : v.startsWith('line:') ? NTC.chatUrl(v.slice(5)) : v; // href0: the site's own, for 「用回原本的連結」 (11-23 k)
   });
   NTC.refreshCart();
+  // 11-30 放大鏡：不換頁，在首頁上面打開搜尋，打字就出結果（js/search.js，跟線上商店同一套）；點結果才到那個商品
+  (function () {
+    const panel = document.getElementById('hs'); const qIn = document.getElementById('hs-q'); const qX = document.getElementById('hs-x'); const out = document.getElementById('hs-out');
+    const tip = out.innerHTML; let idx = null; let failed = false; let loading = null; let opened = false;
+    const load = () => loading || (loading = NTC.catalog().then((c) => { idx = NTC.search.index(c, NTC.shopTiles(c.settings, c.products).filter(NTC.tileShown)); run(); }).catch(() => { failed = true; run(); }));
+    function run() {
+      const q = qIn.value.trim(); qX.hidden = !q;
+      if (!q) { out.innerHTML = tip; return; }
+      if (!idx) { out.innerHTML = `<p class="sr-empty">${failed ? '商品載入失敗，請重新整理這一頁' : '商品載入中…'}</p>`; return; }
+      out.innerHTML = NTC.search.html(NTC.search.find(idx, q), q, '換個字試試');
+    }
+    function open(ev) {
+      if (ev) ev.preventDefault();
+      panel.hidden = false; document.documentElement.style.overflow = 'hidden'; qIn.focus(); // 在點擊裡 focus：iPhone 才會直接跳出鍵盤
+      if (!opened) { opened = true; try { history.pushState({ hs: 1 }, ''); } catch (err) { /* */ } } // 手機的「返回」先關掉搜尋
+      load();
+    }
+    function close(fromPop) {
+      panel.hidden = true; document.documentElement.style.overflow = ''; qIn.blur();
+      if (opened) { opened = false; if (!fromPop && history.state && history.state.hs) history.back(); }
+    }
+    document.querySelector('.home-sbtn').addEventListener('click', open);
+    document.getElementById('hs-close').addEventListener('click', () => close(false));
+    qX.addEventListener('click', () => { qIn.value = ''; run(); qIn.focus(); });
+    qIn.addEventListener('input', (ev) => { if (!ev.isComposing) run(); }); // 注音打到一半先不搜
+    qIn.addEventListener('compositionend', run);
+    qIn.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); qIn.blur(); } if (ev.key === 'Escape') close(false); });
+    window.addEventListener('popstate', () => { if (opened) close(true); });
+  })();
 </script>
 </body>
 </html>
