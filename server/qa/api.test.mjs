@@ -155,6 +155,14 @@ r = await call(`/admin/orders/${O1.orderNo}`, { method: 'PATCH', user: ADMIN, bo
 r = await call(`/orders/${O1.orderNo}/pay`, { method: 'POST', body: { t: O1.token } }); ok('paid order cannot be paid again', r.status === 400, r.status);
 r = await call(`/orders/${O1.orderNo}/transfer`, { method: 'POST', body: { t: O1.token, last5: '11111' } }); ok('after 已付款 the customer cannot re-report', r.status === 400, r.status);
 
+section('聯絡我們表單');
+r = await call('/contact', { method: 'POST', body: { message: '你好' } }); ok('contact without a reply way → 400', r.status === 400, r.status);
+r = await call('/contact', { method: 'POST', body: { reply: '0912345678', message: '' } }); ok('contact without a message → 400', r.status === 400, r.status);
+r = await call('/contact', { method: 'POST', body: { reply: 'x', message: 'spam', hp: 'http://spam' } }); ok('honeypot → looks ok to the bot', r.status === 200 && r.json?.ok === true && !('mailed' in r.json), r.json);
+r = await call('/contact', { method: 'POST', body: { name: '王\n小姐', reply: 'qa@example.com', message: '想訂收涎餅乾' } }); ok('a real message → ok', r.status === 200 && r.json?.ok === true, r.text);
+for (let i = 0; i < 4; i++) await call('/contact', { method: 'POST', body: { reply: '0912345678', message: `QA ${i}` } });
+r = await call('/contact', { method: 'POST', body: { reply: '0912345678', message: 'one too many' } }); ok('6th message from the same connection in a day → 429', r.status === 429, r.status);
+
 section('查詢訂單（訂單編號＋手機）');
 r = await call('/orders/lookup', { method: 'POST', body: { no: O1.orderNo.toLowerCase(), phone: '0912 345 678' } }); ok('right number + phone (any format) → link to the order', r.json?.no === O1.orderNo && r.json.t === O1.token, r.json);
 r = await call('/orders/lookup', { method: 'POST', body: { no: O1.orderNo, phone: '0912345679' } }); ok('wrong phone → not found', r.status === 404 && !r.json.t, r.status);

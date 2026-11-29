@@ -828,7 +828,8 @@ async function sendContactMail({ name, reply, message, at }) {
 async function createContact(event) {
   const b = parseBody(event);
   if (str(b.hp, 100)) return json(200, { ok: true }); // 機器人才會填的隱藏欄位：假裝成功，什麼都不做
-  const name = str(b.name, 40).trim(); const reply = str(b.reply, 80).trim(); const message = multiline(b.message, 1000).trim();
+  const one = (v, n) => str(v, n).replace(/[\r\n\t]+/g, ' ').trim(); // 稱呼、聯絡方式只要一行（也不會跑進信件標題換行）
+  const name = one(b.name, 40); const reply = one(b.reply, 80); const message = multiline(b.message, 1000).trim();
   if (!reply) throw bad('請留下回覆您的方式（手機、Email 或 LINE ID）');
   if (message.length < 2) throw bad('請寫下想詢問的內容');
   const ip = event.requestContext?.http?.sourceIp || 'unknown'; const now = Date.now();
@@ -837,9 +838,13 @@ async function createContact(event) {
   await put({ pk: 'CONTACTRATE', sk: ip, count: fresh ? 1 : rl.count + 1, since: fresh ? now : rl.since });
   const at = new Date(now).toISOString();
   await put({ pk: 'CONTACT', sk: `${at}#${rand(4)}`, name, reply, message, at });
-  await notifyAdmins(`💌 網站「聯絡我們」有新留言\n稱呼：${name || '（未填）'}\n聯絡方式：${reply}\n\n${message}`).catch(() => {});
-  let mailed = false; try { mailed = await sendContactMail({ name, reply, message, at }); } catch (e) { console.log(JSON.stringify({ contactMail: 'failed', err: String(e && e.message || e).slice(0, 200) })); }
-  return json(200, { ok: true, mailed });
+  // 全店每天最多通知 30 則（LINE＋Email）：就算有人換很多網路一直灌，也不會把 LINE 的推播額度用光（訂單、匯款通知要用）；超過的照樣存起來
+  const day = twDate(); const g = (await get('CONTACTDAY', day)) || { count: 0 }; await put({ pk: 'CONTACTDAY', sk: day, count: g.count + 1 });
+  if (g.count < 30) {
+    await notifyAdmins(`💌 網站「聯絡我們」有新留言\n稱呼：${name || '（未填）'}\n聯絡方式：${reply}\n\n${message}`).catch(() => {});
+    try { await sendContactMail({ name, reply, message, at }); } catch (e) { console.log(JSON.stringify({ contactMail: 'failed', err: String(e && e.message || e).slice(0, 200) })); }
+  }
+  return json(200, { ok: true });
 }
 
 // ---------------------------------------------------------------- 客製詢問：客人留言＋上傳參考照片 → 店家在 LINE 跟客人討論價格
