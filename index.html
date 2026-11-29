@@ -33,6 +33,11 @@
   .blk .hot { left: calc(var(--x) / 946 * 100%); top: calc(var(--y) / var(--h0) * 100%); width: calc(var(--w) / 946 * 100%); height: calc(var(--h) / var(--h0) * 100%); border-radius: calc(24 * var(--u)); }
   .blk .hot.pill { border-radius: 999px; }
   .blk .badge { position: absolute; left: 62%; top: 14%; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/19px var(--sans); text-align: center; }
+  /* 11-30 聯絡資訊（綠界審核要看得到的文字） */
+  .contact-info { margin: 18px auto 24px; padding: 14px 16px; max-width: 560px; border-radius: 16px; background: rgba(255, 255, 255, .72); text-align: center; color: #5a3a2c; font: 500 13.5px/1.75 var(--sans, system-ui); }
+  .contact-info h2 { margin: 0 0 4px; font: 800 15px/1.4 var(--serif, serif); color: #3b2216; }
+  .contact-info p { margin: 0; }
+  .contact-info a { color: inherit; text-underline-offset: .2em; }
   .blk .badge:empty, .blk .badge[data-n="0"] { display: none; }
   /* 11-29：首頁的搜尋框 → 打字按搜尋就到商店頁，直接列出結果 */
   .home-search { flex: none; display: flex; align-items: center; gap: 8px; margin: calc(14 * var(--u)) calc(28 * var(--u)) 0; padding: 0 6px 0 14px; border: 1.5px solid #e6cfc2; border-radius: 999px; background: #fff; }
@@ -73,10 +78,17 @@
     <a class="hot" data-link="store" data-edit-href="home.link-store" data-edit-label="「線上商店」按鈕連到哪裡"        href="#" style="--x:468;--y:9;--w:242;--h:170"><span class="sr-only">線上商店（直接下單）</span><span class="badge" data-cart-count></span></a>
     <a class="hot" data-link="portfolio" data-edit-href="home.link-portfolio" data-edit-label="「作品集」按鈕連到哪裡"    href="#" style="--x:710;--y:9;--w:228;--h:170"><span class="sr-only">作品集（更多案例）</span></a>
   </nav>
+  <section class="contact-info" aria-labelledby="contact-title"><!-- 11-30 綠界收款審核：銷售網頁要有跟綠界賣家資料一樣的 Email／電話（文字，不能只在圖片裡） -->
+    <h2 id="contact-title">N.T Cookie｜聯絡資訊</h2>
+    <p>客製化糖霜餅乾・可麗露・手工甜點</p>
+    <p>客服信箱：<a href="mailto:Ireneyang0609@gmail.com">Ireneyang0609@gmail.com</a></p>
+    <p>客服電話：<a href="tel:0926960962">0926960962</a></p>
+    <p>訂購諮詢：<a href="https://line.me/R/oaMessage/%40ntcookie/">LINE 官方帳號 @ntcookie</a></p>
+  </section>
 </main>
 
-<script src="js/config.js?v=1129d"></script>
-<script src="js/app.js?v=1129d"></script>
+<script src="js/config.js?v=1130a"></script>
+<script src="js/app.js?v=1130a"></script>
 <script>
   /* ================= 連結設定 =================
      'line'          → 開啟 LINE 官方帳號聊天室

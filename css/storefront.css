@@ -309,3 +309,9 @@ html:has(.storefront) { background: #faf4ed; }
 .store-results .sr-so { color: #a3262a; font-weight: 700; }
 .store-results .sr-empty { padding: 18px 4px; text-align: center; color: var(--store-muted); line-height: 1.7; }
 .store-results .sr-more { margin: 10px 0 0; text-align: center; font-size: .875rem; color: var(--store-muted); }
+
+  /* 11-30 聯絡資訊（綠界審核要看得到的文字） */
+  .contact-info { margin: 18px auto 24px; padding: 14px 16px; max-width: 560px; border-radius: 16px; background: rgba(255, 255, 255, .72); text-align: center; color: #5a3a2c; font: 500 13.5px/1.75 var(--sans, system-ui); }
+  .contact-info h2 { margin: 0 0 4px; font: 800 15px/1.4 var(--serif, serif); color: #3b2216; }
+  .contact-info p { margin: 0; }
+  .contact-info a { color: inherit; text-underline-offset: .2em; }
