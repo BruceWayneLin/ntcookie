@@ -5,10 +5,9 @@ window.NTC_CONFIG = {
   lineId: '@ntcookie',
   base: '',
   home: 'index.html',
-  ga4: '', // Google Analytics 4 評估 ID（G-XXXXXXX）；空白＝不裝 GA4
   cookiePhotoSize: 900,
   cookiePhotoBackground: '#FAD7DC', // 造型餅乾單片固定粉紅底
-  version: '2026-11-30 V10.49', // 每次上版改這裡，後台最下面會顯示
+  version: '2026-11-30 V10.50', // 每次上版改這裡，後台最下面會顯示
 };
 
 document.documentElement.style.setProperty('--cookie-photo-background', window.NTC_CONFIG.cookiePhotoBackground);

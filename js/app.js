@@ -106,7 +106,7 @@
   // 行銷（11-30）：每打開一頁，送一個匿名的「來過」給後台的行銷報表（哪一頁、從哪裡來）。不送名字、電話；店家自己的手機、機器人不送。
   // sid＝這一次逛（30 分鐘沒動就算新的一次），vid＝這支手機（看新客／回頭客）。
   // NTC.track(ev, extra)：cart（item＝商品 id）、order（value＝金額、no＝訂單編號）、view（item＝s:系列）、search（q、n＝找到幾個）
-  // 有設定 NTC_CONFIG.ga4（Google Analytics 4 的評估 ID）的話，同樣的事也送給 GA4（店家的手機一樣不送）
+  // 資料只存在自己的後台（店主 11-30：不用 Google Analytics）
   NTC.track = (() => {
     const FILE = ((location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '')) || 'index';
     const QS = new URLSearchParams(location.search);
@@ -124,22 +124,6 @@
       return u || ref ? 'other' : 'direct';
     }
     const privateQ = (q) => /\d{6,}|^\s*NT\d/i.test(String(q || '').replace(/[\s-]/g, '')); // 搜尋框裡打的是電話、訂單編號：不記
-    // Google Analytics 4
-    let ga = null;
-    if (CFG.ga4 && /^G-[A-Z0-9]{4,}$/.test(CFG.ga4) && !skip()) {
-      window.dataLayer = window.dataLayer || []; ga = function () { window.dataLayer.push(arguments); }; window.gtag = ga;
-      // 網址只給 GA4 看「哪一頁」＋廣告標籤（utm_…）：訂單頁的網址帶著看訂單用的通行碼，絕對不能送出去
-      const keep = new URLSearchParams(); QS.forEach((v, k) => { if (/^utm_/.test(k)) keep.set(k, v); });
-      ga('js', new Date()); ga('config', CFG.ga4, { page_title: document.title, page_location: location.origin + location.pathname + (keep.toString() ? '?' + keep : ''), page_referrer: document.referrer ? document.referrer.split(/[?#]/)[0] : undefined });
-      const g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=' + CFG.ga4; document.head.appendChild(g);
-    }
-    const toGa = (ev, x) => { if (!ga) return;
-      if (ev === 'cart') ga('event', 'add_to_cart', { currency: 'TWD', value: x.value || 0, items: [{ item_id: x.item, quantity: x.qty || 1 }] });
-      if (ev === 'order') ga('event', 'purchase', { transaction_id: x.no, currency: 'TWD', value: x.value || 0 });
-      if (ev === 'view') ga('event', 'view_item', { items: [{ item_id: x.item }] });
-      if (ev === 'search' && !privateQ(x.q)) ga('event', 'search', { search_term: x.q });
-      if (ev === 'page' && FILE === 'cart') ga('event', 'begin_checkout', { currency: 'TWD' });
-    };
     function send(extra) {
       if (skip() || (extra.ev === 'search' && privateQ(extra.q))) return;
       let v = store.get('ntc-visit', null); const now = Date.now(); let vid = store.get('ntc-vid', ''); let nv = false;
@@ -155,8 +139,8 @@
       try { fetch(API + '/t', { method: 'POST', body, keepalive: true, headers: { 'content-type': 'text/plain' } }).catch(() => {}); } catch (e) { /* never matters */ }
     }
     const pageItem = FILE === 'cookies' && QS.get('s') ? 's:' + QS.get('s') : FILE === 'cookies' && QS.get('g') ? 'g:' + QS.get('g') : FILE === 'category' && QS.get('c') ? 'c:' + QS.get('c') : '';
-    try { send({ page: FILE, item: /^[sgc]:[a-z0-9-]{1,40}$/.test(pageItem) ? pageItem : undefined }); toGa('page', {}); } catch (e) { /* tracking must never break the page */ }
-    return (ev, x = {}) => { try { if (skip()) return; toGa(ev, x); send({ ev, item: x.item, q: x.q, n: x.n }); } catch (e) { /* ignore */ } };
+    try { send({ page: FILE, item: /^[sgc]:[a-z0-9-]{1,40}$/.test(pageItem) ? pageItem : undefined }); } catch (e) { /* tracking must never break the page */ }
+    return (ev, x = {}) => { try { if (skip()) return; send({ ev, item: x.item, q: x.q, n: x.n }); } catch (e) { /* ignore */ } };
   })();
   // a LINE login only counts while its ID token is still valid (LINE's token lasts about an hour outside the LINE app)
   NTC.idToken = async () => {
