@@ -103,6 +103,61 @@
   NTC.isAdminHere = () => { try { return localStorage.getItem('ntc-is-admin') === '1'; } catch (e) { return false; } };
   NTC.markAdmin = (yes) => { try { yes ? localStorage.setItem('ntc-is-admin', '1') : localStorage.removeItem('ntc-is-admin'); } catch (e) { /* ignore */ } };
   NTC.isDev = () => !!(sess.get('ntc-devkey') && sess.get('ntc-devuser'));
+  // 行銷（11-30）：每打開一頁，送一個匿名的「來過」給後台的行銷報表（哪一頁、從哪裡來）。不送名字、電話；店家自己的手機、機器人不送。
+  // sid＝這一次逛（30 分鐘沒動就算新的一次），vid＝這支手機（看新客／回頭客）。
+  // NTC.track(ev, extra)：cart（item＝商品 id）、order（value＝金額、no＝訂單編號）、view（item＝s:系列）、search（q、n＝找到幾個）
+  // 有設定 NTC_CONFIG.ga4（Google Analytics 4 的評估 ID）的話，同樣的事也送給 GA4（店家的手機一樣不送）
+  NTC.track = (() => {
+    const FILE = ((location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '')) || 'index';
+    const QS = new URLSearchParams(location.search);
+    const skip = () => FILE === 'admin' || FILE === 'home' || window.__liffGo || NTC.isAdminHere() || NTC.isDev() || /bot|crawl|spider|slurp|HeadlessChrome|Lighthouse/i.test(navigator.userAgent);
+    const rid = () => { const a = new Uint8Array(12); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => (a[i] = Math.random() * 256)); return Array.from(a, (b) => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_'[b & 63]).join(''); };
+    function source() {
+      const u = (QS.get('utm_source') || '').toLowerCase(); const ua = navigator.userAgent;
+      let ref = ''; try { const r = new URL(document.referrer); if (r.origin !== location.origin) ref = r.hostname; } catch (e) { /* no referrer */ }
+      const s = u + ' ' + ref;
+      if (/ Line\//i.test(ua) || u === 'line' || /(^|\.)line\.(me|naver\.jp)$/.test(ref)) return 'line';
+      if (/Instagram/.test(ua) || /instagram|\big\b/.test(s)) return 'ig';
+      if (/FBAN|FBAV/.test(ua) || /facebook|\bfb\b/.test(s)) return 'fb';
+      if (/threads/.test(s)) return 'threads';
+      if (/google/.test(s)) return 'google';
+      return u || ref ? 'other' : 'direct';
+    }
+    const privateQ = (q) => /\d{6,}|^\s*NT\d/i.test(String(q || '').replace(/[\s-]/g, '')); // 搜尋框裡打的是電話、訂單編號：不記
+    // Google Analytics 4
+    let ga = null;
+    if (CFG.ga4 && /^G-[A-Z0-9]{4,}$/.test(CFG.ga4) && !skip()) {
+      window.dataLayer = window.dataLayer || []; ga = function () { window.dataLayer.push(arguments); }; window.gtag = ga;
+      // 網址只給 GA4 看「哪一頁」＋廣告標籤（utm_…）：訂單頁的網址帶著看訂單用的通行碼，絕對不能送出去
+      const keep = new URLSearchParams(); QS.forEach((v, k) => { if (/^utm_/.test(k)) keep.set(k, v); });
+      ga('js', new Date()); ga('config', CFG.ga4, { page_title: document.title, page_location: location.origin + location.pathname + (keep.toString() ? '?' + keep : ''), page_referrer: document.referrer ? document.referrer.split(/[?#]/)[0] : undefined });
+      const g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=' + CFG.ga4; document.head.appendChild(g);
+    }
+    const toGa = (ev, x) => { if (!ga) return;
+      if (ev === 'cart') ga('event', 'add_to_cart', { currency: 'TWD', value: x.value || 0, items: [{ item_id: x.item, quantity: x.qty || 1 }] });
+      if (ev === 'order') ga('event', 'purchase', { transaction_id: x.no, currency: 'TWD', value: x.value || 0 });
+      if (ev === 'view') ga('event', 'view_item', { items: [{ item_id: x.item }] });
+      if (ev === 'search' && !privateQ(x.q)) ga('event', 'search', { search_term: x.q });
+      if (ev === 'page' && FILE === 'cart') ga('event', 'begin_checkout', { currency: 'TWD' });
+    };
+    function send(extra) {
+      if (skip() || (extra.ev === 'search' && privateQ(extra.q))) return;
+      let v = store.get('ntc-visit', null); const now = Date.now(); let vid = store.get('ntc-vid', ''); let nv = false;
+      if (!vid) { vid = rid(); nv = true; store.set('ntc-vid', vid); }
+      // 加入購物車、下單：算在正在逛的這一次（就算挑很久超過 30 分鐘）；只有打開新的一頁才會開始新的一次
+      const fresh = !v || !v.sid || (extra.page && now - (v.at || 0) > 30 * 60e3);
+      if (fresh) v = { sid: rid(), day: new Date(now + 8 * 3600e3).toISOString().slice(0, 10) };
+      if (extra.page && !fresh && v.last === extra.page + (extra.item || '') && now - (v.at || 0) < 4000) return; // 同一頁剛剛才送過（例如換新版自動重新整理）
+      v.at = now; if (extra.page) v.last = extra.page + (extra.item || ''); store.set('ntc-visit', v);
+      const camp = fresh ? (QS.get('utm_campaign') || '').slice(0, 40) : '';
+      const body = JSON.stringify({ sid: v.sid, day: v.day, vid, nv: nv || undefined, src: fresh ? source() : undefined, camp: camp || undefined, ...extra });
+      try { if (navigator.sendBeacon && navigator.sendBeacon(API + '/t', new Blob([body], { type: 'text/plain' }))) return; } catch (e) { /* fall back */ }
+      try { fetch(API + '/t', { method: 'POST', body, keepalive: true, headers: { 'content-type': 'text/plain' } }).catch(() => {}); } catch (e) { /* never matters */ }
+    }
+    const pageItem = FILE === 'cookies' && QS.get('s') ? 's:' + QS.get('s') : FILE === 'cookies' && QS.get('g') ? 'g:' + QS.get('g') : FILE === 'category' && QS.get('c') ? 'c:' + QS.get('c') : '';
+    try { send({ page: FILE, item: /^[sgc]:[a-z0-9-]{1,40}$/.test(pageItem) ? pageItem : undefined }); toGa('page', {}); } catch (e) { /* tracking must never break the page */ }
+    return (ev, x = {}) => { try { if (skip()) return; toGa(ev, x); send({ ev, item: x.item, q: x.q, n: x.n }); } catch (e) { /* ignore */ } };
+  })();
   // a LINE login only counts while its ID token is still valid (LINE's token lasts about an hour outside the LINE app)
   NTC.idToken = async () => {
     const l = await NTC.liff(); if (!l || !l.isLoggedIn()) return null;
@@ -177,7 +232,7 @@
     add(item) {
       const items = this.items(); const k = keyOf(item); const ex = items.find((i) => keyOf(i) === k);
       if (ex) ex.qty += item.qty; else items.push(item);
-      this.save(items);
+      this.save(items); NTC.track('cart', { item: item.productId || 'assorted', qty: item.qty });
     },
     setQty(idx, q) { const items = this.items(); if (!items[idx]) return; items[idx].qty = Math.max(1, Math.min(200, q)); this.save(items); },
     remove(idx) { const items = this.items(); items.splice(idx, 1); this.save(items); },

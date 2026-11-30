@@ -42,8 +42,11 @@
   }
 
   // 結果的 HTML（樣式在 css/storefront.css 的 .store-results）
+  // 行銷：客人停下來 1.5 秒沒再打字，才記這個搜尋字和找到幾個（打字過程中的字不算）
+  let logTimer = 0;
+  const logSoon = (q, n) => { clearTimeout(logTimer); logTimer = setTimeout(() => { if (NTC.track && String(q).trim()) NTC.track('search', { q: String(q).trim().slice(0, 30), n }); }, 1500); };
   function html(hits, q, emptyHint) {
-    const e = NTC.esc;
+    const e = NTC.esc; logSoon(q, hits.length);
     if (!hits.length) return `<p class="sr-empty">找不到「${e(q)}」<br>${e(emptyHint || '換個字試試')}</p>`;
     const MAX = 60; const price = (r) => (!r.lo ? '' : r.lo === r.hi ? NTC.money(r.lo) : `${NTC.money(r.lo)} – ${NTC.money(r.hi)}`);
     return `<p class="sr-count" role="status">找到 ${hits.length} 個商品</p><ul>${hits.slice(0, MAX).map(({ r, got }) => `<li><a href="${e(r.href)}">${r.photo ? `<img src="${e(NTC.asset(r.photo))}" alt="" loading="lazy">` : '<span class="sr-ph"></span>'}<span class="sr-t"><b>${e(r.name)}</b><small>${e(r.sub)}${r.soldOut ? '・<span class="sr-so">售完</span>' : ''}</small>${got.length ? `<small class="sr-got">有：${e(got.slice(0, 4).map((p) => p.name).join('、'))}${got.length > 4 ? ` 等 ${got.length} 款` : ''}</small>` : ''}${price(r) ? `<span class="sr-pr">${price(r)}</span>` : ''}</span></a></li>`).join('')}</ul>${hits.length > MAX ? `<p class="sr-more">先列出前 ${MAX} 個，多打幾個字可以找得更準</p>` : ''}`;

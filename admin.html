@@ -14,6 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=1125b">
 <link rel="stylesheet" href="css/shop-tiles.css?v=1011">
+<link rel="stylesheet" href="css/admin-mkt.css?v=1130i">
 <style>
   :root { --page: 760px; }
   .tabs { position: sticky; top: 63px; z-index: 20; display: flex; gap: 6px; max-width: var(--page); margin: 0 auto; padding: 8px 14px; background: rgba(248, 237, 231, .96); }
@@ -261,15 +262,16 @@
   <h1>店家後台</h1>
   <button class="circle-btn" id="reload" aria-label="重新整理"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
 </header>
-<nav class="tabs" id="tabs" hidden><button data-t="orders" class="on">訂單</button><button data-t="inq">客製</button><button data-t="products">商品</button><button data-t="site">網站</button><button data-t="settings">設定</button></nav>
+<nav class="tabs" id="tabs" hidden><button data-t="orders" class="on">訂單</button><button data-t="inq">客製</button><button data-t="products">商品</button><button data-t="mkt">行銷</button><button data-t="site">網站</button><button data-t="settings">設定</button></nav>
 <div class="shopbar" id="shopbar" hidden></div>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <p class="note" id="ver" style="text-align:center;margin:0 0 24px;color:var(--muted)"></p>
-<script src="js/config.js?v=1130e"></script>
-<script src="js/app.js?v=1130e"></script>
+<script src="js/config.js?v=1130i"></script>
+<script src="js/app.js?v=1130i"></script>
 <script src="js/shop-tiles.js?v=1123k"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
+<script src="js/admin-mkt.js?v=1130i"></script>
 <script>
 (async function () {
   const { $, esc, money, asset } = NTC;
@@ -386,7 +388,7 @@
   $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b || b.dataset.t === tab) return;
     if (dirty && !confirm('設定有變更還沒儲存，要離開嗎？（離開後變更不會保留）')) return;
     setDirty(false); tab = b.dataset.t; $('#tabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); show(); };
-  $('#reload').onclick = async () => { NTC.loading(true, '更新中…'); try { if (tab === 'orders') await loadOrders(); if (tab === 'inq') await loadInqs(); if (tab === 'products') { products = (await NTC.api('/admin/products')).products; await loadSettings(); } if (tab === 'settings' || tab === 'site') await loadSettings(); show(); } catch (e) { NTC.toast(e.message); } NTC.loading(false); };
+  $('#reload').onclick = async () => { NTC.loading(true, '更新中…'); try { if (tab === 'orders') await loadOrders(); if (tab === 'inq') await loadInqs(); if (tab === 'products') { products = (await NTC.api('/admin/products')).products; await loadSettings(); } if (tab === 'settings' || tab === 'site') await loadSettings(); if (tab === 'mkt') NTC.mkt.reset(); show(); } catch (e) { NTC.toast(e.message); } NTC.loading(false); };
 
   // ---------- 開店接單／關閉接單 (one big switch at the top)
   function renderShopBar() {
@@ -422,11 +424,15 @@
     app.oninput = app.onchange = null; // the settings page's "unsaved changes" watcher must not see the other tabs' switches
     if (tab === 'orders') return renderOrders();
     if (tab === 'inq') { if (!inqs) { app.innerHTML = '<div class="spinner"></div>'; await loadInqs(); } return renderInqs(); }
+    if (tab === 'mkt') return renderMkt();
     if (tab === 'site') { if (!settings) { app.innerHTML = '<div class="spinner"></div>'; await loadSettings(); } return renderSite(); }
     if (tab === 'products') { if (!products.length || !settings) { app.innerHTML = '<div class="spinner"></div>'; if (!products.length) products = (await NTC.api('/admin/products')).products; if (!settings) await loadSettings(); } return renderProducts(); }
     if (!settings) { app.innerHTML = '<div class="spinner"></div>'; await loadSettings(); }
     renderSettings();
   }
+
+  // ================= 行銷（11-30）：js/admin-mkt.js =================
+  const renderMkt = () => NTC.mkt.render(app, () => tab === 'mkt');
 
   // ================= 訂單 =================
   const isOpen = (o) => !['done', 'cancelled'].includes(o.status);

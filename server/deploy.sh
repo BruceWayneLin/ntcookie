@@ -20,6 +20,8 @@ if ! aws dynamodb describe-table --region $REGION --table-name $TABLE >/dev/null
   aws dynamodb update-continuous-backups --region $REGION --table-name $TABLE --point-in-time-recovery-specification PointInTimeRecoveryEnabled=true >/dev/null || true
   echo "table $TABLE created"
 fi
+# 行銷的瀏覽紀錄（VISIT#…）帶 ttl：大約 400 天後自動刪掉（已經開過就不用再開）
+aws dynamodb update-time-to-live --region $REGION --table-name $TABLE --time-to-live-specification Enabled=true,AttributeName=ttl >/dev/null 2>&1 || true
 
 if ! aws iam get-role --role-name $ROLE >/dev/null 2>&1; then
   aws iam create-role --role-name $ROLE --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}' >/dev/null

@@ -22,8 +22,8 @@
 </header>
 <main class="wrap" id="app"><div class="spinner" role="status"><span class="sr-only">載入購物車中</span></div></main>
 
-<script src="js/config.js?v=1130e"></script>
-<script src="js/app.js?v=1130e"></script>
+<script src="js/config.js?v=1130i"></script>
+<script src="js/app.js?v=1130i"></script>
 <script src="js/shop.js?v=1123k"></script>
 <script>
 (async function () {
@@ -298,6 +298,7 @@
       } });
       // remember the order in this browser (guests find it again from 我的訂單)
       try { const list = JSON.parse(localStorage.getItem('ntc-orders') || '[]'); list.unshift({ no: r.orderNo, t: r.token, total: r.total, at: Date.now() }); localStorage.setItem('ntc-orders', JSON.stringify(list.slice(0, 30))); } catch (e) { /* ignore */ }
+      NTC.track('order', { no: r.orderNo, value: r.total }); // 行銷：這一次逛有下單
       NTC.cart.clear(); NTC.date.set('');
       if (NTC.inLine() && window.liff.sendMessages) { await window.liff.sendMessages([{ type: 'text', text: r.summary }]).catch(() => {}); }
       const n = r.next;

@@ -38,8 +38,8 @@
 </main>
 <div class="ckd-bar" id="bar" hidden></div>
 <p class="sr-only" id="cookie-selection-status" role="status"></p>
-<script src="js/config.js?v=1130e"></script>
-<script src="js/app.js?v=1130e"></script>
+<script src="js/config.js?v=1130i"></script>
+<script src="js/app.js?v=1130i"></script>
 <script src="js/shop.js?v=1123k"></script>
 <script>
 (function () {
@@ -222,6 +222,7 @@
         if (on && !body.childElementCount) { const ps = cat.products.filter((p) => p.series === sid); body.innerHTML = infoHtml(list.find((x) => x.id === sid) || {}) + gridHtml(ps); wireInfo(body); wireCards(body, ps, groupPs); }
         if (!on) body.innerHTML = '';
       });
+      if (sid && sid !== openSid) NTC.track('view', { item: 's:' + sid }); // 行銷：打開哪個系列
       openSid = sid;
       if (sid && scroll) setTimeout(() => app.querySelector(`.ckd-acc[data-sid="${CSS.escape(sid)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
     };

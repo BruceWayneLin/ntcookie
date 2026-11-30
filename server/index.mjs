@@ -847,6 +847,181 @@ async function createContact(event) {
   return json(200, { ok: true });
 }
 
+// ---------------------------------------------------------------- 行銷：瀏覽紀錄（11-30）
+// 每一頁打開時，前台送一個很小的「來過」紀錄：匿名的瀏覽 id（sid，30 分鐘沒動就換新的）＋訪客 id（vid，留在這支手機）＋哪一頁。
+// 不記名字、電話、IP。店家自己的手機（登入過後台）不送。一天一個分區：VISIT#日期 / sid，裡面是這次依序看了哪些頁。
+// v2（11-30）：也記看了哪個系列／分類（items）、加入購物車的商品（carts）、搜尋的字和找到幾個（searches）、廣告連結的活動名稱（camp＝utm_campaign）。
+const TRACK_PAGES = { index: '首頁', shop: '線上商店', canele: '可麗露', meringue: '馬林糖', 'meringue-bags': '馬林糖大包裝', cookies: '造型餅乾', category: '其他分類',
+  custom: '客製專區', reserve: '預約（選日期）', cart: '購物車・結帳', order: '訂單頁', orders: '我的訂單', contact: '聯絡我們' };
+const PRODUCT_PAGES = ['canele', 'meringue', 'meringue-bags', 'cookies', 'category', 'custom'];
+const TRACK_EVENTS = ['cart', 'order', 'view', 'search']; // 加入購物車、送出訂單、打開一個系列、搜尋
+const TRACK_SRC = ['line', 'ig', 'fb', 'google', 'threads', 'other', 'direct'];
+const VISIT_DAY_CAP = 20000; // 一天最多記這麼多次（有人亂灌也不會一直寫）
+const VISIT_IP_CAP = 1500; // 同一個 IP 一天最多
+const ITEM_RE = /^[sgc]:[a-z0-9-]{1,40}$/; // s:系列、g:造型餅乾分類、c:其他商品分類
+async function trackVisit(event) {
+  const raw = parseBody(event); const b = raw && typeof raw === 'object' ? raw : {};
+  const sid = str(b.sid, 24); const vid = str(b.vid, 24);
+  const okId = (x) => /^[A-Za-z0-9_-]{8,24}$/.test(x);
+  const nothing = { statusCode: 204, body: '' };
+  if (!okId(sid) || (vid && !okId(vid))) return nothing;
+  const page = TRACK_PAGES[b.page] ? b.page : null; const ev = TRACK_EVENTS.includes(b.ev) ? b.ev : null;
+  if (!page && !ev) return nothing;
+  const item = ITEM_RE.test(String(b.item || '')) ? b.item : null;
+  const product = ev === 'cart' ? str(b.item, 40).replace(/[^a-z0-9-]/gi, '') : '';
+  const q = ev === 'search' ? str(b.q, 30).replace(/[\r\n\t]+/g, ' ') : '';
+  if (ev === 'view' && !item) return nothing;
+  if (ev === 'search' && (!q || /\d{6,}|^NT\d/i.test(q.replace(/[\s-]/g, '')))) return nothing; // 電話、訂單編號不記
+  const today = twDate(); const day = b.day === addDays(today, -1) ? b.day : today; // 半夜跨日的那一次逛，留在開始的那一天
+  const ip = event.requestContext?.http?.sourceIp || 'unknown';
+  const per = await ddb.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'VISITIP', sk: `${today}#${ip}` }, UpdateExpression: 'ADD n :one SET #t = :ttl', ExpressionAttributeNames: { '#t': 'ttl' },
+    ExpressionAttributeValues: { ':one': 1, ':ttl': Math.floor(Date.now() / 1000) + 3 * 86400 }, ReturnValues: 'UPDATED_NEW' }));
+  if (per.Attributes.n > VISIT_IP_CAP) { // 同一個網路一天最多記這麼多次（亂灌的人也灌不滿全店的上限）；台灣的手機網路很多人共用一個 IP，所以給得寬
+    if (per.Attributes.n === VISIT_IP_CAP + 1) console.log(JSON.stringify({ visitIpCap: today }));
+    return nothing;
+  }
+  const cap = await ddb.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'VISITDAY', sk: today }, UpdateExpression: 'ADD n :one', ExpressionAttributeValues: { ':one': 1 }, ReturnValues: 'UPDATED_NEW' }));
+  if (cap.Attributes.n > VISIT_DAY_CAP) return nothing;
+  const ua = event.headers?.['user-agent'] || '';
+  const dev = / Line\//i.test(ua) ? 'line' : /iPhone|iPad|Android|Mobile/.test(ua) ? 'mobile' : 'desktop';
+  const now = new Date().toISOString();
+  const names = { '#n': 'n', '#f': 'firstAt', '#l': 'lastAt', '#s': 'src', '#d': 'dev', '#v': 'vid', '#nv': 'newVisitor', '#t': 'ttl' };
+  const values = { ':one': 1, ':now': now, ':src': TRACK_SRC.includes(b.src) ? b.src : 'direct', ':dev': dev, ':vid': vid || sid, ':nv': !!b.nv, ':ttl': Math.floor(Date.now() / 1000) + 400 * 86400, ':max': 80, ':e': [] };
+  const sets = ['#f = if_not_exists(#f, :now)', '#l = :now', '#s = if_not_exists(#s, :src)', '#d = if_not_exists(#d, :dev)', '#v = if_not_exists(#v, :vid)', '#nv = if_not_exists(#nv, :nv)', '#t = :ttl'];
+  const append = (attr, val) => { const k = attr.slice(0, 3); names['#' + k] = attr; values[':' + k] = [val]; sets.push(`#${k} = list_append(if_not_exists(#${k}, :e), :${k})`); };
+  if (page) append('pages', page);
+  if (item) append('items', item);
+  if (product) append('carts', product);
+  if (q) append('searches', { q, n: Math.max(0, Math.min(999, int(b.n))) });
+  const camp = str(b.camp, 40).replace(/[^\p{L}\p{N} _.-]/gu, '');
+  if (camp) { names['#c'] = 'camp'; values[':camp'] = camp; sets.push('#c = if_not_exists(#c, :camp)'); }
+  if (ev === 'cart' || ev === 'order') { names['#ev'] = ev; values[':true'] = true; sets.push('#ev = :true'); }
+  if (!page && !item && !product && !q && !(ev === 'cart' || ev === 'order')) return nothing;
+  delete values[':e']; if (sets.some((x) => x.includes(':e)'))) values[':e'] = [];
+  try {
+    await ddb.send(new UpdateCommand({ TableName: TABLE, Key: { pk: `VISIT#${day}`, sk: sid }, UpdateExpression: `SET ${sets.join(', ')} ADD #n :one`,
+      ...(ev === 'order' ? {} : { ConditionExpression: 'attribute_not_exists(#n) OR #n < :max' }), ExpressionAttributeNames: names, ExpressionAttributeValues: ev === 'order' ? (({ ':max': _, ...v }) => v)(values) : values })); // 下單一定要記到（挑很久的人也算）
+  } catch (e) { if (e.name !== 'ConditionalCheckFailedException') throw e; }
+  return nothing;
+}
+
+// 後台「行銷」：某個月（台灣時間）的來客、在哪一頁離開、成交、熱賣商品、客人、搜尋。month＝YYYY-MM，預設這個月
+const twMs = (iso) => Date.parse(iso) + 8 * 3600e3;
+const twMonthOf = (iso) => new Date(twMs(iso)).toISOString().slice(0, 7);
+const twDayOf = (iso) => new Date(twMs(iso)).toISOString().slice(0, 10);
+const monthDays = (ym) => { const out = []; const today = twDate(); for (let d = `${ym}-01`; d.startsWith(ym) && d <= today; d = addDays(d, 1)) out.push(d); return out; };
+const prevMonth = (ym) => { const [y, m] = ym.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
+const LINE_KIND = (l) => (l.temp === 'cookie' ? '造型餅乾' : l.temp === 'frozen' ? '可麗露' : l.line ? '其他' : '馬林糖');
+const buyerOf = (o) => String(o.contact?.phone || '').replace(/\D/g, '').slice(-9) || (o.user?.sub ? 'u:' + o.user.sub : '');
+function salesOf(orders, ym, until = '9999') { // until＝只算到這一天（跟上個月「同期」比）
+  const mine = orders.filter((o) => !o.byShop && o.createdAt && twMonthOf(o.createdAt) === ym && twDayOf(o.createdAt) <= until);
+  const live = mine.filter((o) => o.status !== 'cancelled');
+  const paid = live.filter((o) => o.payment?.status === 'paid');
+  const sum = (l) => l.reduce((a, o) => a + int(o.total), 0);
+  return { orders: mine.length, live: live.length, liveAmount: sum(live), paid: paid.length, paidAmount: sum(paid), unpaid: live.length - paid.length, unpaidAmount: sum(live) - sum(paid),
+    cancelled: mine.length - live.length, avg: paid.length ? Math.round(sum(paid) / paid.length) : 0, buyers: new Set(live.map(buyerOf).filter(Boolean)).size, list: live, paidList: paid };
+}
+function productRank(orders) {
+  const m = new Map(); const series = new Map(); const kinds = {}; const pay = {};
+  const add = (key, name, k, qty, amount, unit, photo) => { const x = m.get(key) || { name, kind: k, qty: 0, amount: 0, orders: 0, unit, photo }; x.qty += qty; x.amount += amount; x.orders += 1; if (!x.photo && photo) x.photo = photo; m.set(key, x); };
+  for (const o of orders) {
+    const pm = o.payment?.method || 'other'; (pay[pm] ||= { n: 0, amount: 0 }); pay[pm].n++; pay[pm].amount += int(o.total);
+    for (const l of o.lines || []) {
+      const amount = int(l.subtotal, int(l.price) * int(l.qty)); const k = LINE_KIND(l);
+      (kinds[k] ||= { qty: 0, amount: 0 }); kinds[k].amount += amount; kinds[k].qty += l.qty;
+      if (l.type === 'canele-assorted') add(`a|${l.mode}`, l.name, '可麗露', l.qty, amount, l.unit || '盒', (l.photos || [])[0]);
+      else add(`p|${l.productId}`, l.name, k, l.qty, amount, l.unit, l.photo);
+      if (l.temp === 'cookie') { const sn = String(l.detail || '').split('｜')[0] || '造型餅乾'; const x = series.get(sn) || { name: sn, qty: 0, amount: 0 }; x.qty += l.qty; x.amount += amount; series.set(sn, x); }
+    }
+  }
+  const byQty = (a, b) => b.qty - a.qty || b.amount - a.amount;
+  return { products: [...m.values()].sort(byQty).slice(0, 15), series: [...series.values()].sort(byQty), kinds, pay };
+}
+async function visitsOf(days) {
+  const per = await Promise.all(days.map((d) => queryAll({ KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': `VISIT#${d}` } })));
+  return per.map((l, i) => l.filter((v) => (v.pages || []).length).map((v) => ({ ...v, day: days[i] }))); // 只有事件、沒有頁面的不算一次來逛
+}
+function trafficOf(visits) {
+  const count = (f) => visits.reduce((acc, v) => { const k = f(v); if (k) acc[k] = (acc[k] || 0) + 1; return acc; }, {});
+  const vids = new Set(visits.map((v) => v.vid || v.sk)); const newVids = new Set(visits.filter((v) => v.newVisitor).map((v) => v.vid || v.sk));
+  return { visits: visits.length, visitors: vids.size, newVisitors: newVids.size, pageviews: visits.reduce((a, v) => a + v.pages.length, 0),
+    bounce: visits.length ? visits.filter((v) => v.pages.length === 1).length / visits.length : 0, ordered: visits.filter((v) => v.order).length,
+    sources: count((v) => v.src || 'direct'), devices: count((v) => v.dev), entries: count((v) => v.pages[0]) };
+}
+// 一個維度（來源、裝置、活動）每一種：來逛幾次、幾次加購、幾次下單
+const breakdown = (visits, f) => { const m = {}; for (const v of visits) { const k = f(v); if (!k) continue; const x = (m[k] ||= { visits: 0, cart: 0, order: 0 }); x.visits++; if (v.cart) x.cart++; if (v.order) x.order++; } return Object.entries(m).map(([id, x]) => ({ id, ...x })).sort((a, b) => b.visits - a.visits); };
+const strip = ({ list, paidList, ...rest }) => rest;
+async function marketingStats(ym) {
+  const days = monthDays(ym); const pm = prevMonth(ym); const pdays = monthDays(pm);
+  const [orders, allOrders, settings, products, perDay, prevPerDay] = await Promise.all([
+    // 訂單編號＝NT＋下單日（台灣時間 yymmdd）＋流水號：只查上個月和這個月的（訂單再多也不會被 queryAll 的 2000 筆上限截掉）
+    queryAll({ KeyConditionExpression: 'pk = :p AND sk BETWEEN :a AND :b', ExpressionAttributeValues: { ':p': 'ORDER', ':a': `NT${pm.slice(2).replace('-', '')}`, ':b': `NT${ym.slice(2).replace('-', '')}99~` } }),
+    // 這個月以前的客人（看誰是回頭客）：只拿電話、LINE、時間
+    queryAll({ KeyConditionExpression: 'pk = :p AND sk < :a', ExpressionAttributeValues: { ':p': 'ORDER', ':a': `NT${ym.slice(2).replace('-', '')}` }, ProjectionExpression: 'contact, #u, createdAt, byShop, #s', ExpressionAttributeNames: { '#u': 'user', '#s': 'status' }, ScanIndexForward: false }),
+    getSettings(), listProducts(), visitsOf(days), visitsOf(pdays),
+  ]);
+  const visits = perDay.flat(); const prevVisits = prevPerDay.flat();
+  const T = trafficOf(visits); const PT = trafficOf(prevVisits);
+  const pages = {}; // 每一頁：看過的次數、有幾次瀏覽看過、有幾次是在這頁離開
+  for (const v of visits) {
+    v.pages.forEach((p) => { (pages[p] ||= { views: 0, visits: 0, exits: 0 }).views++; });
+    new Set(v.pages).forEach((p) => pages[p].visits++);
+    pages[v.pages[v.pages.length - 1]].exits++;
+  }
+  const seen = (v, l) => v.pages.some((p) => l.includes(p));
+  const funnelOf = (vs) => [
+    { key: 'visit', label: '來逛網站', n: vs.length },
+    { key: 'product', label: '看商品頁', n: vs.filter((v) => seen(v, PRODUCT_PAGES)).length },
+    { key: 'cart', label: '加入購物車', n: vs.filter((v) => v.cart).length },
+    { key: 'checkout', label: '打開購物車', n: vs.filter((v) => seen(v, ['cart'])).length },
+    { key: 'order', label: '送出訂單', n: vs.filter((v) => v.order).length },
+  ];
+  const funnel = funnelOf(visits);
+  const sales = salesOf(orders, ym); const before = salesOf(orders, pm);
+  // 這個月還沒過完：跟上個月的同一段日子比（1 號到今天的日期），比較公平
+  const partial = ym === twDate().slice(0, 7); const sameN = Math.min(days.length, pdays.length);
+  const sameUntil = partial ? pdays[sameN - 1] || `${pm}-00` : '9999';
+  const lastSame = { sales: strip(salesOf(orders, pm, sameUntil)), traffic: trafficOf(prevPerDay.slice(0, partial ? sameN : pdays.length).flat()), days: partial ? sameN : pdays.length, partial };
+  lastSame.conversion = lastSame.traffic.visits ? lastSame.traffic.ordered / lastSame.traffic.visits : 0;
+  const daily = days.map((d, i) => { const os = sales.list.filter((o) => twDayOf(o.createdAt) === d);
+    return { day: d, visits: perDay[i].length, orders: os.length, amount: os.reduce((a, o) => a + int(o.total), 0), paid: os.filter((o) => o.payment?.status === 'paid').reduce((a, o) => a + int(o.total), 0) }; });
+  // 幾點、星期幾最多人來逛（台灣時間）：發 IG、LINE 推播挑這個時間
+  const heat = Array.from({ length: 7 }, () => Array(24).fill(0));
+  for (const v of visits) { const t = new Date(twMs(v.firstAt || v.lastAt)); heat[t.getUTCDay()][t.getUTCHours()]++; }
+  // 造型餅乾系列：幾次打開看 → 幾次加購 → 賣幾片
+  const seriesName = new Map(seriesOf(settings).map((x) => [x.id, x.name])); const prodSeries = new Map(products.filter((p) => p.category === 'cookie').map((p) => [p.id, p.series]));
+  const rank = productRank(sales.list); const soldBy = new Map(rank.series.map((x) => [x.name, x]));
+  const interest = new Map(); const bump = (sid, k) => { if (!seriesName.has(sid)) return; const x = interest.get(sid) || { id: sid, name: seriesName.get(sid), views: 0, carts: 0 }; x[k]++; interest.set(sid, x); };
+  for (const v of visits) {
+    new Set((v.items || []).filter((x) => x.startsWith('s:')).map((x) => x.slice(2))).forEach((sid) => bump(sid, 'views'));
+    new Set((v.carts || []).map((p) => prodSeries.get(p)).filter(Boolean)).forEach((sid) => bump(sid, 'carts'));
+  }
+  for (const x of rank.series) { const sid = [...seriesName].find(([, n]) => n === x.name)?.[0]; if (sid && !interest.has(sid)) interest.set(sid, { id: sid, name: x.name, views: 0, carts: 0 }); }
+  const seriesFunnel = [...interest.values()].map((x) => ({ ...x, sold: soldBy.get(x.name)?.qty || 0, amount: soldBy.get(x.name)?.amount || 0 })).sort((a, b) => b.views - a.views || b.sold - a.sold).slice(0, 20);
+  // 搜尋：大家找什麼、哪些字找不到東西
+  const sm = new Map();
+  for (const v of visits) { const mine = new Map(); for (const x of v.searches || []) { const k = String(x.q || '').trim().toLowerCase(); if (k) mine.set(k, x); } // 同一次逛，同一個字只算一次（打字過程中的會被下一個蓋掉）
+    for (const [k, x] of mine) { const y = sm.get(k) || { q: x.q, n: 0, found: x.n }; y.n++; y.found = x.n; sm.set(k, y); } }
+  const searches = [...sm.values()].filter((x) => [...x.q].length >= 1).sort((a, b) => b.n - a.n).slice(0, 30);
+  // 客人：這個月下單的人裡，第一次買的、回頭客；買最多的
+  const earlier = new Set(allOrders.filter((o) => !o.byShop && o.status !== 'cancelled').map(buyerOf).filter(Boolean));
+  orders.filter((o) => !o.byShop && o.status !== 'cancelled' && o.createdAt && twMonthOf(o.createdAt) < ym).forEach((o) => earlier.add(buyerOf(o)));
+  const buyers = new Map();
+  for (const o of sales.list) { const k = buyerOf(o); if (!k) continue; const x = buyers.get(k) || { name: o.contact?.name || o.user?.name || '', orders: 0, amount: 0, returning: earlier.has(k) }; x.orders++; x.amount += int(o.total); buyers.set(k, x); }
+  const bl = [...buyers.values()];
+  const customers = { buyers: bl.length, returning: bl.filter((x) => x.returning).length, repeatThisMonth: bl.filter((x) => x.orders > 1).length,
+    top: bl.sort((a, b) => b.amount - a.amount).slice(0, 5).map((x) => ({ name: x.name, orders: x.orders, amount: x.amount, returning: x.returning })) };
+  return {
+    month: ym, days: days.length, pageNames: TRACK_PAGES,
+    traffic: T, lastTraffic: PT, lastFunnel: funnelOf(prevVisits),
+    pages: Object.entries(pages).map(([id, x]) => ({ id, name: TRACK_PAGES[id] || id, ...x, exitRate: x.visits ? x.exits / x.visits : 0 })).sort((a, b) => b.exits - a.exits),
+    funnel, sales: strip(sales), lastMonth: strip(before), lastSame, rank: { ...rank, series: rank.series.slice(0, 10) }, daily, heat,
+    sources: breakdown(visits, (v) => v.src || 'direct'), devices: breakdown(visits, (v) => v.dev), campaigns: breakdown(visits, (v) => v.camp),
+    seriesFunnel, searches, customers,
+    conversion: visits.length ? funnel[4].n / visits.length : 0, lastConversion: prevVisits.length ? PT.ordered / prevVisits.length : 0,
+  };
+}
+
 // ---------------------------------------------------------------- 客製詢問：客人留言＋上傳參考照片 → 店家在 LINE 跟客人討論價格
 const INQ_STATUS = { new: '新詢問', talking: '討論中', quoted: '已報價', confirmed: '已成立', declined: '不接單' };
 const PURPOSES = ['收涎', '慶生', '抓週', '婚禮小物', '其他'];
@@ -954,6 +1129,7 @@ async function route(event) {
     if (method === 'POST' && path === '/orders') return await createOrder(event);
     if (method === 'POST' && path === '/inquiries') return await createInquiry(event);
     if (method === 'POST' && path === '/contact') return await createContact(event);
+    if (method === 'POST' && path === '/t') return await trackVisit(event); // 行銷：瀏覽紀錄
     if (method === 'POST' && path === '/orders/lookup') { // 查詢訂單：訂單編號＋下單時填的手機
       const b = parseBody(event);
       const ip = event.requestContext?.http?.sourceIp || 'unknown';
@@ -1152,6 +1328,11 @@ async function route(event) {
         if (o.status !== 'cancelled') await releaseDateSlot(o.date);
         await del('ORDER', o.orderNo);
         return json(200, { ok: true });
+      }
+      if (method === 'GET' && path === '/admin/stats') { // 行銷
+        const m = new URLSearchParams(event.rawQueryString || '').get('month') || '';
+        const ym = /^\d{4}-(0[1-9]|1[0-2])$/.test(m) && m <= twDate().slice(0, 7) ? m : twDate().slice(0, 7);
+        return json(200, await marketingStats(ym));
       }
       if (method === 'GET' && path === '/admin/inquiries') {
         const all = await queryAll({ KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': 'INQUIRY' }, ScanIndexForward: false, ConsistentRead: true }); // a request sent seconds ago must be there when the owner taps the LINE alert
