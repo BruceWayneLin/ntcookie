@@ -558,8 +558,9 @@ async function pushTo(to, message, flex) {
     body: JSON.stringify({ to, messages: [msg] }),
   });
   const text = { type: 'text', text: message.slice(0, 4900) };
-  let r = await send(flex ? { type: 'flex', altText: message.split('\n')[0].slice(0, 300), contents: flex } : text);
-  if (flex && !r.ok) { console.log(JSON.stringify({ flexRejected: r.status, error: (await r.text()).slice(0, 200) })); r = await send(text); }
+  let r = null;
+  try { r = await send(flex ? { type: 'flex', altText: message.split('\n')[0].slice(0, 300), contents: flex } : text); } catch (e) { if (!flex) throw e; }
+  if (flex && !r?.ok) { console.log(JSON.stringify({ flexRejected: r?.status || 'network', error: r ? (await r.text()).slice(0, 200) : undefined })); r = await send(text); }
   // one log line per notification (no message text): to whom (masked), what kind, LINE's answer
   console.log(JSON.stringify({ push: to.slice(0, 5) + '…' + to.slice(-4), kind: message.split('\n')[0].slice(0, 20), status: r.status, error: r.ok ? undefined : (await r.text()).slice(0, 160) }));
 }
@@ -579,8 +580,9 @@ async function lineReply(replyToken, textMsg, flex) {
     body: JSON.stringify({ replyToken, messages: msgs }),
   });
   const text = { type: 'text', text: textMsg.slice(0, 4900) };
-  const r = await send(flex ? [{ type: 'flex', altText: textMsg.split('\n')[0].slice(0, 300), contents: flex.contents }, ...(flex.after ? [{ type: 'text', text: flex.after }] : [])] : [text]);
-  if (flex && !r.ok) { console.log(JSON.stringify({ flexRejected: r.status, error: (await r.text()).slice(0, 200) })); await send([text]); } // 卡片被退（還沒用掉回覆權）就改回文字
+  let r = null;
+  try { r = await send(flex ? [{ type: 'flex', altText: textMsg.split('\n')[0].slice(0, 300), contents: flex.contents }, ...(flex.after ? [{ type: 'text', text: flex.after }] : [])] : [text]); } catch (e) { if (!flex) throw e; }
+  if (flex && !r?.ok) { const r2 = await send([text]).catch(() => null); console.log(JSON.stringify({ replyFlexRejected: r?.status || 'network', error: r ? (await r.text()).slice(0, 200) : undefined, textRetry: r2?.status || 'network' })); } // 卡片被退（還沒用掉回覆權）就改回文字
 }
 const carousel = (cards) => { const c = cards.filter(Boolean); return c.length === 1 ? c[0] : { type: 'carousel', contents: c }; };
 const twDay = (ymd) => { const d = new Date(ymd + 'T00:00:00Z'); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${'日一二三四五六'[d.getUTCDay()]}）`; };
@@ -690,7 +692,8 @@ const money$ = (n) => '$' + Number(n || 0).toLocaleString('en-US');
 const dayOrNone = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? twDay(d) : '（未定）');
 const contactCard = ({ name, reply, message }) => infoCard({ title: '💌 網站「聯絡我們」新留言', color: '#94563a',
   rows: [['稱呼', name || '（未填）'], ['聯絡方式', reply, { color: '#7a4128', ...telAction(/^[0-9+\-() ]+$/.test(reply) ? reply : '') }]], note: message });
-const inquiryCard = (q) => infoCard({ title: '🎨 客製詢問', sub: q.no, color: '#94563a', hero: (q.photos || [])[0],
+const inquiryCard = (q) => infoCard({ title: '🎨 客製詢問', sub: q.no, color: '#94563a', // 不放照片：客人上傳的常是 webp，LINE 卡片顯示不出來；按鈕打開後台看照片
+ 
   rows: [['用途', q.purpose], q.date ? ['希望收到', dayOrNone(q.date)] : null, q.qty ? ['數量', `約 ${q.qty} 片`] : null,
     ['客人', `${q.contact?.name || ''}${q.user?.name ? `（LINE：${q.user.name}）` : ''}`], ['電話', q.contact?.phone || '', { color: '#7a4128', ...telAction(q.contact?.phone) }],
     q.text ? ['餅乾上的字', q.text] : null, ['參考照片', `${(q.photos || []).length} 張`]],
