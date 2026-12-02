@@ -825,6 +825,14 @@
     const shas = await Promise.all(withPh.map((x) => shaOfUrl(x.photo)));
     return { dup: withPh[shas.indexOf(img)], src };
   }
+  // 已經存好的一張照片（換回原本、搬到別的系列時用）：跟那些款比，網址、檔案指紋、照片內容一樣都算重複
+  async function samePhotoUrlIn(siblings, url, src) {
+    if (!url) return null; const withPh = siblings.filter((x) => x.photo);
+    const hit = withPh.find((x) => x.photo === url || (src && x.photoSrc === src)); if (hit) return hit;
+    if (!(window.crypto && crypto.subtle)) return null;
+    const mine = await shaOfUrl(url); if (!mine) return null;
+    const shas = await Promise.all(withPh.map((x) => shaOfUrl(x.photo))); return withPh[shas.indexOf(mine)] || null;
+  }
   const dupMsg = (x) => `這張照片已經用在「${x.name || '另一款'}」了。\n一個系列裡，同一張照片只能放在一款。`;
   const uploadSeriesPhoto = async (file) => (await NTC.api('/admin/images', { method: 'POST', body: { dataUrl: await NTC.cookiePhoto.prepareSeries(file) } })).url;
   // 整頁「編輯商品」：照片、名稱、描述、分類、選項（每一片）。名稱、價格、選項按「更新」才一次存好，像蝦皮；
@@ -983,7 +991,9 @@
             optPhotoNow(o);
           } catch (err) { NTC.toast(err.message || '照片上傳失敗', 3500); }
           finally { NTC.loading(false); } };
-        const rvb = r.querySelector('.o-rv'); if (rvb) rvb.onclick = () => { o.photo = optPhoto0(o); o.photoSrc = (products.find((x) => x.id === o.id) || {}).photoSrc; o.szSrc = undefined; o.szPct = undefined; paintOpts(); keep(); NTC.toast('換回原本的照片了'); };
+        const rvb = r.querySelector('.o-rv'); if (rvb) rvb.onclick = async () => { const p0 = optPhoto0(o); const s0 = (products.find((x) => x.id === o.id) || {}).photoSrc;
+          NTC.loading(true, '檢查照片…'); const dup = await samePhotoUrlIn(st.opts.filter((x) => x !== o), p0, s0).finally(() => NTC.loading(false)); if (dup) return alert(dupMsg(dup));
+          o.photo = p0; o.photoSrc = s0; o.szSrc = undefined; o.szPct = undefined; paintOpts(); keep(); NTC.toast('換回原本的照片了'); };
         r.querySelector('.o-more').onclick = () => optMore(i);
         r.querySelector('.o-del').onclick = () => delOpt(i);
       });
@@ -1049,13 +1059,15 @@
       const msz = el.querySelector('#m-size'); if (msz) msz.onclick = () => { keep(); close(); paintOpts(); resizeOpt(i); };
       el.querySelector('#m-up').onclick = () => { keep(); [st.opts[i - 1], st.opts[i]] = [st.opts[i], st.opts[i - 1]]; close(); paintOpts(); };
       el.querySelector('#m-dn').onclick = () => { keep(); [st.opts[i + 1], st.opts[i]] = [st.opts[i], st.opts[i + 1]]; close(); paintOpts(); };
-      el.querySelector('#m-dup').onclick = () => { keep(); const { id, key, ...rest } = o; st.opts.splice(i + 1, 0, { ...rest, key: `n${Math.random().toString(36).slice(2)}`, name: `${o.name || ''}（複製）`.slice(0, 40) }); close(); paintOpts(); };
+      el.querySelector('#m-dup').onclick = () => { keep(); const { id, key, ...rest } = o; st.opts.splice(i + 1, 0, { ...rest, photo: undefined, photoSrc: undefined, szSrc: undefined, szPct: undefined, key: `n${Math.random().toString(36).slice(2)}`, name: `${o.name || ''}（複製）`.slice(0, 40) }); close(); paintOpts(); NTC.toast('複製好了：照片要另外放（同一個系列不能放一樣的照片）', 3200); };
       el.querySelector('#m-del').onclick = () => { if (delOpt(i)) close(); };
       const mv = el.querySelector('#m-move');
       if (mv) mv.onclick = async () => { // 這一片搬到別的商品：馬上存（不用按「更新」），排在那個商品的最後面
         const to = el.querySelector('#m-to').value; if (!to) return NTC.toast('先選要搬到哪個商品');
         const cur = products.find((y) => y.id === o.id); if (!cur) return NTC.toast('這一片還沒存過，先按「更新」', 3200);
-        keep(); NTC.loading(true, '搬過去…');
+        keep(); NTC.loading(true, '檢查照片…');
+        const dupTo = await samePhotoUrlIn(piecesOf(to), o.photo, o.photoSrc).catch(() => null); if (dupTo) { NTC.loading(false); return alert(`那個系列的「${dupTo.name || '某一款'}」已經用了這張照片。\n一個系列裡，同一張照片只能放在一款：先換一張照片再搬。`); }
+        NTC.loading(true, '搬過去…');
         try {
           const r = await NTC.api(`/admin/products/${o.id}`, { method: 'PUT', body: { ...cur, ...o, key: undefined, priceAuto: undefined, price: +o.price, category: 'cookie', series: to, sort: Math.max(0, ...piecesOf(to).map((y) => y.sort || 0)) + 10 } });
           Object.assign(cur, r.product); st.opts.splice(st.opts.indexOf(o), 1); base.opts = base.opts.filter((y) => y.id !== o.id); photoSaves++;
@@ -1521,6 +1533,10 @@
       if (p.category !== 'cookie' && el.querySelector('#e-active').checked && !photo && !p.card && !confirm('還沒放照片，客人會看到空白的圖。\n確定要上架嗎？（按「取消」回去放照片）')) return;
       const ser = el.querySelector('#e-series')?.value;
       if (p.category === 'cookie' && !ser) return NTC.toast('請選這一片要放在哪個商品', 3200);
+      if (p.category === 'cookie' && photo && (ser !== p.series || photo !== p.photo)) { // 放進（或換到）一個系列之前：那個系列不能已經有一樣的照片（12-02）
+        NTC.loading(true, '檢查照片…'); const dup = await samePhotoUrlIn(products.filter((x) => x.category === 'cookie' && x.series === ser && x.id !== p.id), photo, photo === p.photo ? p.photoSrc : photoSrc).catch(() => null); NTC.loading(false);
+        if (dup) return alert(dupMsg(dup));
+      }
       const id = p.id || (p.category === 'cookie' ? `cookie-${ser}-${Date.now().toString(36)}` : `${p.category}-${Date.now().toString(36)}`);
       const body = { ...p, category: el.querySelector('#e-cat')?.value || p.category, id, name, price: +el.querySelector('#e-price').value, unit: el.querySelector('#e-unit').value.trim(), desc: el.querySelector('#e-desc')?.value.trim() ?? p.desc, keywords: el.querySelector('#e-kw').value.trim(),
         ...(p.category === 'cookie' ? { series: ser, ...askRead(el) } : {}),
