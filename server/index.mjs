@@ -625,7 +625,7 @@ const SEP = '━━━━━━━━━━━━';
 function orderSummaryText(o, { title = '🧾 新訂單' } = {}) {
   const $ = (n) => '$' + Number(n || 0).toLocaleString('en-US');
   const paid = o.payment?.status === 'paid' ? '已付款 ✓' : o.payment?.method === 'transfer' ? '待匯款' : '待付款';
-  const out = [`${title} ${o.orderNo}`, SEP, `📅 到貨　${twDay(o.date)}`, `👤 收件　${o.contact?.name || ''}`, `📞 電話　${o.contact?.phone || ''}`, `💳 付款　${PAY_LABEL[o.payment?.method] || ''}・${paid}`, SEP];
+  const out = [`${title} ${o.orderNo}`, SEP, `📅 到貨　${/^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）'}`, `👤 收件　${o.contact?.name || ''}`, `📞 電話　${o.contact?.phone || ''}`, `💳 付款　${PAY_LABEL[o.payment?.method] || ''}・${paid}`, SEP];
   const lines = o.lines || [];
   const item = (l, name = l.name) => `　・${name} ×${l.qty}`;
   const extra = (t) => (t ? [`　　└ ${t}`] : []);
@@ -639,10 +639,11 @@ function orderSummaryText(o, { title = '🧾 新訂單' } = {}) {
   }
   const block = (head, ls, fmt) => { if (!ls.length) return; if (cookies.length || out[out.length - 1] !== SEP) out.push(''); out.push(head); for (const l of ls) out.push(...fmt(l)); };
   block('🍮 可麗露', lines.filter((l) => l.temp === 'frozen' && !l.line), (l) => (l.type === 'canele-assorted'
-    ? [item(l, l.name.replace(/（任選 (\d) 種）/, '・任選$1種')) + ' 盒', ...extra(String(l.detail || '').split('｜')[0])] : [item(l, l.name.replace('・單一口味禮盒', '')) + ' 盒']));
+    ? [item(l, l.name.replace(/（任選 (\d) 種）/, '・任選$1種')) + ' 盒', ...extra(String(l.detail || '').replace('｜', '・'))] : [item(l, l.name.replace('・單一口味禮盒', '')) + ' 盒']));
   block('🍬 馬林糖', lines.filter((l) => l.temp !== 'cookie' && l.temp !== 'frozen' && !l.line), (l) => [item(l) + ` ${l.unit || ''}`.trimEnd()]);
   block('🧁 其他', lines.filter((l) => l.line), (l) => [item(l) + ` ${l.unit || ''}`.trimEnd()]);
-  out.push(SEP, `商品　${$(o.subtotal)}`, `運費　${$(o.shipping?.fee)}`, `合計　${$(o.total)}`);
+  if (out[out.length - 1] !== SEP) out.push(SEP);
+  out.push(`商品　${$(o.subtotal)}`, `運費　${$(o.shipping?.fee)}`, `合計　${$(o.total)}`);
   if (o.note) out.push('', `📝 備註：${o.note}`);
   return out.join('\n');
 }
