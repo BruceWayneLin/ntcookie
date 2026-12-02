@@ -730,6 +730,9 @@ function digestCard(today, target, onTime, late) {
     body: { type: 'box', layout: 'vertical', paddingAll: '16px', contents: [...sec(`兩週後 ${twDay(target)} 要收到包裹：${onTime.length} 件`, onTime, false), ...sec(`新進來、兩週內就要收到：${late.length} 件`, late, true)] },
     footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [{ type: 'button', style: 'primary', color: '#7a4128', height: 'sm', action: { type: 'uri', label: '打開後台', uri: ADMIN_URL } }] } });
 }
+// 貼到筆記用的收件資料（12-02 店主自己筆記的寫法：日期、收件人、手機、地址，一項一行）
+const shipBlock = (o) => { const d = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? new Date(o.date + 'T00:00:00Z') : null;
+  return [d ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日一二三四五六'[d.getUTCDay()]}）` : '到貨日未定', '收件人', o.contact?.name || '', '手機', o.contact?.phone || '', '地址', o.contact?.address || ''].join('\n'); };
 // 同一張訂單的「格子」版（LINE Flex 卡片）：給店家的通知用。客人自己傳的那則照舊是文字（orderSummaryText）
 function orderFlex(o, { title = '新訂單' } = {}) {
   const $ = (n) => '$' + Number(n || 0).toLocaleString('en-US');
@@ -767,6 +770,7 @@ function orderFlex(o, { title = '新訂單' } = {}) {
     body: { type: 'box', layout: 'vertical', paddingAll: '16px', contents: [
       { type: 'box', layout: 'vertical', spacing: 'sm', contents: [row('到貨', date), row('收件', o.contact?.name || ''),
         { ...row('電話', o.contact?.phone || '', { color: BROWN, decoration: 'underline' }), ...(String(o.contact?.phone || '').replace(/\D/g, '').length >= 8 ? { action: { type: 'uri', label: 'call', uri: `tel:${String(o.contact.phone).replace(/[^\d+]/g, '')}` } } : {}) },
+        ...(o.contact?.address ? [{ ...row('地址', o.contact.address), action: { type: 'clipboard', label: 'copy', clipboardText: String(o.contact.address).slice(0, 1000) } }] : []), // 點一下地址就複製
         row('付款', payText, { color: paid ? '#3f7d4e' : '#b45309' })] },
       sep, { type: 'box', layout: 'horizontal', margin: 'lg', contents: [T('品項', { flex: 6, size: 'xs', color: GRAY }), T('數量', { flex: 2, size: 'xs', color: GRAY, align: 'end' }), T('小計', { flex: 4, size: 'xs', color: GRAY, align: 'end' })] },
       ...items.map(({ isItem, ...x }) => x),
@@ -774,7 +778,7 @@ function orderFlex(o, { title = '新訂單' } = {}) {
       ...(o.note ? [sep, { type: 'box', layout: 'vertical', margin: 'lg', backgroundColor: '#fbf3ee', cornerRadius: '8px', paddingAll: '10px', contents: [T('📝 備註', { size: 'xs', color: GRAY }), T(o.note, { margin: 'xs' })] }] : []),
     ] },
     footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [{ type: 'button', style: 'primary', color: BROWN, height: 'sm', action: { type: 'uri', label: '打開後台看這筆', uri: adminLink(o.orderNo) } },
-      copyBtn(`${orderSummaryText(o, { title: '🧾 訂單' })}${o.contact?.address ? `\n\n🏠 地址：${o.contact.address}` : ''}`, '📋 複製訂單文字')] },
+      copyBtn(`${orderSummaryText(o, { title: '🧾 訂單' })}\n\n${shipBlock(o)}`, '📋 複製訂單文字')] },
   });
 }
 
