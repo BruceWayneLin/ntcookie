@@ -620,9 +620,31 @@ async function lineWebhook(event) {
   return text(200, 'OK');
 }
 
-function orderSummaryText(o) {
-  const items = o.lines.map((l) => `・${l.name} ×${l.qty}${l.detail && (l.type === 'canele-assorted' || l.temp === 'cookie') ? `（${l.detail}）` : ''}`).join('\n');
-  return `🧾 新訂單 ${o.orderNo}\n${items}\n合計 $${o.total}（含運 $${o.shipping.fee}）\n${o.date}｜${o.contact.name} ${o.contact.phone}\n付款：${PAY_LABEL[o.payment.method]}${o.note ? `\n備註：${o.note}` : ''}`;
+// 新訂單的 LINE 訊息（12-02 店主：要整齊、好讀）：上面是誰、哪天、怎麼付；中間商品照種類／系列分組；下面是金額
+const SEP = '━━━━━━━━━━━━';
+function orderSummaryText(o, { title = '🧾 新訂單' } = {}) {
+  const $ = (n) => '$' + Number(n || 0).toLocaleString('en-US');
+  const paid = o.payment?.status === 'paid' ? '已付款 ✓' : o.payment?.method === 'transfer' ? '待匯款' : '待付款';
+  const out = [`${title} ${o.orderNo}`, SEP, `📅 到貨　${twDay(o.date)}`, `👤 收件　${o.contact?.name || ''}`, `📞 電話　${o.contact?.phone || ''}`, `💳 付款　${PAY_LABEL[o.payment?.method] || ''}・${paid}`, SEP];
+  const lines = o.lines || [];
+  const item = (l, name = l.name) => `　・${name} ×${l.qty}`;
+  const extra = (t) => (t ? [`　　└ ${t}`] : []);
+  // 造型餅乾：照系列分組（系列名在 detail 的「｜」前面，客人填的字在後面）
+  const cookies = lines.filter((l) => l.temp === 'cookie');
+  if (cookies.length) {
+    out.push(`🍪 造型餅乾　共 ${cookies.reduce((a, l) => a + l.qty, 0)} 片`);
+    const groups = new Map();
+    for (const l of cookies) { const [se, ...rest] = String(l.detail || '').split('｜'); if (!groups.has(se)) groups.set(se, []); groups.get(se).push([l, rest.join('｜')]); }
+    for (const [se, ls] of groups) { out.push('', `▍${se || '其他'}`); for (const [l, t] of ls) out.push(item(l), ...extra(t)); }
+  }
+  const block = (head, ls, fmt) => { if (!ls.length) return; if (cookies.length || out[out.length - 1] !== SEP) out.push(''); out.push(head); for (const l of ls) out.push(...fmt(l)); };
+  block('🍮 可麗露', lines.filter((l) => l.temp === 'frozen' && !l.line), (l) => (l.type === 'canele-assorted'
+    ? [item(l, l.name.replace(/（任選 (\d) 種）/, '・任選$1種')) + ' 盒', ...extra(String(l.detail || '').split('｜')[0])] : [item(l, l.name.replace('・單一口味禮盒', '')) + ' 盒']));
+  block('🍬 馬林糖', lines.filter((l) => l.temp !== 'cookie' && l.temp !== 'frozen' && !l.line), (l) => [item(l) + ` ${l.unit || ''}`.trimEnd()]);
+  block('🧁 其他', lines.filter((l) => l.line), (l) => [item(l) + ` ${l.unit || ''}`.trimEnd()]);
+  out.push(SEP, `商品　${$(o.subtotal)}`, `運費　${$(o.shipping?.fee)}`, `合計　${$(o.total)}`);
+  if (o.note) out.push('', `📝 備註：${o.note}`);
+  return out.join('\n');
 }
 
 async function createOrder(event) {
@@ -655,7 +677,7 @@ async function createOrder(event) {
   };
   await put(o);
   if (user) await put({ pk: 'USER', sk: user.sub, ...contact, lineName: user.name, picture: user.picture, updatedAt: now });
-  await notifyAdmins(`${orderSummaryText(o)}\n\n後台看這筆：${adminLink(o.orderNo)}`).catch(() => {});
+  await notifyAdmins(`${orderSummaryText(o)}\n\n👉 後台看這筆\n${adminLink(o.orderNo)}`).catch(() => {});
   const next = await startPayment(o, b.returnBase, b.inLine);
   return json(200, { orderNo, token: o.token, total: o.total, next, summary: orderSummaryText(o) });
 }
@@ -1089,6 +1111,7 @@ async function dailyDigest() {
 }
 
 // ---------------------------------------------------------------- router
+export { orderSummaryText, notifyAdmins, adminLink }; // 本機工具用（例如重發通知）；Lambda 只用 handler
 export async function handler(event) {
   if (event?.source === 'ntcookie.daily') { const r = await dailyDigest(); console.log(JSON.stringify({ daily: r })); return r; }
   const res = await route(event);
