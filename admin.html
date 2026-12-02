@@ -814,7 +814,7 @@
   // 比兩種：選的那個檔案本身（photoSrc，新放的照片都會記）、處理好的照片（跟其他款現在的照片檔一模一樣就算重複，舊的照片也比得到）
   const sha256 = async (buf) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)), (b) => b.toString(16).padStart(2, '0')).join('');
   const urlSha = new Map();
-  const shaOfUrl = (u) => { if (!urlSha.has(u)) urlSha.set(u, fetch(asset(u), { cache: 'no-store' }).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? sha256(b) : '')).catch(() => '')); return urlSha.get(u); };
+  const shaOfUrl = (u) => { if (!urlSha.has(u)) urlSha.set(u, fetch(asset(u), { cache: 'no-store' }).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? sha256(b) : '')).catch(() => '')).then((h) => { if (!h) urlSha.delete(u); return h; })); return urlSha.get(u); }; // 拿不到（網路不穩）不記住，下次再拿
   async function samePhotoIn(siblings, file, dataUrl) {
     if (!(window.crypto && crypto.subtle)) return { src: '' }; // 很舊的瀏覽器：不檢查
     const src = await sha256(await file.arrayBuffer());
