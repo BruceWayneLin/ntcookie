@@ -685,7 +685,7 @@ function orderFlex(o, { title = '新訂單' } = {}) {
       T(`🧾 ${title}`, { color: '#ffffff', size: 'md', weight: 'bold' }), T(o.orderNo, { color: '#ffffff', size: 'xl', weight: 'bold' })] },
     body: { type: 'box', layout: 'vertical', paddingAll: '16px', contents: [
       { type: 'box', layout: 'vertical', spacing: 'sm', contents: [row('到貨', date), row('收件', o.contact?.name || ''),
-        { ...row('電話', o.contact?.phone || '', { color: BROWN, decoration: 'underline' }), ...(o.contact?.phone ? { action: { type: 'uri', label: 'call', uri: `tel:${String(o.contact.phone).replace(/[^\d+]/g, '')}` } } : {}) },
+        { ...row('電話', o.contact?.phone || '', { color: BROWN, decoration: 'underline' }), ...(String(o.contact?.phone || '').replace(/\D/g, '').length >= 8 ? { action: { type: 'uri', label: 'call', uri: `tel:${String(o.contact.phone).replace(/[^\d+]/g, '')}` } } : {}) },
         row('付款', payText, { color: paid ? '#3f7d4e' : '#b45309' })] },
       sep, { type: 'box', layout: 'horizontal', margin: 'lg', contents: [T('品項', { flex: 7, size: 'xs', color: GRAY }), T('數量', { flex: 2, size: 'xs', color: GRAY, align: 'end' }), T('小計', { flex: 3, size: 'xs', color: GRAY, align: 'end' })] },
       ...items,
