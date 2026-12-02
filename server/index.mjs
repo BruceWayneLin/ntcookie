@@ -730,6 +730,25 @@ function digestCard(today, target, onTime, late) {
     body: { type: 'box', layout: 'vertical', paddingAll: '16px', contents: [...sec(`兩週後 ${twDay(target)} 要收到包裹：${onTime.length} 件`, onTime, false), ...sec(`新進來、兩週內就要收到：${late.length} 件`, late, true)] },
     footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [{ type: 'button', style: 'primary', color: '#7a4128', height: 'sm', action: { type: 'uri', label: '打開後台', uri: ADMIN_URL } }] } });
 }
+// 「複製訂單文字」的精簡版（12-03 店主：只要訂單編號、收件資料、每個系列幾片；其他點後台看，不然筆記太大張）
+function copyText(o) {
+  const paid = o.payment?.status === 'paid' ? '已付款 ✓' : o.payment?.method === 'transfer' ? '待匯款' : '待付款';
+  const SEPc = '━━━━━━━━━━━━';
+  const out = [`🧾 訂單 ${o.orderNo}`, SEPc, `📅 到貨　${/^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）'}`, `👤 收件　${o.contact?.name || ''}`, `📞 電話　${o.contact?.phone || ''}`, `💳 付款　${PAY_LABEL[o.payment?.method] || ''}・${paid}`, SEPc];
+  const lines = o.lines || []; const sum = (ls) => ls.reduce((a, l) => a + int(l.qty), 0);
+  const cookies = lines.filter((l) => l.temp === 'cookie');
+  if (cookies.length) {
+    const by = new Map(); for (const l of cookies) { const se = String(l.detail || '').split('｜')[0] || '其他'; by.set(se, (by.get(se) || 0) + int(l.qty)); }
+    out.push(`🍪 造型餅乾　共 ${sum(cookies)} 片`, '', ...[...by].map(([se, n]) => `▍${se} x ${n}`));
+  }
+  const block = (head, unit, ls, nameOf) => { if (!ls.length) return; if (out[out.length - 1] !== SEPc) out.push(''); const by = new Map(); for (const l of ls) by.set(nameOf(l), (by.get(nameOf(l)) || 0) + int(l.qty));
+    out.push(`${head}　共 ${sum(ls)} ${unit}`, '', ...[...by].map(([n, q]) => `▍${n} x ${q}`)); };
+  block('🍮 可麗露', '盒', lines.filter((l) => l.temp === 'frozen' && !l.line), (l) => (l.type === 'canele-assorted' ? l.name.replace(/（任選 (\d) 種）/, '・任選$1種') : l.name.replace('・單一口味禮盒', '')));
+  block('🍬 馬林糖', '件', lines.filter((l) => l.temp !== 'cookie' && l.temp !== 'frozen' && !l.line), (l) => `${l.name}${l.unit ? `（${l.unit}）` : ''}`);
+  block('🧁 其他', '件', lines.filter((l) => l.line), (l) => `${l.name}${l.unit ? `（${l.unit}）` : ''}`);
+  out.push(SEPc);
+  return out.join('\n');
+}
 // 貼到筆記用的收件資料（12-02 店主自己筆記的寫法：日期、收件人、手機、地址，一項一行）
 const shipBlock = (o) => { const d = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? new Date(o.date + 'T00:00:00Z') : null;
   return [d ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日一二三四五六'[d.getUTCDay()]}）` : '到貨日未定', '收件人', o.contact?.name || '', '手機', o.contact?.phone || '', ...(o.contact?.address ? ['地址', o.contact.address] : [])].join('\n'); };
@@ -778,7 +797,7 @@ function orderFlex(o, { title = '新訂單' } = {}) {
       ...(o.note ? [sep, { type: 'box', layout: 'vertical', margin: 'lg', backgroundColor: '#fbf3ee', cornerRadius: '8px', paddingAll: '10px', contents: [T('📝 備註', { size: 'xs', color: GRAY }), T(o.note, { margin: 'xs' })] }] : []),
     ] },
     footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [{ type: 'button', style: 'primary', color: BROWN, height: 'sm', action: { type: 'uri', label: '打開後台看這筆', uri: adminLink(o.orderNo) } },
-      copyBtn(((b) => `${orderSummaryText(o, { title: '🧾 訂單' }).slice(0, 1000 - b.length - 3)}\n\n${b}`)(shipBlock(o)), '📋 複製訂單文字')] }, // 太長就剪前面的明細，收件資料一定完整
+      copyBtn(((b) => `${copyText(o).slice(0, 1000 - b.length - 1)}\n${b}`)(shipBlock(o)), '📋 複製訂單文字')] }, // 精簡版＋收件資料；太長就剪前面，收件資料一定完整
   });
 }
 
