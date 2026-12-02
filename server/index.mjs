@@ -732,7 +732,7 @@ function digestCard(today, target, onTime, late) {
 }
 // 貼到筆記用的收件資料（12-02 店主自己筆記的寫法：日期、收件人、手機、地址，一項一行）
 const shipBlock = (o) => { const d = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? new Date(o.date + 'T00:00:00Z') : null;
-  return [d ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日一二三四五六'[d.getUTCDay()]}）` : '到貨日未定', '收件人', o.contact?.name || '', '手機', o.contact?.phone || '', '地址', o.contact?.address || ''].join('\n'); };
+  return [d ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日一二三四五六'[d.getUTCDay()]}）` : '到貨日未定', '收件人', o.contact?.name || '', '手機', o.contact?.phone || '', ...(o.contact?.address ? ['地址', o.contact.address] : [])].join('\n'); };
 // 同一張訂單的「格子」版（LINE Flex 卡片）：給店家的通知用。客人自己傳的那則照舊是文字（orderSummaryText）
 function orderFlex(o, { title = '新訂單' } = {}) {
   const $ = (n) => '$' + Number(n || 0).toLocaleString('en-US');
@@ -778,7 +778,7 @@ function orderFlex(o, { title = '新訂單' } = {}) {
       ...(o.note ? [sep, { type: 'box', layout: 'vertical', margin: 'lg', backgroundColor: '#fbf3ee', cornerRadius: '8px', paddingAll: '10px', contents: [T('📝 備註', { size: 'xs', color: GRAY }), T(o.note, { margin: 'xs' })] }] : []),
     ] },
     footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [{ type: 'button', style: 'primary', color: BROWN, height: 'sm', action: { type: 'uri', label: '打開後台看這筆', uri: adminLink(o.orderNo) } },
-      copyBtn(`${orderSummaryText(o, { title: '🧾 訂單' })}\n\n${shipBlock(o)}`, '📋 複製訂單文字')] },
+      copyBtn(((b) => `${orderSummaryText(o, { title: '🧾 訂單' }).slice(0, 1000 - b.length - 3)}\n\n${b}`)(shipBlock(o)), '📋 複製訂單文字')] }, // 太長就剪前面的明細，收件資料一定完整
   });
 }
 
