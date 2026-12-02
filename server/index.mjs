@@ -550,20 +550,24 @@ async function markPaid(o, detail, note) {
 }
 
 // optional: LINE Messaging API push (only when the OA has Messaging API enabled and a token is set)
-async function pushTo(to, message) {
+// flex（12-02）：有格子的卡片訊息；LINE 不收（格式有問題）就改送一般文字，通知一定要到
+async function pushTo(to, message, flex) {
   if (!env.LINE_MESSAGING_TOKEN || !to || !/^U[0-9a-f]{32}$/.test(to)) return; // only real LINE user IDs
-  const r = await fetch('https://api.line.me/v2/bot/message/push', {
+  const send = (msg) => fetch('https://api.line.me/v2/bot/message/push', {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env.LINE_MESSAGING_TOKEN}` },
-    body: JSON.stringify({ to, messages: [{ type: 'text', text: message.slice(0, 4900) }] }),
+    body: JSON.stringify({ to, messages: [msg] }),
   });
+  const text = { type: 'text', text: message.slice(0, 4900) };
+  let r = await send(flex ? { type: 'flex', altText: message.split('\n')[0].slice(0, 300), contents: flex } : text);
+  if (flex && !r.ok) { console.log(JSON.stringify({ flexRejected: r.status, error: (await r.text()).slice(0, 200) })); r = await send(text); }
   // one log line per notification (no message text): to whom (masked), what kind, LINE's answer
   console.log(JSON.stringify({ push: to.slice(0, 5) + '…' + to.slice(-4), kind: message.split('\n')[0].slice(0, 20), status: r.status, error: r.ok ? undefined : (await r.text()).slice(0, 160) }));
 }
-async function notifyAdmins(message) {
+async function notifyAdmins(message, flex) {
   if (!env.LINE_MESSAGING_TOKEN) return;
   const s = await getSettings();
   const ids = new Set([...OWNER_IDS, ...(s.admins || []).map((a) => a.sub)]);
-  await Promise.all([...ids].map((id) => pushTo(id, message).catch(() => {})));
+  await Promise.all([...ids].map((id) => pushTo(id, message, flex).catch(() => {})));
 }
 
 // ---------------------------------------------------------------- LINE 官方帳號自動回覆（Messaging API webhook）
@@ -647,6 +651,50 @@ function orderSummaryText(o, { title = '🧾 新訂單' } = {}) {
   if (o.note) out.push('', `📝 備註：${o.note}`);
   return out.join('\n');
 }
+// 同一張訂單的「格子」版（LINE Flex 卡片）：給店家的通知用。客人自己傳的那則照舊是文字（orderSummaryText）
+function orderFlex(o, { title = '新訂單' } = {}) {
+  const $ = (n) => '$' + Number(n || 0).toLocaleString('en-US');
+  const BROWN = '#7a4128'; const INK = '#3b2216'; const GRAY = '#9a7b6c'; const LINE = '#ead7cc';
+  const T = (text, x = {}) => ({ type: 'text', text: String(text ?? '') || ' ', size: 'sm', color: INK, wrap: true, ...x });
+  const row = (label, value, x = {}) => ({ type: 'box', layout: 'horizontal', spacing: 'md', contents: [T(label, { color: GRAY, flex: 2 }), T(value, { flex: 6, weight: 'bold', ...x })] });
+  const paid = o.payment?.status === 'paid';
+  const payText = `${PAY_LABEL[o.payment?.method] || ''}・${paid ? '已付款 ✓' : o.payment?.method === 'transfer' ? '待匯款' : '待付款'}`;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）';
+  const sep = { type: 'separator', margin: 'lg', color: LINE };
+  const itemRow = (name, qty, amount, sub) => ({ type: 'box', layout: 'vertical', margin: 'sm', contents: [
+    { type: 'box', layout: 'horizontal', spacing: 'sm', contents: [T(name, { flex: 7 }), T(`×${qty}`, { flex: 2, align: 'end', color: INK }), T($(amount), { flex: 3, align: 'end', color: GRAY })] },
+    ...(sub ? [T(`└ ${sub}`, { size: 'xs', color: BROWN, margin: 'xs' })] : [])] });
+  const head = (text) => T(text, { weight: 'bold', color: BROWN, margin: 'lg', size: 'sm' });
+  const lines = o.lines || []; const items = [];
+  const amt = (l) => int(l.subtotal, int(l.price) * int(l.qty));
+  const cookies = lines.filter((l) => l.temp === 'cookie');
+  if (cookies.length) {
+    items.push(T(`🍪 造型餅乾　共 ${cookies.reduce((a, l) => a + l.qty, 0)} 片`, { weight: 'bold', margin: 'lg' }));
+    const groups = new Map(); for (const l of cookies) { const [se, ...rest] = String(l.detail || '').split('｜'); if (!groups.has(se)) groups.set(se, []); groups.get(se).push([l, rest.join('｜')]); }
+    for (const [se, ls] of groups) { items.push(head(`▍${se || '其他'}`)); for (const [l, t] of ls) items.push(itemRow(l.name, l.qty, amt(l), t)); }
+  }
+  const block = (title2, ls, nameOf, subOf) => { if (!ls.length) return; items.push(T(title2, { weight: 'bold', margin: 'lg' })); for (const l of ls) items.push(itemRow(nameOf(l), l.qty, amt(l), subOf(l))); };
+  block('🍮 可麗露', lines.filter((l) => l.temp === 'frozen' && !l.line), (l) => (l.type === 'canele-assorted' ? l.name.replace(/（任選 (\d) 種）/, '・任選$1種') : l.name.replace('・單一口味禮盒', '')) + '（盒）',
+    (l) => (l.type === 'canele-assorted' ? String(l.detail || '').replace('｜', '・') : ''));
+  block('🍬 馬林糖', lines.filter((l) => l.temp !== 'cookie' && l.temp !== 'frozen' && !l.line), (l) => `${l.name}${l.unit ? `（${l.unit}）` : ''}`, () => '');
+  block('🧁 其他', lines.filter((l) => l.line), (l) => `${l.name}${l.unit ? `（${l.unit}）` : ''}`, () => '');
+  const total = (label, v, big) => ({ type: 'box', layout: 'horizontal', margin: big ? 'md' : 'sm', contents: [T(label, { color: big ? INK : GRAY, weight: big ? 'bold' : 'regular', size: big ? 'md' : 'sm' }), T(v, { align: 'end', weight: 'bold', size: big ? 'lg' : 'sm', color: big ? BROWN : INK })] });
+  return {
+    type: 'bubble', size: 'giga',
+    header: { type: 'box', layout: 'vertical', backgroundColor: BROWN, paddingAll: '16px', contents: [
+      T(`🧾 ${title}`, { color: '#ffffff', size: 'md', weight: 'bold' }), T(o.orderNo, { color: '#ffffff', size: 'xl', weight: 'bold' })] },
+    body: { type: 'box', layout: 'vertical', paddingAll: '16px', contents: [
+      { type: 'box', layout: 'vertical', spacing: 'sm', contents: [row('到貨', date), row('收件', o.contact?.name || ''),
+        { ...row('電話', o.contact?.phone || '', { color: BROWN, decoration: 'underline' }), ...(o.contact?.phone ? { action: { type: 'uri', label: 'call', uri: `tel:${String(o.contact.phone).replace(/[^\d+]/g, '')}` } } : {}) },
+        row('付款', payText, { color: paid ? '#3f7d4e' : '#b45309' })] },
+      sep, { type: 'box', layout: 'horizontal', margin: 'lg', contents: [T('品項', { flex: 7, size: 'xs', color: GRAY }), T('數量', { flex: 2, size: 'xs', color: GRAY, align: 'end' }), T('小計', { flex: 3, size: 'xs', color: GRAY, align: 'end' })] },
+      ...items,
+      sep, total('商品', $(o.subtotal)), total('運費', $(o.shipping?.fee)), total('合計', $(o.total), true),
+      ...(o.note ? [sep, { type: 'box', layout: 'vertical', margin: 'lg', backgroundColor: '#fbf3ee', cornerRadius: '8px', paddingAll: '10px', contents: [T('📝 備註', { size: 'xs', color: GRAY }), T(o.note, { margin: 'xs' })] }] : []),
+    ] },
+    footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [{ type: 'button', style: 'primary', color: BROWN, height: 'sm', action: { type: 'uri', label: '打開後台看這筆', uri: adminLink(o.orderNo) } }] },
+  };
+}
 
 async function createOrder(event) {
   const b = parseBody(event);
@@ -678,7 +726,7 @@ async function createOrder(event) {
   };
   await put(o);
   if (user) await put({ pk: 'USER', sk: user.sub, ...contact, lineName: user.name, picture: user.picture, updatedAt: now });
-  await notifyAdmins(`${orderSummaryText(o)}\n\n👉 後台看這筆\n${adminLink(o.orderNo)}`).catch(() => {});
+  await notifyAdmins(`${orderSummaryText(o)}\n\n👉 後台看這筆\n${adminLink(o.orderNo)}`, orderFlex(o)).catch(() => {});
   const next = await startPayment(o, b.returnBase, b.inLine);
   return json(200, { orderNo, token: o.token, total: o.total, next, summary: orderSummaryText(o) });
 }
@@ -1112,7 +1160,7 @@ async function dailyDigest() {
 }
 
 // ---------------------------------------------------------------- router
-export { orderSummaryText, notifyAdmins, adminLink }; // 本機工具用（例如重發通知）；Lambda 只用 handler
+export { orderSummaryText, orderFlex, notifyAdmins, adminLink }; // 本機工具用（例如重發通知）；Lambda 只用 handler
 export async function handler(event) {
   if (event?.source === 'ntcookie.daily') { const r = await dailyDigest(); console.log(JSON.stringify({ daily: r })); return r; }
   const res = await route(event);

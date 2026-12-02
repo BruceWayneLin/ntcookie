@@ -4,9 +4,10 @@ import crypto from 'node:crypto';
 process.env.LINE_MESSAGING_SECRET = 'qa-webhook-secret'; process.env.LINE_MESSAGING_TOKEN = 'qa-token';
 process.env.DEV_KEY = 'qa-local'; process.env.OWNER_LINE_IDS = 'U' + 'b'.repeat(32); process.env.SITE_URL = 'https://brucewaynelin.github.io/ntcookie/';
 if (!/-qa$/.test(process.env.TABLE || '')) { console.error('refusing: TABLE must be a -qa table'); process.exit(2); }
-const sent = []; const realFetch = globalThis.fetch;
+const sent = []; const realFetch = globalThis.fetch; let rejectFlex = false;
 globalThis.fetch = async (url, opts = {}) => {
-  if (String(url).startsWith('https://api.line.me/v2/bot/message/')) { sent.push({ kind: String(url).split('/').pop(), body: JSON.parse(opts.body) }); return new Response('{}', { status: 200 }); }
+  if (String(url).startsWith('https://api.line.me/v2/bot/message/')) { const body = JSON.parse(opts.body); sent.push({ kind: String(url).split('/').pop(), body });
+    if (rejectFlex && body.messages[0].type === 'flex') return new Response('{"message":"bad flex"}', { status: 400 }); return new Response('{}', { status: 200 }); }
   return realFetch(url, opts);
 };
 const { handler } = await import('../index.mjs');
@@ -21,8 +22,14 @@ await api('PUT', '/admin/settings', { pauseOrders: false, testMode: false, leadD
 sent.length = 0;
 const o = (await api('POST', '/orders', { items: [{ type: 'product', productId: 'meringue-butter', qty: 2 }], date: ymd(10), contact: { name: '卡蘿', phone: '0912345678', address: '台北市' }, note: '', payment: 'transfer' }, CAROL + '|Carol')).json;
 ok('order placed by a LINE member', !!o.orderNo, o);
-ok('new order → LINE push to the fixed admin (not to fake test IDs)', sent.some((m) => m.kind === 'push' && m.body.to === process.env.OWNER_LINE_IDS && /新訂單/.test(m.body.messages[0].text)) && sent.every((m) => /^U[0-9a-f]{32}$/.test(m.body.to)), sent.map((m) => m.body.to));
-ok('new-order alert links straight to that order in the admin', sent.some((m) => m.kind === 'push' && m.body.messages[0].text.includes(`admin.html?order=${o.orderNo}`)), sent.map((m) => m.body.messages[0].text.slice(-80)));
+ok('new order → LINE push to the fixed admin (not to fake test IDs)', sent.some((m) => m.kind === 'push' && m.body.to === process.env.OWNER_LINE_IDS && m.body.messages[0].type === 'flex' && /新訂單/.test(m.body.messages[0].altText)) && sent.every((m) => /^U[0-9a-f]{32}$/.test(m.body.to)), sent.map((m) => m.body.to));
+ok('new-order alert links straight to that order in the admin', sent.some((m) => m.kind === 'push' && JSON.stringify(m.body.messages[0].contents || {}).includes(`admin.html?order=${o.orderNo}`)), sent.map((m) => (m.body.messages[0].text || m.body.messages[0].altText || "").slice(-80)));
+{ const fl = sent.find((m) => m.body.messages[0].type === 'flex').body.messages[0].contents; const js = JSON.stringify(fl);
+  ok('flex card has order no, phone, total and items', js.includes(o.orderNo) && js.includes('0912345678') && js.includes('tel:0912345678') && /\$\d/.test(js) && js.includes('×2'), js.slice(0, 300)); }
+rejectFlex = true; sent.length = 0;
+const oT = (await api('POST', '/orders', { items: [{ type: 'product', productId: 'meringue-butter', qty: 1 }], date: ymd(10), contact: { name: '卡蘿', phone: '0912345678', address: '台北市' }, note: '', payment: 'transfer' }, CAROL + '|Carol')).json;
+ok('LINE rejects the card → plain text still arrives', sent.some((m) => m.body.messages[0].type === 'text' && /新訂單/.test(m.body.messages[0].text) && m.body.messages[0].text.includes(oT.orderNo)), sent.map((m) => m.body.messages[0].type));
+rejectFlex = false;
 
 let r = await hook([msg('hi', CAROL)], 'wrong-secret'); ok('bad signature → 401, nothing sent', r.statusCode === 401, r.statusCode);
 r = await hook([]); ok('LINE "Verify" (empty events) → 200', r.statusCode === 200, r.statusCode);
