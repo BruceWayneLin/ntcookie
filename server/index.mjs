@@ -544,9 +544,7 @@ async function markPaid(o, detail, note) {
   const payment = { ...(o.payment || {}), ...detail, status: 'paid', paidAt: new Date().toISOString() };
   const status = ['pending', 'reported'].includes(o.status) ? 'paid' : o.status;
   const n = await setOrder(o.orderNo, { payment, status }, note);
-  await notifyAdmins(`💰 已付款 ${o.orderNo}｜$${o.total}｜${PAY_LABEL[payment.method] || ''}｜${o.contact?.name || ''}${o.user?.name && o.user.name !== o.contact?.name ? `（LINE：${o.user.name}）` : ''}\n${adminLink(o.orderNo)}`, infoCard({ title: '💰 已付款', sub: o.orderNo, color: '#3f7d4e', button: { label: '打開後台看這筆', uri: adminLink(o.orderNo) },
-    rows: [['金額', `$${Number(o.total || 0).toLocaleString('en-US')}`, { size: 'lg', color: '#3f7d4e' }], ['付款方式', PAY_LABEL[payment.method] || ''], ['客人', `${o.contact?.name || ''}${o.user?.name && o.user.name !== o.contact?.name ? `（LINE：${o.user.name}）` : ''}` || '（未填）'],
-      ['電話', o.contact?.phone || '', { color: '#7a4128', ...telAction(o.contact?.phone) }], ['到貨', /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）']] })).catch(() => {});
+  await notifyAdmins(`💰 已付款 ${o.orderNo}｜$${o.total}｜${PAY_LABEL[payment.method] || ''}｜${o.contact?.name || ''}${o.user?.name && o.user.name !== o.contact?.name ? `（LINE：${o.user.name}）` : ''}\n${adminLink(o.orderNo)}`, paidCard(o, payment)).catch(() => {});
   await pushTo(o.user?.sub, `您的訂單 ${o.orderNo} 已付款成功，我們會依預約日期為您製作 ♡`).catch(() => {});
   return n;
 }
@@ -672,6 +670,13 @@ function infoCard({ title, sub, color = '#7a4128', rows, note, button }) {
   });
 }
 const telAction = (phone) => (String(phone || '').replace(/\D/g, '').length >= 8 ? { action: { type: 'uri', label: 'call', uri: `tel:${String(phone).replace(/[^\d+]/g, '')}` } } : {});
+// 付款通知的卡片（markPaid、客人回報已轉帳用）
+const paidCard = (o, payment) => infoCard({ title: '💰 已付款', sub: o.orderNo, color: '#3f7d4e', button: { label: '打開後台看這筆', uri: adminLink(o.orderNo) },
+    rows: [['金額', `$${Number(o.total || 0).toLocaleString('en-US')}`, { size: 'lg', color: '#3f7d4e' }], ['付款方式', PAY_LABEL[payment.method] || ''], ['客人', `${o.contact?.name || ''}${o.user?.name && o.user.name !== o.contact?.name ? `（LINE：${o.user.name}）` : ''}` || '（未填）'],
+      ['電話', o.contact?.phone || '', { color: '#7a4128', ...telAction(o.contact?.phone) }], ['到貨', /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）']] });
+const transferCard = (o, who, last5) => infoCard({ title: '🏦 客人回報已轉帳', sub: o.orderNo, color: '#b45309', button: { label: '確認收款（打開後台）', uri: adminLink(o.orderNo) },
+          rows: [['金額', `$${Number(o.total || 0).toLocaleString('en-US')}`, { size: 'lg', color: '#b45309' }], ['帳號末五碼', last5, { size: 'lg' }], ['客人', who || '（未填）'], ['電話', o.contact?.phone || '', { color: '#7a4128', ...telAction(o.contact?.phone) }]],
+          note: '請到網銀確認錢已入帳，再到後台按「確認已收到款項」。' });
 // 同一張訂單的「格子」版（LINE Flex 卡片）：給店家的通知用。客人自己傳的那則照舊是文字（orderSummaryText）
 function orderFlex(o, { title = '新訂單' } = {}) {
   const $ = (n) => '$' + Number(n || 0).toLocaleString('en-US');
@@ -683,7 +688,7 @@ function orderFlex(o, { title = '新訂單' } = {}) {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）';
   const sep = { type: 'separator', margin: 'lg', color: LINE };
   const itemRow = (name, qty, amount, sub) => ({ type: 'box', layout: 'vertical', margin: 'sm', contents: [
-    { type: 'box', layout: 'horizontal', spacing: 'sm', contents: [T(name, { flex: 7 }), T(`×${qty}`, { flex: 2, align: 'end', color: INK }), T($(amount), { flex: 3, align: 'end', color: GRAY })] },
+    { type: 'box', layout: 'horizontal', spacing: 'sm', contents: [T(name, { flex: 6 }), T(`×${qty}`, { flex: 2, align: 'end', color: INK }), T($(amount), { flex: 4, align: 'end', color: GRAY })] },
     ...(sub ? [T(`└ ${sub}`, { size: 'xs', color: BROWN, margin: 'xs' })] : [])] });
   const head = (text) => T(text, { weight: 'bold', color: BROWN, margin: 'lg', size: 'sm' });
   const lines = o.lines || []; const items = [];
@@ -708,7 +713,7 @@ function orderFlex(o, { title = '新訂單' } = {}) {
       { type: 'box', layout: 'vertical', spacing: 'sm', contents: [row('到貨', date), row('收件', o.contact?.name || ''),
         { ...row('電話', o.contact?.phone || '', { color: BROWN, decoration: 'underline' }), ...(String(o.contact?.phone || '').replace(/\D/g, '').length >= 8 ? { action: { type: 'uri', label: 'call', uri: `tel:${String(o.contact.phone).replace(/[^\d+]/g, '')}` } } : {}) },
         row('付款', payText, { color: paid ? '#3f7d4e' : '#b45309' })] },
-      sep, { type: 'box', layout: 'horizontal', margin: 'lg', contents: [T('品項', { flex: 7, size: 'xs', color: GRAY }), T('數量', { flex: 2, size: 'xs', color: GRAY, align: 'end' }), T('小計', { flex: 3, size: 'xs', color: GRAY, align: 'end' })] },
+      sep, { type: 'box', layout: 'horizontal', margin: 'lg', contents: [T('品項', { flex: 6, size: 'xs', color: GRAY }), T('數量', { flex: 2, size: 'xs', color: GRAY, align: 'end' }), T('小計', { flex: 4, size: 'xs', color: GRAY, align: 'end' })] },
       ...items,
       sep, total('商品', $(o.subtotal)), total('運費', $(o.shipping?.fee)), total('合計', $(o.total), true),
       ...(o.note ? [sep, { type: 'box', layout: 'vertical', margin: 'lg', backgroundColor: '#fbf3ee', cornerRadius: '8px', paddingAll: '10px', contents: [T('📝 備註', { size: 'xs', color: GRAY }), T(o.note, { margin: 'xs' })] }] : []),
@@ -1181,7 +1186,7 @@ async function dailyDigest() {
 }
 
 // ---------------------------------------------------------------- router
-export { orderSummaryText, orderFlex, infoCard, notifyAdmins, adminLink }; // 本機工具用（例如重發通知）；Lambda 只用 handler
+export { orderSummaryText, orderFlex, paidCard, transferCard, notifyAdmins, adminLink }; // 本機工具用（例如重發通知）；Lambda 只用 handler
 export async function handler(event) {
   if (event?.source === 'ntcookie.daily') { const r = await dailyDigest(); console.log(JSON.stringify({ daily: r })); return r; }
   const res = await route(event);
@@ -1253,9 +1258,7 @@ async function route(event) {
         if (o.status === 'pending') fields.status = 'reported'; // customer says the money is sent; the shop still confirms it arrived
         const n = await setOrder(o.orderNo, fields, `客人回報已匯款，末五碼 ${last5}`);
         const who = `${o.contact?.name || ''}${o.user?.name && o.user.name !== o.contact?.name ? `（LINE：${o.user.name}）` : ''}`;
-        await notifyAdmins(`🏦 客人回報已轉帳\n訂單：${o.orderNo}\n客人：${who || '（未填）'}　${o.contact?.phone || ''}\n金額：$${o.total}\n帳號末五碼：${last5}\n\n請到網銀確認入帳後，在後台按「確認已收到款項」：\n${adminLink(o.orderNo)}`, infoCard({ title: '🏦 客人回報已轉帳', sub: o.orderNo, color: '#b45309', button: { label: '確認收款（打開後台）', uri: adminLink(o.orderNo) },
-          rows: [['金額', `$${Number(o.total || 0).toLocaleString('en-US')}`, { size: 'lg', color: '#b45309' }], ['帳號末五碼', last5, { size: 'lg' }], ['客人', who || '（未填）'], ['電話', o.contact?.phone || '', { color: '#7a4128', ...telAction(o.contact?.phone) }]],
-          note: '請到網銀確認錢已入帳，再到後台按「確認已收到款項」。' })).catch(() => {});
+        await notifyAdmins(`🏦 客人回報已轉帳\n訂單：${o.orderNo}\n客人：${who || '（未填）'}　${o.contact?.phone || ''}\n金額：$${o.total}\n帳號末五碼：${last5}\n\n請到網銀確認入帳後，在後台按「確認已收到款項」：\n${adminLink(o.orderNo)}`, transferCard(o, who, last5)).catch(() => {});
         return json(200, { order: await withPhotos(publicOrder(n, await getSettings())) });
       }
       if (method === 'POST' && seg[2] === 'pay') { // retry / switch payment
