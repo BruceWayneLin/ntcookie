@@ -733,19 +733,21 @@ function orderFlex(o, { title = '新訂單' } = {}) {
   const payText = `${PAY_LABEL[o.payment?.method] || ''}・${paid ? '已付款 ✓' : o.payment?.method === 'transfer' ? '待匯款' : '待付款'}`;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）';
   const sep = { type: 'separator', margin: 'lg', color: LINE };
-  const itemRow = (name, qty, amount, sub) => ({ type: 'box', layout: 'vertical', margin: 'sm', contents: [
+  const itemRow = (name, qty, amount, sub) => ({ isItem: true, type: 'box', layout: 'vertical', margin: 'sm', contents: [
     { type: 'box', layout: 'horizontal', spacing: 'sm', contents: [T(name, { flex: 6, weight: 'bold' }), T(`×${qty}`, { flex: 2, align: 'end', color: INK, weight: 'bold' }), T($(amount), { flex: 4, align: 'end', color: INK, weight: 'bold' })] },
     ...(sub ? [T(`└ ${sub}`, { size: 'sm', color: BROWN, margin: 'xs', weight: 'bold' })] : [])] });
   const head = (text) => T(text, { weight: 'bold', color: BROWN, margin: 'lg', size: 'md' });
   const lines = o.lines || []; const items = [];
+  // 品項之間一條很淡的細線（12-02 店主：淡淡的線比較好讀；LINE 卡片不能畫虛線）
+  const addItem = (row) => { if (items.length && items[items.length - 1].isItem) items.push({ type: 'separator', margin: 'sm', color: '#f3e7df' }); items.push(row); };
   const amt = (l) => int(l.subtotal, int(l.price) * int(l.qty));
   const cookies = lines.filter((l) => l.temp === 'cookie');
   if (cookies.length) {
     items.push(T(`🍪 造型餅乾　共 ${cookies.reduce((a, l) => a + l.qty, 0)} 片`, { weight: 'bold', margin: 'lg', size: 'lg' }));
     const groups = new Map(); for (const l of cookies) { const [se, ...rest] = String(l.detail || '').split('｜'); if (!groups.has(se)) groups.set(se, []); groups.get(se).push([l, rest.join('｜')]); }
-    for (const [se, ls] of groups) { items.push(head(`▍${se || '其他'}`)); for (const [l, t] of ls) items.push(itemRow(l.name, l.qty, amt(l), t)); }
+    for (const [se, ls] of groups) { items.push(head(`▍${se || '其他'}`)); for (const [l, t] of ls) addItem(itemRow(l.name, l.qty, amt(l), t)); }
   }
-  const block = (title2, ls, nameOf, subOf) => { if (!ls.length) return; items.push(T(title2, { weight: 'bold', margin: 'lg', size: 'lg' })); for (const l of ls) items.push(itemRow(nameOf(l), l.qty, amt(l), subOf(l))); };
+  const block = (title2, ls, nameOf, subOf) => { if (!ls.length) return; items.push(T(title2, { weight: 'bold', margin: 'lg', size: 'lg' })); for (const l of ls) addItem(itemRow(nameOf(l), l.qty, amt(l), subOf(l))); };
   block('🍮 可麗露', lines.filter((l) => l.temp === 'frozen' && !l.line), (l) => (l.type === 'canele-assorted' ? l.name.replace(/（任選 (\d) 種）/, '・任選$1種') : l.name.replace('・單一口味禮盒', '')) + '（盒）',
     (l) => (l.type === 'canele-assorted' ? String(l.detail || '').replace('｜', '・') : ''));
   block('🍬 馬林糖', lines.filter((l) => l.temp !== 'cookie' && l.temp !== 'frozen' && !l.line), (l) => `${l.name}${l.unit ? `（${l.unit}）` : ''}`, () => '');
@@ -760,7 +762,7 @@ function orderFlex(o, { title = '新訂單' } = {}) {
         { ...row('電話', o.contact?.phone || '', { color: BROWN, decoration: 'underline' }), ...(String(o.contact?.phone || '').replace(/\D/g, '').length >= 8 ? { action: { type: 'uri', label: 'call', uri: `tel:${String(o.contact.phone).replace(/[^\d+]/g, '')}` } } : {}) },
         row('付款', payText, { color: paid ? '#3f7d4e' : '#b45309' })] },
       sep, { type: 'box', layout: 'horizontal', margin: 'lg', contents: [T('品項', { flex: 6, size: 'xs', color: GRAY }), T('數量', { flex: 2, size: 'xs', color: GRAY, align: 'end' }), T('小計', { flex: 4, size: 'xs', color: GRAY, align: 'end' })] },
-      ...items,
+      ...items.map(({ isItem, ...x }) => x),
       sep, total('商品', $(o.subtotal)), total('運費', $(o.shipping?.fee)), total('合計', $(o.total), true),
       ...(o.note ? [sep, { type: 'box', layout: 'vertical', margin: 'lg', backgroundColor: '#fbf3ee', cornerRadius: '8px', paddingAll: '10px', contents: [T('📝 備註', { size: 'xs', color: GRAY }), T(o.note, { margin: 'xs' })] }] : []),
     ] },
