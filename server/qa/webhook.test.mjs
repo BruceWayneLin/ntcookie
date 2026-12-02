@@ -7,6 +7,9 @@ if (!/-qa$/.test(process.env.TABLE || '')) { console.error('refusing: TABLE must
 const sent = []; const realFetch = globalThis.fetch; let rejectFlex = false;
 globalThis.fetch = async (url, opts = {}) => {
   if (String(url).startsWith('https://api.line.me/v2/bot/message/')) { const body = JSON.parse(opts.body); sent.push({ kind: String(url).split('/').pop(), body });
+    // 卡片（flex）：把卡片上所有的字和連結攤成一段文字放在 .text，下面的檢查照樣比對內容；.flex 標記這則是卡片
+    const flat = (n, out = []) => { if (Array.isArray(n)) n.forEach((x) => flat(x, out)); else if (n && typeof n === 'object') { if (n.type === 'text' && n.text) out.push(n.text); if (n.uri) out.push(n.uri); Object.values(n).forEach((v) => typeof v === 'object' && flat(v, out)); } return out; };
+    const fm = body.messages.find((x) => x.type === 'flex'); if (fm) { body.messages[0] = { ...fm, flex: true, text: [fm.altText, ...flat(fm.contents), ...body.messages.filter((x) => x.type === 'text').map((x) => x.text)].join('\n') }; }
     if (rejectFlex && body.messages[0].type === 'flex') return new Response('{"message":"bad flex"}', { status: 400 }); return new Response('{}', { status: 200 }); }
   return realFetch(url, opts);
 };
@@ -35,7 +38,7 @@ let r = await hook([msg('hi', CAROL)], 'wrong-secret'); ok('bad signature → 40
 r = await hook([]); ok('LINE "Verify" (empty events) → 200', r.statusCode === 200, r.statusCode);
 sent.length = 0; await hook([msg(`您好，我想詢問訂單 ${o.orderNo.toLowerCase()}`, CAROL)]);
 const reply1 = sent.find((m) => m.kind === 'reply')?.body.messages[0].text || '';
-ok('owner asks with the order number → full status reply (status, payment, date, total)', reply1.includes(o.orderNo) && /待付款/.test(reply1) && /請匯款 \$910/.test(reply1) && /合計：\$910/.test(reply1), reply1);
+ok('owner asks with the order number → full status reply (status, payment, date, total)', reply1.includes(o.orderNo) && /待付款/.test(reply1) && /請匯款 \$910/.test(reply1) && /合計\n\$910/.test(reply1) && !!sent.find((m) => m.kind === 'reply')?.body.messages[0].flex, reply1);
 sent.length = 0; await hook([msg(o.orderNo, DAN)]);
 const reply2 = sent.find((m) => m.kind === 'reply')?.body.messages[0].text || '';
 ok('someone else asking about that number → status only, no amount/date/name', /待付款/.test(reply2) && !/\$930|卡蘿|台北/.test(reply2), reply2);
@@ -68,7 +71,7 @@ ok('after shipping, the auto-reply shows 已出貨 + the shop message', /已出�
 const o2 = (await api('POST', '/orders', { items: [{ type: 'product', productId: 'meringue-butter', qty: 1 }], date: ymd(10), contact: { name: '卡蘿', phone: '0912345678', address: '台北市' }, note: '', payment: 'transfer' }, CAROL + '|Carol')).json;
 sent.length = 0; await api('PATCH', `/admin/orders/${o2.orderNo}`, { status: 'cancelled', adminMessage: '那天檔期滿了' }, 'Uqa-admin|QA');
 const cx = sent.find((m) => m.kind === 'push' && m.body.to === CAROL)?.body.messages[0].text || '';
-ok('shop cancels → the LINE customer is told, with the reason and 請聯絡客服', /已由店家取消/.test(cx) && cx.includes(o2.orderNo) && /那天檔期滿了/.test(cx) && /請聯絡客服/.test(cx), cx);
+ok('shop cancels → the LINE customer is told, with the reason and 請聯絡客服', /已由店家取消/.test(cx) && cx.includes(o2.orderNo) && /那天檔期滿了/.test(cx) && /聊天室留言/.test(cx), cx);
 const guest = (await api('POST', '/orders', { items: [{ type: 'product', productId: 'meringue-butter', qty: 1 }], date: ymd(10), contact: { name: 'G', phone: '0912000000', address: 'x' }, note: '', payment: 'transfer' })).json;
 sent.length = 0; await api('PATCH', `/admin/orders/${guest.orderNo}`, { status: 'cancelled' }, 'Uqa-admin|QA');
 ok('guest order (no LINE account) → no customer push attempted', !sent.some((m) => m.body.to !== process.env.OWNER_LINE_IDS), sent.map((m) => m.body.to));
@@ -82,8 +85,8 @@ await api('PATCH', `/admin/orders/${w1.orderNo}`, { markPaid: true }, 'Uqa-admin
 sent.length = 0; let dr = await handler({ source: 'ntcookie.daily' });
 const dg = sent.filter((m) => m.kind === 'push'); const dt = dg[0]?.body.messages[0].text || '';
 ok('morning reminder: one message, only to the fixed admin', dg.length === 1 && dg[0].body.to === process.env.OWNER_LINE_IDS && dr.sent, [dg.length, dr]);
-ok('header <<--- 兩週後 … 客人要收到包裹：2 件 --->>, numbered, paid/unpaid', /<<--- 兩週後 .* 客人要收到包裹：2 件 --->>/.test(dt) && dt.includes(w1.orderNo) && dt.includes(w2.orderNo) && /已付款 ✓/.test(dt) && /⚠️ 還沒付款/.test(dt), dt);
-ok('an order that came in too late for its 2-week mark is caught under 新進來 with its date', /<<--- 新進來、兩週內客人就要收到包裹：1 件 --->>/.test(dt) && dt.includes(late.orderNo) && /📅/.test(dt), dt);
+ok('daily reminder card: 兩週後 … 要收到包裹：2 件, both orders, paid/unpaid', /兩週後 .* 要收到包裹：2 件/.test(dt) && dt.includes(w1.orderNo) && dt.includes(w2.orderNo) && /已付款 ✓/.test(dt) && /還沒付款/.test(dt), dt);
+ok('an order that came in too late for its 2-week mark is caught under 新進來 with its date', /新進來、兩週內就要收到：1 件/.test(dt) && dt.includes(late.orderNo) && /📅/.test(dt), dt);
 ok('leaves out orders more than 2 weeks away and shop test orders', !dt.includes(far.orderNo) && !dt.includes(tst.orderNo), dt);
 sent.length = 0; dr = await handler({ source: 'ntcookie.daily' });
 ok('next morning: already-reminded orders are not repeated → nothing sent', !dr.sent && sent.length === 0, [dr, sent.length]);
