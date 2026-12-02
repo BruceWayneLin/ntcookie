@@ -667,7 +667,9 @@ const bigger = (n) => { if (!n || typeof n !== 'object') return n; if (Array.isA
   const o = Object.fromEntries(Object.entries(n).map(([k, v]) => [k, typeof v === 'object' ? bigger(v) : v]));
   if (o.type === 'text') o.size = BIGGER[o.size || 'md'] || o.size; return o; };
 // 簡單的格子卡片（付款通知用）：標題列＋「項目｜內容」一列一列＋說明＋按鈕
-function infoCard({ title, sub, color = '#7a4128', rows = [], note, button, hero, extra = [] }) {
+// 卡片上的字不能長按複製（LINE 的限制）：放一顆「複製文字」，按一下整段文字進剪貼簿（12-02 店主：要能複製）
+const copyBtn = (text, label = '📋 複製文字') => ({ type: 'button', style: 'secondary', height: 'sm', margin: 'sm', action: { type: 'clipboard', label, clipboardText: String(text || '').slice(0, 1000) } });
+function infoCard({ title, sub, color = '#7a4128', rows = [], note, button, hero, extra = [], copy }) {
   const T = (text, x = {}) => ({ type: 'text', text: String(text ?? '') || ' ', size: 'sm', color: '#3b2216', wrap: true, ...x });
   return bigger({
     type: 'bubble', size: 'giga',
@@ -678,7 +680,7 @@ function infoCard({ title, sub, color = '#7a4128', rows = [], note, button, hero
       ...extra,
       ...(note ? [{ type: 'separator', margin: 'lg', color: '#ead7cc' }, T(note, { margin: 'lg', color: '#6e4a39' })] : []),
     ] },
-    ...(button ? { footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [{ type: 'button', style: 'primary', color, height: 'sm', action: { type: 'uri', label: button.label, uri: button.uri } }] } } : {}),
+    ...(button || copy ? { footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [...(button ? [{ type: 'button', style: 'primary', color, height: 'sm', action: { type: 'uri', label: button.label, uri: button.uri } }] : []), ...(copy ? [copyBtn(copy)] : [])] } } : {}),
   });
 }
 const telAction = (phone) => (String(phone || '').replace(/\D/g, '').length >= 8 ? { action: { type: 'uri', label: 'call', uri: `tel:${String(phone).replace(/[^\d+]/g, '')}` } } : {});
@@ -692,9 +694,9 @@ const transferCard = (o, who, last5) => infoCard({ title: '🏦 客人回報已�
 // 12-02 其他通知也都是卡片（店主：全部改成格子）
 const money$ = (n) => '$' + Number(n || 0).toLocaleString('en-US');
 const dayOrNone = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? twDay(d) : '（未定）');
-const contactCard = ({ name, reply, message }) => infoCard({ title: '💌 網站「聯絡我們」新留言', color: '#94563a',
+const contactCard = ({ name, reply, message }) => infoCard({ title: '💌 網站「聯絡我們」新留言', color: '#94563a', copy: `稱呼：${name || '（未填）'}\n聯絡方式：${reply}\n\n${message}`,
   rows: [['稱呼', name || '（未填）'], ['聯絡方式', reply, { color: '#7a4128', ...telAction(/^[0-9+\-() ]+$/.test(reply) ? reply : '') }]], note: message });
-const inquiryCard = (q) => infoCard({ title: '🎨 客製詢問', sub: q.no, color: '#94563a', // 不放照片：客人上傳的常是 webp，LINE 卡片顯示不出來；按鈕打開後台看照片
+const inquiryCard = (q) => infoCard({ title: '🎨 客製詢問', sub: q.no, color: '#94563a', copy: inquirySummary(q), // 不放照片：客人上傳的常是 webp，LINE 卡片顯示不出來；按鈕打開後台看照片
  
   rows: [['用途', q.purpose], q.date ? ['希望收到', dayOrNone(q.date)] : null, q.qty ? ['數量', `約 ${q.qty} 片`] : null,
     ['客人', `${q.contact?.name || ''}${q.user?.name ? `（LINE：${q.user.name}）` : ''}`], ['電話', q.contact?.phone || '', { color: '#7a4128', ...telAction(q.contact?.phone) }],
@@ -771,7 +773,8 @@ function orderFlex(o, { title = '新訂單' } = {}) {
       sep, total('商品', $(o.subtotal)), total('運費', $(o.shipping?.fee)), total('合計', $(o.total), true),
       ...(o.note ? [sep, { type: 'box', layout: 'vertical', margin: 'lg', backgroundColor: '#fbf3ee', cornerRadius: '8px', paddingAll: '10px', contents: [T('📝 備註', { size: 'xs', color: GRAY }), T(o.note, { margin: 'xs' })] }] : []),
     ] },
-    footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [{ type: 'button', style: 'primary', color: BROWN, height: 'sm', action: { type: 'uri', label: '打開後台看這筆', uri: adminLink(o.orderNo) } }] },
+    footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [{ type: 'button', style: 'primary', color: BROWN, height: 'sm', action: { type: 'uri', label: '打開後台看這筆', uri: adminLink(o.orderNo) } },
+      copyBtn(`${orderSummaryText(o, { title: '🧾 訂單' })}${o.contact?.address ? `\n\n🏠 地址：${o.contact.address}` : ''}`, '📋 複製訂單文字')] },
   });
 }
 
