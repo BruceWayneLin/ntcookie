@@ -810,6 +810,22 @@
     el.querySelector('#so-ok').onclick = () => { fin(list); close(); };
     el.querySelector('.close').addEventListener('click', () => fin(null)); el.previousElementSibling.addEventListener('click', () => fin(null));
   });
+  // 12-02 一個系列裡，同一張照片只能用在一款（店主：像蝦皮「一個商品無法使用相同的圖片」，才不會放亂）。
+  // 比兩種：選的那個檔案本身（photoSrc，新放的照片都會記）、處理好的照片（跟其他款現在的照片檔一模一樣就算重複，舊的照片也比得到）
+  const sha256 = async (buf) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)), (b) => b.toString(16).padStart(2, '0')).join('');
+  const urlSha = new Map();
+  const shaOfUrl = (u) => { if (!urlSha.has(u)) urlSha.set(u, fetch(asset(u), { cache: 'no-store' }).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => (b ? sha256(b) : '')).catch(() => '')); return urlSha.get(u); };
+  async function samePhotoIn(siblings, file, dataUrl) {
+    if (!(window.crypto && crypto.subtle)) return { src: '' }; // 很舊的瀏覽器：不檢查
+    const src = await sha256(await file.arrayBuffer());
+    const img = await sha256(Uint8Array.from(atob(String(dataUrl).split(',')[1] || ''), (c) => c.charCodeAt(0)));
+    const withPh = siblings.filter((x) => x.photo);
+    const hit = withPh.find((x) => x.photoSrc && x.photoSrc === src);
+    if (hit) return { dup: hit, src };
+    const shas = await Promise.all(withPh.map((x) => shaOfUrl(x.photo)));
+    return { dup: withPh[shas.indexOf(img)], src };
+  }
+  const dupMsg = (x) => `這張照片已經用在「${x.name || '另一款'}」了。\n一個系列裡，同一張照片只能放在一款。`;
   const uploadSeriesPhoto = async (file) => (await NTC.api('/admin/images', { method: 'POST', body: { dataUrl: await NTC.cookiePhoto.prepareSeries(file) } })).url;
   // 整頁「編輯商品」：照片、名稱、描述、分類、選項（每一片）。名稱、價格、選項按「更新」才一次存好，像蝦皮；
   // 照片是「一換就存」：傳上去客人馬上看得到，不用再按更新（新增中的商品／新的選項還沒存過，照片就跟著一起存）。
@@ -958,13 +974,16 @@
         r.querySelector('.o-ph input').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
           try {
             const dataUrl = await NTC.cookiePhoto.prepare(f);
+            NTC.loading(true, '檢查照片…');
+            const same = await samePhotoIn(st.opts.filter((x) => x !== o), f, dataUrl);
+            if (same.dup) { NTC.loading(false); alert(dupMsg(same.dup)); return; }
             NTC.loading(true, '上傳照片…');
-            o.photo = (await NTC.api('/admin/images', { method: 'POST', body: { dataUrl } })).url; o.szSrc = undefined; o.szPct = undefined;
+            o.photo = (await NTC.api('/admin/images', { method: 'POST', body: { dataUrl } })).url; o.photoSrc = same.src || undefined; o.szSrc = undefined; o.szPct = undefined;
             paintOpts();
             optPhotoNow(o);
           } catch (err) { NTC.toast(err.message || '照片上傳失敗', 3500); }
           finally { NTC.loading(false); } };
-        const rvb = r.querySelector('.o-rv'); if (rvb) rvb.onclick = () => { o.photo = optPhoto0(o); o.szSrc = undefined; o.szPct = undefined; paintOpts(); keep(); NTC.toast('換回原本的照片了'); };
+        const rvb = r.querySelector('.o-rv'); if (rvb) rvb.onclick = () => { o.photo = optPhoto0(o); o.photoSrc = (products.find((x) => x.id === o.id) || {}).photoSrc; o.szSrc = undefined; o.szPct = undefined; paintOpts(); keep(); NTC.toast('換回原本的照片了'); };
         r.querySelector('.o-more').onclick = () => optMore(i);
         r.querySelector('.o-del').onclick = () => delOpt(i);
       });
@@ -1465,7 +1484,7 @@
       <div class="row" style="gap:16px;margin-bottom:14px"><label class="tg">上架<input type="checkbox" id="e-active" ${p.active ? 'checked' : ''}></label><label class="tg red">售完<input type="checkbox" id="e-sold" ${p.soldOut ? 'checked' : ''}></label></div>
       <button class="btn block" id="e-save">${p.isNew ? '儲存' : '更新'}</button>
       ${p.isNew ? '' : `<button class="btn ghost block" id="e-del" style="margin-top:10px;color:var(--red)">${p.category === 'cookie' ? '刪除這一片' : '刪除這個商品'}</button>`}`);
-    let photo = p.photo;
+    let photo = p.photo; let photoSrc = p.photoSrc;
     const saveLabel = () => { if (p.isNew) el.querySelector('#e-save').textContent = el.querySelector('#e-active').checked ? '儲存並上架' : '儲存，先不上架'; }; // 新增時，按鈕直接寫按下去會怎樣
     el.querySelector('#e-active').addEventListener('change', saveLabel); saveLabel();
     if (p.category === 'cookie') askWire(el);
@@ -1482,6 +1501,13 @@
       try {
         const dataUrl = p.category === 'cookie' ? await NTC.cookiePhoto.prepare(f) : await shrink(f);
         if (!dataUrl) return;
+        if (p.category === 'cookie') { // 同一個系列裡不能放一樣的照片（12-02）
+          NTC.loading(true, '檢查照片…');
+          const ser = el.querySelector('#e-series')?.value || p.series;
+          const same = await samePhotoIn(products.filter((x) => x.category === 'cookie' && x.series === ser && x.id !== p.id), f, dataUrl);
+          if (same.dup) { NTC.loading(false); alert(dupMsg(same.dup)); return; }
+          photoSrc = same.src || undefined;
+        }
         NTC.loading(true, '上傳照片…');
         const url = (await NTC.api('/admin/images', { method: 'POST', body: { dataUrl } })).url;
         el.querySelector('#e-img').src = dataUrl; photo = url; photoMark();
@@ -1500,6 +1526,7 @@
         ...(p.category === 'cookie' ? { series: ser, ...askRead(el) } : {}),
         sort: p.isNew ? Math.max(0, ...products.filter((x) => x.category === p.category && (p.category !== 'cookie' || x.series === ser)).map((x) => x.sort || 0)) + 10 : (p.sort ?? 100), active: el.querySelector('#e-active').checked, soldOut: el.querySelector('#e-sold').checked, photo };
       if (photo !== p.photo) body.card = null; // a new photo replaces the designed card
+      if (photo !== p.photo) body.photoSrc = photo ? photoSrc : undefined; // 新照片的檔案指紋（同系列不能重複放，12-02）
       delete body.isNew;
       NTC.loading(true, '儲存中…');
       try { const r = await NTC.api(`/admin/products/${id}`, { method: 'PUT', body }); const i = products.findIndex((x) => x.id === id); if (i >= 0) products[i] = r.product; else products.push(r.product); close(); const y = window.scrollY; renderProducts(); window.scrollTo(0, y); NTC.toast(!p.isNew ? (r.product.category !== p.category ? `已更新，搬到「${catName(r.product.category)}」了` : photo !== p.photo ? (r.product.active ? '已更新，新照片客人現在就看得到' : '已更新（這個商品沒有上架，客人看不到）') : '已更新') : r.product.active ? `已儲存，「${r.product.name}」上架了，客人現在就看得到` : '已儲存（還沒上架，客人看不到）', p.isNew ? 3600 : 2200); }

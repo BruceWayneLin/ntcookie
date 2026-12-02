@@ -226,6 +226,8 @@ function cleanProduct(b, old, settings) {
   p.name = str(p.name, 40); if (!p.name) throw bad('請填商品名稱');
   p.price = int(p.price); if (!(p.price > 0)) throw bad(`「${p.name}」請填價格`);
   p.photo = str(p.photo, 300) || undefined;
+  // 照片檔的指紋（12-02：同一個系列不能放一樣的照片，後台用來比對）；換了照片卻沒給新的指紋就清掉，免得比錯
+  p.photoSrc = /^[0-9a-f]{64}$/.test(String(b.photoSrc ?? '')) ? b.photoSrc : p.photo === old.photo && /^[0-9a-f]{64}$/.test(String(old.photoSrc ?? '')) ? old.photoSrc : undefined;
   p.keywords = str(p.keywords, 200) || undefined; // 11-29 搜尋關鍵字
   p.active = !!p.active; p.soldOut = !!p.soldOut; p.sort = int(p.sort, 999);
   p.updatedAt = new Date().toISOString();
@@ -265,7 +267,7 @@ function publicSettings(s, admin = false, products = null) {
   };
 }
 
-const PRODUCT_FIELDS = ['id', 'category', 'name', 'price', 'unit', 'photo', 'card', 'cardName', 'cardPrice', 'cardKind', 'icon', 'desc', 'active', 'soldOut', 'sort', 'series', 'textLabel', 'textMax', 'textOptional', 'keywords'];
+const PRODUCT_FIELDS = ['id', 'category', 'name', 'price', 'unit', 'photo', 'card', 'cardName', 'cardPrice', 'cardKind', 'icon', 'desc', 'active', 'soldOut', 'sort', 'series', 'textLabel', 'textMax', 'textOptional', 'keywords', 'photoSrc'];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 const listProducts = async () => (await queryAll({ KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': 'PRODUCT' } }))
   .map((p) => pick(p, PRODUCT_FIELDS)).sort((a, b) => (a.sort ?? 999) - (b.sort ?? 999) || a.id.localeCompare(b.id));
