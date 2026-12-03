@@ -27,6 +27,12 @@
   .ord .amt { font-weight: 800; color: var(--brown); }
   .flag { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: #fdecd3; color: #9a5b0b; margin-left: 4px; }
   .flag.ok { background: #e3f1e6; color: #2f6b3d; }
+  .flag.line-unlinked {
+    color: var(--red);
+    background: #ffe5e5;
+    border: 3px solid currentColor;
+    font-weight: 900;
+  }
   .prod { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px dashed #ead7cc; }
   .prod:last-child { border-bottom: 0; }
   /* 縮圖：不用 object-fit 裁成正方形。iPhone 長按照片時，跳出來的那張會無視 object-fit，把 4:3 的照片硬塞進正方形 → 可麗露變瘦（店主 11-26）。
@@ -266,7 +272,7 @@
 <div class="shopbar" id="shopbar" hidden></div>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <p class="note" id="ver" style="text-align:center;margin:0 0 24px;color:var(--muted)"></p>
-<script src="js/config.js?v=1203b"></script>
+<script src="js/config.js?v=1203c"></script>
 <script src="js/app.js?v=1130j"></script>
 <script src="js/shop-tiles.js?v=1123k"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
@@ -452,7 +458,7 @@
         <div class="top"><b>${esc(o.orderNo)}</b><span class="status-pill ${esc(o.status)}">${esc(o.statusLabel)}</span>${o.byShop ? '<span class="flag" style="background:#e2ecf7;color:#2d5785">店家測試單</span>' : ''}<span class="sp"></span><span class="amt">${money(o.total)}</span></div>
         <div class="mid">📅 ${NTC.fmtDate(o.date)}　👤 ${esc(o.contact.name)}　${esc(PAY[o.payment.method] || '')}
           ${o.payment.status === 'paid' ? '<span class="flag ok">已收款</span>' : o.payment.last5 ? `<span class="flag">回報末五碼 ${esc(o.payment.last5)}</span>` : '<span class="flag">未付款</span>'}
-          ${o.statusLineLinked === false ? `<span class="flag">${o.shippingLineLinked ? 'LINE 僅通知出貨' : '未連結 LINE・無法通知'}</span>` : ''}${o.lineUnconfirmed ? '<span class="flag">LINE 通知待確認</span>' : ''}<br>
+          ${o.statusLineLinked === false ? `<span class="flag${o.shippingLineLinked ? '' : ' line-unlinked'}">${o.shippingLineLinked ? 'LINE 僅通知出貨' : '未連結 LINE・無法通知'}</span>` : ''}${o.lineUnconfirmed ? '<span class="flag">LINE 通知待確認</span>' : ''}<br>
           ${esc(o.lines.map((l) => `${l.name}×${l.qty}`).join('、'))}${o.note ? `<br>💬 ${esc(o.note.slice(0, 60))}` : ''}</div>${o.status === 'reported' ? `<span class="todo">👉 客人說已匯款${o.payment.last5 ? `（末五碼 ${esc(o.payment.last5)}）` : ''}，核對後點進來按「確認已收到款項」</span>` : ''}</button>`).join('') || '<p class="empty note">沒有訂單</p>'}`;
     app.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; renderOrders(); }));
     app.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { sortBy = b.dataset.s; renderOrders(); }));
