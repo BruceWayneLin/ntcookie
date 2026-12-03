@@ -451,7 +451,8 @@
       ${list.map((o) => `<button class="ord${o.status === 'reported' ? ' needs' : ''}" data-no="${esc(o.orderNo)}">
         <div class="top"><b>${esc(o.orderNo)}</b><span class="status-pill ${esc(o.status)}">${esc(o.statusLabel)}</span>${o.byShop ? '<span class="flag" style="background:#e2ecf7;color:#2d5785">店家測試單</span>' : ''}<span class="sp"></span><span class="amt">${money(o.total)}</span></div>
         <div class="mid">📅 ${NTC.fmtDate(o.date)}　👤 ${esc(o.contact.name)}　${esc(PAY[o.payment.method] || '')}
-          ${o.payment.status === 'paid' ? '<span class="flag ok">已收款</span>' : o.payment.last5 ? `<span class="flag">回報末五碼 ${esc(o.payment.last5)}</span>` : '<span class="flag">未付款</span>'}<br>
+          ${o.payment.status === 'paid' ? '<span class="flag ok">已收款</span>' : o.payment.last5 ? `<span class="flag">回報末五碼 ${esc(o.payment.last5)}</span>` : '<span class="flag">未付款</span>'}
+          ${o.shippingLineLinked === false ? '<span class="flag">未連結 LINE・無法通知出貨</span>' : o.shippingNotification === 'unconfirmed' ? '<span class="flag">LINE 出貨通知待確認</span>' : ''}<br>
           ${esc(o.lines.map((l) => `${l.name}×${l.qty}`).join('、'))}${o.note ? `<br>💬 ${esc(o.note.slice(0, 60))}` : ''}</div>${o.status === 'reported' ? `<span class="todo">👉 客人說已匯款${o.payment.last5 ? `（末五碼 ${esc(o.payment.last5)}）` : ''}，核對後點進來按「確認已收到款項」</span>` : ''}</button>`).join('') || '<p class="empty note">沒有訂單</p>'}`;
     app.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; renderOrders(); }));
     app.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { sortBy = b.dataset.s; renderOrders(); }));
@@ -463,6 +464,7 @@
       <h2>${esc(o.orderNo)} <span class="status-pill ${esc(o.status)}">${esc(o.statusLabel)}</span></h2>
       <p class="sub">下單 ${new Date(o.createdAt).toLocaleString('zh-TW', { hour12: false })}${o.user ? `・LINE：${esc(o.user.name)}` : o.shippingLineLinked ? '・訪客已連結 LINE 出貨通知' : '・未登入 LINE'}</p>
       ${o.status === 'shipped' && o.shippingLineLinked === false ? '<div class="panel"><h2>尚未發送 LINE 出貨通知</h2><p>客人尚未連結 LINE。請複製下方的客人連結傳給對方，客人可在訂單頁開啟通知。</p></div>' : ''}
+      ${o.shippingNotification === 'unconfirmed' ? '<div class="panel"><h2>LINE 出貨通知待確認</h2><p>LINE 尚未確認受理這筆出貨通知，請確認客人是否收到。</p></div>' : ''}
       <div class="panel" style="padding:12px">
         ${o.lines.map((l, i) => `<div class="row oline" style="padding:6px 0;align-items:flex-start">${l.photo ? `<button type="button" class="o-th" data-big="${i}" aria-label="放大看 ${esc(l.name)}"><img src="${esc(asset(l.photo))}" alt="" loading="lazy"></button>` : ''}<div style="flex:1;min-width:0"><b>${esc(l.name)}</b> × ${l.qty}${l.detail ? `<div class="note">${esc(l.detail)}</div>` : ''}${(l.photos || []).length ? `<div class="o-ths">${l.photos.map((u) => `<img src="${esc(asset(u))}" alt="" loading="lazy">`).join('')}</div>` : ''}</div><b>${money(l.subtotal)}</b></div>`).join('')}
         <div class="row" style="border-top:1px dashed #ead7cc;margin-top:6px;padding-top:6px"><span>運費 ${esc(o.shipping.label)}</span><span class="sp"></span><span>${money(o.shipping.fee)}</span></div>

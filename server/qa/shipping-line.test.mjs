@@ -12,7 +12,7 @@ const { handler } = await import('../index.mjs');
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const customer = 'U' + 'a'.repeat(32);
 
-for (const scenario of ['linked at checkout', 'guest connects before shipping', 'guest connects after shipping']) {
+for (const scenario of ['linked at checkout', 'guest connects before shipping', 'guest connects after shipping', 'LINE rejects the shipment']) {
   test(scenario, async (t) => {
     const orderNo = 'NT00' + crypto.randomInt(1e12);
     const Key = { pk: 'ORDER', sk: orderNo };
@@ -34,6 +34,7 @@ for (const scenario of ['linked at checkout', 'guest connects before shipping', 
       assert.ok(key);
       const body = JSON.parse(req.body);
       attempts.push(body);
+      if (scenario === 'LINE rejects the shipment') return new Response('{}', { status: 403 });
       if (refuseCard && body.messages[0].type === 'flex') { refuseCard = false; return new Response('{}', { status: 400 }); }
       if (accepted.has(key)) return new Response('{}', { status: 409, headers: { 'x-line-accepted-request-id': 'test' } });
       accepted.set(key, body);
@@ -69,6 +70,14 @@ for (const scenario of ['linked at checkout', 'guest connects before shipping', 
       }
     } else assert.equal(code, undefined);
     const result = await ship();
+    if (scenario === 'LINE rejects the shipment') {
+      assert.equal(result.shippingNotification, 'unconfirmed');
+      assert.equal(result.order.status, 'shipped');
+      const noteEdit = await call('PATCH', '/admin/orders/' + orderNo, { adminNote: 'private note' }, admin);
+      assert.equal(noteEdit.order.shippingNotification, 'unconfirmed');
+      assert.equal(attempts.length, 1);
+      return;
+    }
     if (guest && !early) {
       assert.equal(result.shippingNotification, 'unlinked');
       assert.equal(attempts.length, 0);
@@ -77,6 +86,11 @@ for (const scenario of ['linked at checkout', 'guest connects before shipping', 
     await ship();
     if (guest) await hook(code);
     assert.equal(accepted.size, 1);
+    const attemptsBeforeNote = attempts.length;
+    const noteEdit = await call('PATCH', '/admin/orders/' + orderNo, { adminNote: 'revised internal note' }, admin);
+    assert.equal(noteEdit.order.shippingNotification, 'accepted');
+    assert.equal(noteEdit.shippingNotification, undefined);
+    assert.equal(attempts.length, attemptsBeforeNote);
     const [body] = accepted.values();
     assert.equal(body.to, customer);
     assert.equal(body.messages.length, 1);

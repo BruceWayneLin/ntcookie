@@ -522,7 +522,8 @@ async function withPhotos(v) {
   }
   return v;
 }
-const adminOrder = (o) => ({ ...publicOrder(o), byShop: !!o.byShop, token: o.token, user: o.user, payment: o.payment, adminNote: o.adminNote || '', adminMessage: o.adminMessage || '', history: o.history || [] });
+const adminOrder = (o) => ({ ...publicOrder(o), byShop: !!o.byShop, token: o.token, user: o.user, payment: o.payment, adminNote: o.adminNote || '', adminMessage: o.adminMessage || '', history: o.history || [],
+  shippingNotification: o.shippingNotice && (o.shippingNotice.accepted ? 'accepted' : 'unconfirmed') });
 
 async function loadOrder(no, event, token) {
   const o = await get('ORDER', String(no || ''));
@@ -1561,10 +1562,12 @@ async function route(event) {
         const note = n.adminMessage;
         let shippingNotification;
         if (fields.status === 'cancelled') await pushTo(o.user?.sub, `很抱歉，您的訂單 ${o.orderNo} 已由店家取消。${note ? `\n店家說明：${note}` : ''}\n如有任何問題，請聯絡客服：直接在這個聊天室留言即可 ♡`, custCancelCard(o, note)).catch(() => {});
-        else if (fields.status === 'shipped' || (n.status === 'shipped' && n.shippingNotice && !n.shippingNotice.accepted)) {
+        else if (fields.status === 'shipped') {
           shippingNotification = await sendShippingNotice(n).catch(() => 'unconfirmed');
         } else if (fields.status && !['paid', 'reported'].includes(fields.status)) await pushTo(o.user?.sub, `您的訂單 ${o.orderNo} 狀態更新：${STATUS[fields.status]}${note ? `\n${note}` : ''}`, custStatusCard(n, fields.status, note)).catch(() => {});
-        return json(200, { order: await withPhotos(adminOrder(n)), shippingNotification });
+        const order = adminOrder(n);
+        if (shippingNotification) order.shippingNotification = shippingNotification;
+        return json(200, { order: await withPhotos(order), shippingNotification });
       }
       if (method === 'DELETE' && seg[1] === 'orders' && seg[2]) {
         // 店家測試單：管理員可以刪。客人的真實訂單：只有最大管理員（OWNER_LINE_IDS）能刪，而且要已取消、從沒付過款
