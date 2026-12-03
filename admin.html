@@ -266,7 +266,7 @@
 <div class="shopbar" id="shopbar" hidden></div>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <p class="note" id="ver" style="text-align:center;margin:0 0 24px;color:var(--muted)"></p>
-<script src="js/config.js?v=1130j"></script>
+<script src="js/config.js?v=1203a"></script>
 <script src="js/app.js?v=1130j"></script>
 <script src="js/shop-tiles.js?v=1123k"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
@@ -461,7 +461,8 @@
     const p = o.payment;
     const { el, close } = NTC.sheet(`
       <h2>${esc(o.orderNo)} <span class="status-pill ${esc(o.status)}">${esc(o.statusLabel)}</span></h2>
-      <p class="sub">下單 ${new Date(o.createdAt).toLocaleString('zh-TW', { hour12: false })}${o.user ? `・LINE：${esc(o.user.name)}` : '・未登入 LINE'}</p>
+      <p class="sub">下單 ${new Date(o.createdAt).toLocaleString('zh-TW', { hour12: false })}${o.user ? `・LINE：${esc(o.user.name)}` : o.shippingLineLinked ? '・訪客已連結 LINE 出貨通知' : '・未登入 LINE'}</p>
+      ${o.status === 'shipped' && o.shippingLineLinked === false ? '<div class="panel"><h2>尚未發送 LINE 出貨通知</h2><p>客人尚未連結 LINE。請複製下方的客人連結傳給對方，客人可在訂單頁開啟通知。</p></div>' : ''}
       <div class="panel" style="padding:12px">
         ${o.lines.map((l, i) => `<div class="row oline" style="padding:6px 0;align-items:flex-start">${l.photo ? `<button type="button" class="o-th" data-big="${i}" aria-label="放大看 ${esc(l.name)}"><img src="${esc(asset(l.photo))}" alt="" loading="lazy"></button>` : ''}<div style="flex:1;min-width:0"><b>${esc(l.name)}</b> × ${l.qty}${l.detail ? `<div class="note">${esc(l.detail)}</div>` : ''}${(l.photos || []).length ? `<div class="o-ths">${l.photos.map((u) => `<img src="${esc(asset(u))}" alt="" loading="lazy">`).join('')}</div>` : ''}</div><b>${money(l.subtotal)}</b></div>`).join('')}
         <div class="row" style="border-top:1px dashed #ead7cc;margin-top:6px;padding-top:6px"><span>運費 ${esc(o.shipping.label)}</span><span class="sp"></span><span>${money(o.shipping.fee)}</span></div>
@@ -502,9 +503,16 @@
           if (!confirm(moneyCheck())) { NTC.loading(false); return; }
           body.markPaid = true;
         }
-        const { order } = await NTC.api(`/admin/orders/${o.orderNo}`, { method: 'PATCH', body });
+        const { order, shippingNotification } = await NTC.api(`/admin/orders/${o.orderNo}`, { method: 'PATCH', body });
         orders = orders.map((x) => (x.orderNo === order.orderNo ? order : x));
-        close(); renderOrders(); NTC.toast('已儲存');
+        close(); renderOrders();
+        if (shippingNotification === 'unlinked' || shippingNotification === 'unconfirmed') {
+          const unlinked = shippingNotification === 'unlinked';
+          const alert = NTC.sheet(`<h2>${unlinked ? '尚未發送 LINE 出貨通知' : 'LINE 尚未確認出貨通知'}</h2>
+            <p>訂單 ${esc(order.orderNo)} 已儲存為「已出貨」。${unlinked ? '請將訂單連結傳給客人，請對方在訂單頁按「用 LINE 接收出貨通知」。' : '請確認客人是否收到通知，必要時直接聯絡客人。'}</p>
+            <button class="btn block" type="button" data-copy-order>複製客人連結</button>`);
+          alert.el.querySelector('[data-copy-order]').onclick = copyOrderLink;
+        } else NTC.toast(shippingNotification === 'accepted' ? '已儲存，LINE 已受理出貨通知' : '已儲存');
       } catch (e) { NTC.toast(e.message, 3500); } finally { NTC.loading(false); }
     };
     el.querySelector('#o-save').onclick = () => save();
@@ -521,10 +529,11 @@
       return `這筆訂單還沒確認收款。\n\n請先到網銀確認已經收到：\n金額 ${money(o.total)}${o.payment.last5 ? `\n客人帳號末五碼 ${o.payment.last5}` : '\n（客人還沒回報末五碼）'}\n\n確定錢已經入帳了嗎？`;
     }
     const paid = el.querySelector('#o-paid'); if (paid) paid.onclick = () => { if (confirm(moneyCheck())) save({ markPaid: true }); };
-    el.querySelector('#o-copy').onclick = async () => {
+    async function copyOrderLink() {
       const url = new URL(`order.html?no=${o.orderNo}&t=${o.token}`, location.href).href;
       try { await navigator.clipboard.writeText(url); NTC.toast('已複製，可以貼給客人'); } catch (e) { prompt('客人訂單連結', url); }
-    };
+    }
+    el.querySelector('#o-copy').onclick = copyOrderLink;
   }
 
   // ================= 客製詢問 =================

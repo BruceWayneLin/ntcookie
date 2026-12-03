@@ -495,6 +495,9 @@ const STATUS = {
   pending: '待付款', reported: '已匯款（待確認）', paid: '已付款', making: '製作中', shipped: '已出貨', done: '已完成', cancelled: '已取消',
 };
 const PAY_LABEL = { linepay: 'LINE Pay', ecpay: '信用卡／ATM／超商', transfer: '銀行轉帳' };
+const shippingRecipient = (o) => o.user?.sub || o.shippingLineId;
+// This code grants only the right to subscribe to a shipment. Never put the private order URL in the LINE command.
+const shippingLinkCode = (o) => o.token && crypto.createHmac('sha256', o.token).update('shipping-line:' + o.orderNo).digest('hex').slice(0, 32);
 
 function publicOrder(o, settings) {
   const v = pick(o, ['orderNo', 'createdAt', 'status', 'lines', 'subtotal', 'shipping', 'total', 'date', 'note', 'contact']);
@@ -503,6 +506,8 @@ function publicOrder(o, settings) {
   v.payment.label = PAY_LABEL[o.payment?.method] || '';
   if (o.payment?.method === 'transfer' && settings) v.bank = settings.bank;
   v.adminMessage = o.adminMessage || '';
+  v.shippingLineLinked = !!shippingRecipient(o);
+  if (!v.shippingLineLinked && !['cancelled', 'done'].includes(o.status)) v.shippingLinkCode = shippingLinkCode(o);
   return v;
 }
 // 訂單每一項的照片（11-24）：新訂單下單當時就記在訂單上；之前的訂單沒有記，用商品現在的照片補上（商品已經刪掉的就沒有圖）
@@ -553,18 +558,44 @@ async function markPaid(o, detail, note) {
 
 // optional: LINE Messaging API push (only when the OA has Messaging API enabled and a token is set)
 // flex（12-02）：有格子的卡片訊息；LINE 不收（格式有問題）就改送一般文字，通知一定要到
-async function pushTo(to, message, flex) {
+async function pushTo(to, message, flex, retryKey = crypto.randomUUID()) {
   if (!env.LINE_MESSAGING_TOKEN || !to || !/^U[0-9a-f]{32}$/.test(to)) return; // only real LINE user IDs
   const send = (msg) => fetch('https://api.line.me/v2/bot/message/push', {
-    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env.LINE_MESSAGING_TOKEN}` },
-    body: JSON.stringify({ to, messages: [msg] }),
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env.LINE_MESSAGING_TOKEN}`, 'X-Line-Retry-Key': retryKey },
+    body: JSON.stringify({ to, messages: [msg] }), signal: AbortSignal.timeout(3500),
   });
   const text = { type: 'text', text: message.slice(0, 4900) };
-  let r = null;
-  try { r = await send(flex ? { type: 'flex', altText: message.split('\n')[0].slice(0, 300), contents: flex } : text); } catch (e) { if (!flex) throw e; }
-  if (flex && !r?.ok) { console.log(JSON.stringify({ flexRejected: r?.status || 'network', error: r ? (await r.text()).slice(0, 200) : undefined })); r = await send(text); }
+  const first = flex ? { type: 'flex', altText: message.split('\n')[0].slice(0, 300), contents: flex } : text;
+  let r = await send(first).catch(() => null);
+  if (!r || r.status >= 500) r = await send(first);
+  if (flex && r.status === 400) { console.log(JSON.stringify({ flexRejected: r.status, error: (await r.text()).slice(0, 200) })); r = await send(text); }
   // one log line per notification (no message text): to whom (masked), what kind, LINE's answer
   console.log(JSON.stringify({ push: to.slice(0, 5) + '…' + to.slice(-4), kind: message.split('\n')[0].slice(0, 20), status: r.status, error: r.ok ? undefined : (await r.text()).slice(0, 160) }));
+  return r.ok || (r.status === 409 && !!r.headers.get('x-line-accepted-request-id'));
+}
+
+async function sendShippingNotice(o) {
+  if (!shippingRecipient(o)) return 'unlinked';
+  if (o.shippingNotice?.accepted) return 'accepted';
+  if (!env.LINE_MESSAGING_TOKEN) return 'unconfirmed';
+  // Both the admin save and a guest connecting LINE can reach here. Share one LINE retry key per shipment.
+  const key = { pk: 'ORDER', sk: o.orderNo };
+  const { Attributes: current } = await ddb.send(new UpdateCommand({
+    TableName: TABLE, Key: key, UpdateExpression: 'SET shippingNotice = if_not_exists(shippingNotice, :attempt)',
+    ConditionExpression: '#s = :shipped', ExpressionAttributeNames: { '#s': 'status' },
+    ExpressionAttributeValues: { ':shipped': 'shipped', ':attempt': { key: crypto.randomUUID(), at: Date.now() } }, ReturnValues: 'ALL_NEW',
+  }));
+  const attempt = current.shippingNotice;
+  if (attempt.accepted) return 'accepted';
+  if (Date.now() - attempt.at >= 24 * 3600e3) return 'unconfirmed'; // LINE forgets retry keys after 24 hours
+  const note = current.adminMessage;
+  const paid = current.payment?.status === 'paid';
+  const message = `📦 您的訂單已出貨｜${current.orderNo}${paid ? '\n付款：已確認收到款項' : ''}${note ? '\n店家留言：' + note : ''}`;
+  const accepted = await pushTo(shippingRecipient(current), message, custStatusCard(current, 'shipped', note, paid), attempt.key);
+  if (!accepted) return 'unconfirmed';
+  await ddb.send(new UpdateCommand({ TableName: TABLE, Key: key, UpdateExpression: 'SET shippingNotice.accepted = :yes',
+    ConditionExpression: 'shippingNotice.#k = :key', ExpressionAttributeNames: { '#k': 'key' }, ExpressionAttributeValues: { ':yes': true, ':key': attempt.key } }));
+  return 'accepted';
 }
 async function notifyAdmins(message, flex) {
   if (!env.LINE_MESSAGING_TOKEN) return;
@@ -600,6 +631,31 @@ function statusText(o, mine) {
 目前狀態：${STATUS[o.status] || o.status}`; // not this LINE account's order: status only, no personal details
   return [`📦 ${o.orderNo}`, `目前狀態：${STATUS[o.status] || o.status}`, payLine(o), `${'希望到貨'}：${twDay(o.date)}`, `合計：$${o.total}`, o.adminMessage ? `店家留言：${o.adminMessage}` : ''].filter(Boolean).join('\n');
 }
+async function subscribeToShipping(ev, no, code) {
+  const uid = ev.source?.userId;
+  if (ev.source?.type !== 'user' || !/^U[0-9a-f]{32}$/.test(uid || '')) return;
+  const o = (await ddb.send(new GetCommand({ TableName: TABLE, Key: { pk: 'ORDER', sk: no }, ConsistentRead: true }))).Item;
+  const invalid = '無法開啟這筆訂單的出貨通知。請回到訂單頁確認，再按「用 LINE 接收出貨通知」。';
+  if (!o || shippingLinkCode(o) !== code) return lineReply(ev.replyToken, invalid);
+  let current;
+  try {
+    const res = await ddb.send(new UpdateCommand({
+      TableName: TABLE, Key: { pk: 'ORDER', sk: no }, UpdateExpression: 'SET shippingLineId = :uid',
+      ConditionExpression: '#t = :token AND attribute_not_exists(#u.#sub) AND (attribute_not_exists(shippingLineId) OR shippingLineId = :uid) AND #s <> :cancelled AND #s <> :done',
+      ExpressionAttributeNames: { '#t': 'token', '#s': 'status', '#u': 'user', '#sub': 'sub' },
+      ExpressionAttributeValues: { ':token': o.token, ':uid': uid, ':cancelled': 'cancelled', ':done': 'done' }, ReturnValues: 'ALL_NEW',
+    }));
+    current = res.Attributes;
+  } catch (e) {
+    if (e.name !== 'ConditionalCheckFailedException') throw e;
+    return lineReply(ev.replyToken, invalid);
+  }
+  if (current.status === 'shipped') {
+    if (current.shippingNotice?.accepted || await sendShippingNotice(current).catch(() => 'unconfirmed') === 'accepted') return;
+    return lineReply(ev.replyToken, `LINE 尚未確認訂單 ${no} 的出貨通知。請回到訂單頁查看配送資訊。`);
+  }
+  await lineReply(ev.replyToken, `已開啟訂單 ${no} 的出貨通知。出貨時，我們會在這個聊天室通知您。請將本帳號加入好友，以便收到通知。`);
+}
 async function lineWebhook(event) {
   const raw = event.isBase64Encoded ? Buffer.from(event.body || '', 'base64').toString('utf8') : (event.body || '');
   const sig = String(event.headers?.['x-line-signature'] || '');
@@ -610,6 +666,12 @@ async function lineWebhook(event) {
     try {
       if (ev.type !== 'message' || ev.message?.type !== 'text' || !ev.replyToken) continue;
       const msg = String(ev.message.text || ''); const uid = ev.source?.userId;
+      const subscribe = /^開啟出貨通知\s+(NT\d{9,})\s+([a-f0-9]{32})$/.exec(msg.trim());
+      if (subscribe) {
+        try { await subscribeToShipping(ev, subscribe[1], subscribe[2]); }
+        catch (e) { console.error('shipping subscription', e.name); return text(503, 'try again'); }
+        continue;
+      }
       const nos = [...new Set(msg.toUpperCase().replace(/\s/g, '').match(/NT\d{9}/g) || [])].slice(0, 3);
       if (nos.length) {
         const parts = [];
@@ -706,8 +768,13 @@ const inquiryCard = (q) => infoCard({ title: '🎨 客製詢問', sub: q.no, col
 const custButton = (o) => (o.token ? { label: '查看我的訂單', uri: orderPage(SITE_URL, o) } : undefined);
 const custPaidCard = (o) => infoCard({ title: '✅ 付款成功', sub: o.orderNo, color: '#3f7d4e', button: custButton(o),
   rows: [['金額', money$(o.total), { color: '#3f7d4e' }], ['到貨日', dayOrNone(o.date)]], note: '我們已確認收到款項，會依預約日期為您製作 ♡' });
-const custStatusCard = (o, status, note) => infoCard({ title: '📦 訂單狀態更新', sub: o.orderNo, color: '#7a4128', button: custButton(o),
-  rows: [['目前狀態', STATUS[status] || status, { color: '#7a4128' }], ['到貨日', dayOrNone(o.date)], note ? ['店家留言', note] : null] });
+const custStatusCard = (o, status, note, paymentConfirmed = false) => {
+  const shipped = status === 'shipped';
+  const button = shipped && !o.user?.sub && o.shippingLineId ? { label: '查詢訂單', uri: SITE_URL + 'orders.html' } : custButton(o);
+  return infoCard({ title: shipped ? '📦 N.T Cookie 出貨通知' : '📦 訂單狀態更新', sub: shipped ? '您的訂單已出貨' : o.orderNo, color: '#7a4128', button,
+    rows: [shipped ? ['訂單編號', o.orderNo] : ['目前狀態', STATUS[status] || status, { color: '#7a4128' }],
+      paymentConfirmed ? ['付款', '已確認收到款項'] : null, [shipped ? '希望到貨日' : '到貨日', dayOrNone(o.date)], note ? ['店家留言', note] : null] });
+};
 const custCancelCard = (o, note) => infoCard({ title: '訂單已取消', sub: o.orderNo, color: '#8a6d62',
   rows: [note ? ['店家說明', note] : null], note: '很抱歉，這筆訂單已由店家取消。有任何問題，直接在這個聊天室留言就可以了 ♡' });
 // 聊天室查訂單的自動回覆：一筆一張卡（最多 3 張，左右滑）
@@ -1488,11 +1555,16 @@ async function route(event) {
         if (b.adminMessage !== undefined) { fields.adminMessage = str(b.adminMessage, 500); notes.push('更新給客人的訊息'); }
         if (b.date && b.date !== o.date && /^\d{4}-\d{2}-\d{2}$/.test(b.date)) { fields.date = b.date; notes.push(`日期 ${o.date} → ${b.date}`); await releaseDateSlot(o.date); await takeDateSlot(b.date, { ...settings, maxOrdersPerDay: 0 }); }
         const n = Object.keys(fields).length ? await setOrder(o.orderNo, fields, notes.join('；') || null) : o;
-        if (fields.payment?.status === 'paid' && o.payment?.status !== 'paid') await pushTo(o.user?.sub, `您的訂單 ${o.orderNo} 已確認收到款項（付款成功）✓\n我們會依預約日期為您製作 ♡`, custPaidCard(o)).catch(() => {});
-        const note = fields.adminMessage || o.adminMessage;
+        const paymentConfirmed = fields.payment?.status === 'paid' && o.payment?.status !== 'paid';
+        const paidAndShipped = paymentConfirmed && fields.status === 'shipped';
+        if (paymentConfirmed && !paidAndShipped) await pushTo(o.user?.sub, `您的訂單 ${o.orderNo} 已確認收到款項（付款成功）✓\n我們會依預約日期為您製作 ♡`, custPaidCard(n)).catch(() => {});
+        const note = n.adminMessage;
+        let shippingNotification;
         if (fields.status === 'cancelled') await pushTo(o.user?.sub, `很抱歉，您的訂單 ${o.orderNo} 已由店家取消。${note ? `\n店家說明：${note}` : ''}\n如有任何問題，請聯絡客服：直接在這個聊天室留言即可 ♡`, custCancelCard(o, note)).catch(() => {});
-        else if (fields.status && !['paid', 'reported'].includes(fields.status)) await pushTo(o.user?.sub, `您的訂單 ${o.orderNo} 狀態更新：${STATUS[fields.status]}${note ? `\n${note}` : ''}`, custStatusCard(o, fields.status, note)).catch(() => {});
-        return json(200, { order: await withPhotos(adminOrder(n)) });
+        else if (fields.status === 'shipped' || (n.status === 'shipped' && n.shippingNotice && !n.shippingNotice.accepted)) {
+          shippingNotification = await sendShippingNotice(n).catch(() => 'unconfirmed');
+        } else if (fields.status && !['paid', 'reported'].includes(fields.status)) await pushTo(o.user?.sub, `您的訂單 ${o.orderNo} 狀態更新：${STATUS[fields.status]}${note ? `\n${note}` : ''}`, custStatusCard(n, fields.status, note)).catch(() => {});
+        return json(200, { order: await withPhotos(adminOrder(n)), shippingNotification });
       }
       if (method === 'DELETE' && seg[1] === 'orders' && seg[2]) {
         // 店家測試單：管理員可以刪。客人的真實訂單：只有最大管理員（OWNER_LINE_IDS）能刪，而且要已取消、從沒付過款
