@@ -34,7 +34,7 @@
 </header>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <button type="button" class="nt-back" onclick="if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back(); else location.href = 'orders.html'"><i aria-hidden="true"></i>返回上一頁</button>
-<script src="js/config.js?v=1203a"></script>
+<script src="js/config.js?v=1203b"></script>
 <script src="js/app.js?v=1130j"></script>
 <script>
 (async function () {
@@ -105,9 +105,9 @@
   function render() {
     const fresh = q.get('new') === '1' || pay === 'ok';
     app.innerHTML = `
-      ${o.shippingLinkCode ? `<section class="panel shipping-opt-in"><h2>${o.status === 'shipped' ? '您的訂單已出貨' : '用 LINE 接收出貨通知'}</h2>
-        <p>這筆訪客訂單尚未連結 LINE。請點下方按鈕，加入官方帳號好友，並在聊天室送出預填訊息。${o.status === 'shipped' ? '我們會把這筆出貨通知傳給您。' : '出貨時，通知就會傳到該聊天室。'}</p>
-        <a class="btn line block" rel="noreferrer" href="${esc(NTC.chatUrl('開啟出貨通知 ' + o.orderNo + ' ' + o.shippingLinkCode))}">用 LINE 接收出貨通知</a></section>` : ''}
+      ${o.statusLinkCode ? `<section class="panel shipping-opt-in"><h2>${o.status === 'shipped' ? '您的訂單已出貨' : '用 LINE 接收訂單通知'}</h2>
+        <p>請點下方按鈕，加入官方帳號好友，並在聊天室送出預填訊息。您會收到目前的訂單狀態，往後每次狀態變更也會在該聊天室通知您。</p>
+        <a class="btn line block" rel="noreferrer" href="${esc(NTC.chatUrl('開啟訂單通知 ' + o.orderNo + ' ' + o.statusLinkCode))}">用 LINE 接收訂單通知</a></section>` : ''}
       ${fresh && o.payment.method === 'transfer' && o.payment.status !== 'paid' ? `<div class="panel" style="background:#fff6ec"><b>請記下訂單編號 <span class="order-no">${esc(o.orderNo)}</span></b>${copyNoBtn(o.orderNo)}<p class="note" style="margin:4px 0 10px">匯款後回到這一頁填末五碼。找不到這頁時：官網選單 →「我的訂單」→ 用訂單編號＋手機查詢；或按下面把訂單傳到 LINE 聊天室留著。</p>
         <a class="btn line block small" href="${NTC.chatUrl(`您好，我下了一張訂單\n訂單：${o.orderNo}\n金額：${money(o.total)}\n${location.href.replace(/&new=1|&pay=[a-z]+/g, '')}`)}">把訂單傳到 LINE（店家也會看到）</a></div>` : ''}
       ${fresh && o.payment.status === 'paid' ? '<div class="panel" style="text-align:center;background:#f3faf4"><p style="font:900 22px var(--serif);margin:4px 0">付款成功，謝謝您 ♡</p><p class="note" style="margin:0">我們會依預約日期為您製作。</p></div>'
@@ -115,7 +115,7 @@
       <section class="panel">
         <div class="row"><b class="order-no" style="font:900 18px var(--serif);letter-spacing:.04em">${esc(o.orderNo)}</b>${copyNoBtn(o.orderNo)}<span class="sp"></span><span class="status-pill ${esc(o.status)}">${esc(o.statusLabel)}</span></div>
         <p class="note" style="margin:6px 0 0">下單時間 ${new Date(o.createdAt).toLocaleString('zh-TW', { hour12: false })}</p>
-        ${o.shippingLineLinked ? '<p class="note" style="margin:6px 0 0">這筆訂單已連結 LINE 出貨通知。</p>' : ''}
+        ${o.statusLineLinked || o.shippingLineLinked ? `<p class="note" style="margin:6px 0 0">已開啟 LINE${o.statusLineLinked ? '訂單通知' : '出貨通知'}。</p>` : ''}
         ${o.adminMessage ? `<p style="margin:10px 0 0;padding:10px 12px;background:#fff6ec;border-radius:12px;font-size:14px">店家留言：${esc(o.adminMessage)}</p>` : ''}
       </section>
       <section class="panel"><h2>付款</h2>${payBlock()}</section>
@@ -155,8 +155,8 @@
   }
   render();
   document.addEventListener('visibilitychange', async () => {
-    if (!document.hidden && o.shippingLinkCode) {
-      try { await load(); if (!o.shippingLinkCode) render(); } catch { /* keep the current order visible */ }
+    if (!document.hidden && o.statusLinkCode) {
+      try { await load(); if (!o.statusLinkCode) render(); } catch { /* keep the current order visible */ }
     }
   });
   // card / LINE Pay results can land a moment after the redirect: re-check a few times

@@ -495,9 +495,10 @@ const STATUS = {
   pending: '待付款', reported: '已匯款（待確認）', paid: '已付款', making: '製作中', shipped: '已出貨', done: '已完成', cancelled: '已取消',
 };
 const PAY_LABEL = { linepay: 'LINE Pay', ecpay: '信用卡／ATM／超商', transfer: '銀行轉帳' };
-const shippingRecipient = (o) => o.user?.sub || o.shippingLineId;
-// This code grants only the right to subscribe to a shipment. Never put the private order URL in the LINE command.
-const shippingLinkCode = (o) => o.token && crypto.createHmac('sha256', o.token).update('shipping-line:' + o.orderNo).digest('hex').slice(0, 32);
+const orderRecipient = (o, status) => o.user?.sub || o.statusLineId || (status === 'shipped' ? o.shippingLineId : undefined);
+const shippingRecipient = (o) => orderRecipient(o, 'shipped');
+// Keep shipping-only opt-ins valid when adding permission for all order updates.
+const lineLinkCode = (o, shippingOnly) => o.token && crypto.createHmac('sha256', o.token).update((shippingOnly ? 'shipping-line:' : 'status-line:') + o.orderNo).digest('hex').slice(0, 32);
 
 function publicOrder(o, settings) {
   const v = pick(o, ['orderNo', 'createdAt', 'status', 'lines', 'subtotal', 'shipping', 'total', 'date', 'note', 'contact']);
@@ -507,7 +508,9 @@ function publicOrder(o, settings) {
   if (o.payment?.method === 'transfer' && settings) v.bank = settings.bank;
   v.adminMessage = o.adminMessage || '';
   v.shippingLineLinked = !!shippingRecipient(o);
-  if (!v.shippingLineLinked && !['cancelled', 'done'].includes(o.status)) v.shippingLinkCode = shippingLinkCode(o);
+  if (!v.shippingLineLinked && !['cancelled', 'done'].includes(o.status)) v.shippingLinkCode = lineLinkCode(o, true);
+  v.statusLineLinked = !!orderRecipient(o);
+  if (!v.statusLineLinked) v.statusLinkCode = lineLinkCode(o, false);
   return v;
 }
 // 訂單每一項的照片（11-24）：新訂單下單當時就記在訂單上；之前的訂單沒有記，用商品現在的照片補上（商品已經刪掉的就沒有圖）
@@ -522,8 +525,13 @@ async function withPhotos(v) {
   }
   return v;
 }
-const adminOrder = (o) => ({ ...publicOrder(o), byShop: !!o.byShop, token: o.token, user: o.user, payment: o.payment, adminNote: o.adminNote || '', adminMessage: o.adminMessage || '', history: o.history || [],
-  shippingNotification: o.shippingNotice && (o.shippingNotice.accepted ? 'accepted' : 'unconfirmed') });
+function adminOrder(o) {
+  const history = (o.history || []).map(({ at, note, line }) => ({ at, note, notification: line?.result }));
+  const shipping = (o.history || []).findLast(h => h.line?.status === 'shipped')?.line.result;
+  const shippingNotification = shipping || (o.shippingNotice && (o.shippingNotice.accepted ? 'accepted' : 'unconfirmed'));
+  return { ...publicOrder(o), byShop: !!o.byShop, token: o.token, user: o.user, payment: o.payment, adminNote: o.adminNote || '', adminMessage: o.adminMessage || '', history,
+    shippingNotification, lineUnconfirmed: history.some(h => h.notification === 'unconfirmed') || shippingNotification === 'unconfirmed' };
+}
 
 async function loadOrder(no, event, token) {
   const o = await get('ORDER', String(no || ''));
@@ -535,25 +543,47 @@ async function loadOrder(no, event, token) {
   throw new HttpError(403, '沒有權限看這筆訂單');
 }
 
-async function setOrder(no, fields, historyNote) {
+async function setOrder(no, fields, historyNote, previous) {
   const names = {}; const values = {}; const sets = [];
+  let condition;
+  let line;
+  if (previous && (fields.status || fields.payment || fields.date)) {
+    names['#s'] = 'status'; values[':previous'] = previous.status;
+    condition = '#s = :previous';
+    if (previous.payment?.status) { names['#p'] = 'payment'; values[':payment'] = previous.payment.status; condition += ' AND #p.#s = :payment'; }
+    if (previous.date) { names['#d'] = 'date'; values[':date'] = previous.date; condition += ' AND #d = :date'; }
+    const changed = fields.status && fields.status !== previous.status;
+    const confirmed = fields.payment?.status === 'paid' && previous.payment?.status !== 'paid';
+    if (changed || confirmed) {
+      const status = fields.status || previous.status;
+      line = { key: crypto.randomUUID(), status, paymentOnly: !changed, result: orderRecipient(previous, status) ? 'unconfirmed' : 'unlinked' };
+    }
+  }
   Object.entries(fields).forEach(([k, v], i) => { names['#f' + i] = k; values[':v' + i] = v; sets.push(`#f${i} = :v${i}`); });
-  if (historyNote) { names['#h'] = 'history'; values[':h'] = [{ at: new Date().toISOString(), note: historyNote }]; values[':e'] = []; sets.push('#h = list_append(if_not_exists(#h, :e), :h)'); }
+  if (historyNote) { names['#h'] = 'history'; values[':h'] = [{ at: new Date().toISOString(), note: historyNote, line }]; values[':e'] = []; sets.push('#h = list_append(if_not_exists(#h, :e), :h)'); }
   if (!sets.length) return get('ORDER', no);
   const expr = 'SET ' + sets.join(', ');
   const r = await ddb.send(new UpdateCommand({
-    TableName: TABLE, Key: { pk: 'ORDER', sk: no }, UpdateExpression: expr, ExpressionAttributeNames: names, ExpressionAttributeValues: values, ReturnValues: 'ALL_NEW',
-  }));
-  return r.Attributes;
+    TableName: TABLE, Key: { pk: 'ORDER', sk: no }, UpdateExpression: expr, ConditionExpression: condition, ExpressionAttributeNames: names, ExpressionAttributeValues: values, ReturnValues: 'ALL_NEW',
+  })).catch(e => { if (e.name === 'ConditionalCheckFailedException') throw new HttpError(409, '訂單已更新，請重新整理後再試'); throw e; });
+  const order = r.Attributes;
+  if (line) order.notificationResult = await deliverStatusNotice(order, order.history.length - 1).catch(() => 'unconfirmed');
+  return order;
 }
 
-async function markPaid(o, detail, note) {
+async function markPaid(o, detail, note, retry = true) {
   if (o.payment?.status === 'paid') return o;
   const payment = { ...(o.payment || {}), ...detail, status: 'paid', paidAt: new Date().toISOString() };
   const status = ['pending', 'reported'].includes(o.status) ? 'paid' : o.status;
-  const n = await setOrder(o.orderNo, { payment, status }, note);
+  let n;
+  try { n = await setOrder(o.orderNo, { payment, status }, note, o); }
+  catch (e) {
+    if (e.status !== 409 || !retry) throw e;
+    const fresh = (await ddb.send(new GetCommand({ TableName: TABLE, Key: { pk: 'ORDER', sk: o.orderNo }, ConsistentRead: true }))).Item;
+    if (!fresh) throw e;
+    return markPaid(fresh, detail, note, false);
+  }
   await notifyAdmins(`💰 已付款 ${o.orderNo}｜$${o.total}｜${PAY_LABEL[payment.method] || ''}｜${o.contact?.name || ''}${o.user?.name && o.user.name !== o.contact?.name ? `（LINE：${o.user.name}）` : ''}\n${adminLink(o.orderNo)}`, paidCard(o, payment)).catch(() => {});
-  await pushTo(o.user?.sub, `您的訂單 ${o.orderNo} 已付款成功，我們會依預約日期為您製作 ♡`, custPaidCard(o)).catch(() => {});
   return n;
 }
 
@@ -575,6 +605,48 @@ async function pushTo(to, message, flex, retryKey = crypto.randomUUID()) {
   return r.ok || (r.status === 409 && !!r.headers.get('x-line-accepted-request-id'));
 }
 
+function buyerStatusMessage(o, status, paymentOnly = false) {
+  const note = o.adminMessage;
+  const paid = o.payment?.status === 'paid';
+  const headline = paymentOnly ? '已確認收到款項（付款成功）' : BUYER_STATUS[status];
+  const message = `${headline}｜${o.orderNo}${paid && !paymentOnly && status !== 'paid' ? '\n付款：已確認收到款項' : ''}${note ? '\n店家留言：' + note : ''}${status === 'cancelled' ? '\n有問題可直接在這個聊天室留言。' : ''}`;
+  return { message, card: custStatusCard(o, status, note, paid, paymentOnly) };
+}
+
+async function deliverStatusNotice(o, index) {
+  const line = o.history[index].line;
+  const to = orderRecipient(o, line.status);
+  if (!to) return 'unlinked';
+  if (line.result === 'accepted') return 'accepted';
+  const path = `#h[${index}].#l`;
+  const params = { TableName: TABLE, Key: { pk: 'ORDER', sk: o.orderNo },
+    ExpressionAttributeNames: { '#h': 'history', '#l': 'line', '#k': 'key', '#r': 'result' } };
+  // Start LINE's 24-hour retry window on the first attempt, including when guests connect later.
+  let attempt;
+  try {
+    const r = await ddb.send(new UpdateCommand({ ...params,
+      UpdateExpression: `SET ${path}.startedAt = if_not_exists(${path}.startedAt, :now), ${path}.#r = :pending`,
+      ConditionExpression: `${path}.#k = :key AND ${path}.#r <> :ok`,
+      ExpressionAttributeValues: { ':key': line.key, ':now': Date.now(), ':pending': 'unconfirmed', ':ok': 'accepted' }, ReturnValues: 'ALL_NEW' }));
+    attempt = r.Attributes.history[index].line;
+  } catch (e) {
+    if (e.name !== 'ConditionalCheckFailedException') throw e;
+    const fresh = (await ddb.send(new GetCommand({ TableName: TABLE, Key: params.Key, ConsistentRead: true }))).Item?.history?.[index]?.line;
+    line.result = fresh?.key === line.key && fresh.result === 'accepted' ? 'accepted' : 'unconfirmed';
+    return line.result;
+  }
+  line.result = 'unconfirmed';
+  if (Date.now() - attempt.startedAt >= 24 * 3600e3) return line.result;
+  const { message, card } = buyerStatusMessage(o, line.status, line.paymentOnly);
+  if (await pushTo(to, message, card, line.key)) {
+    await ddb.send(new UpdateCommand({ ...params, UpdateExpression: `SET ${path}.#r = :ok`, ConditionExpression: `${path}.#k = :key`,
+      ExpressionAttributeValues: { ':ok': 'accepted', ':key': line.key } }));
+    line.result = 'accepted';
+  }
+  return line.result;
+}
+
+// Orders already shipped before transition-specific receipts were introduced.
 async function sendShippingNotice(o) {
   if (!shippingRecipient(o)) return 'unlinked';
   if (o.shippingNotice?.accepted) return 'accepted';
@@ -632,30 +704,37 @@ function statusText(o, mine) {
 目前狀態：${STATUS[o.status] || o.status}`; // not this LINE account's order: status only, no personal details
   return [`📦 ${o.orderNo}`, `目前狀態：${STATUS[o.status] || o.status}`, payLine(o), `${'希望到貨'}：${twDay(o.date)}`, `合計：$${o.total}`, o.adminMessage ? `店家留言：${o.adminMessage}` : ''].filter(Boolean).join('\n');
 }
-async function subscribeToShipping(ev, no, code) {
+async function subscribeToOrder(ev, no, code, shippingOnly) {
   const uid = ev.source?.userId;
   if (ev.source?.type !== 'user' || !/^U[0-9a-f]{32}$/.test(uid || '')) return;
   const o = (await ddb.send(new GetCommand({ TableName: TABLE, Key: { pk: 'ORDER', sk: no }, ConsistentRead: true }))).Item;
-  const invalid = '無法開啟這筆訂單的出貨通知。請回到訂單頁確認，再按「用 LINE 接收出貨通知」。';
-  if (!o || shippingLinkCode(o) !== code) return lineReply(ev.replyToken, invalid);
+  const invalid = '無法開啟這筆訂單的通知。請回到訂單頁，再按「用 LINE 接收訂單通知」。';
+  if (!o || lineLinkCode(o, shippingOnly) !== code) return lineReply(ev.replyToken, invalid);
   let current;
   try {
     const res = await ddb.send(new UpdateCommand({
-      TableName: TABLE, Key: { pk: 'ORDER', sk: no }, UpdateExpression: 'SET shippingLineId = :uid',
-      ConditionExpression: '#t = :token AND attribute_not_exists(#u.#sub) AND (attribute_not_exists(shippingLineId) OR shippingLineId = :uid) AND #s <> :cancelled AND #s <> :done',
-      ExpressionAttributeNames: { '#t': 'token', '#s': 'status', '#u': 'user', '#sub': 'sub' },
-      ExpressionAttributeValues: { ':token': o.token, ':uid': uid, ':cancelled': 'cancelled', ':done': 'done' }, ReturnValues: 'ALL_NEW',
+      TableName: TABLE, Key: { pk: 'ORDER', sk: no }, UpdateExpression: 'SET #subscriber = :uid',
+      ConditionExpression: '#t = :token AND attribute_not_exists(#u.#sub) AND (attribute_not_exists(shippingLineId) OR shippingLineId = :uid) AND (attribute_not_exists(statusLineId) OR statusLineId = :uid)',
+      ExpressionAttributeNames: { '#t': 'token', '#u': 'user', '#sub': 'sub', '#subscriber': shippingOnly ? 'shippingLineId' : 'statusLineId' },
+      ExpressionAttributeValues: { ':token': o.token, ':uid': uid }, ReturnValues: 'ALL_NEW',
     }));
     current = res.Attributes;
   } catch (e) {
     if (e.name !== 'ConditionalCheckFailedException') throw e;
     return lineReply(ev.replyToken, invalid);
   }
+  const index = (current.history || []).findLastIndex(h => h.line && h.line.status === current.status && !h.line.paymentOnly);
+  if (index >= 0 && (!shippingOnly || current.status === 'shipped')) {
+    if (await deliverStatusNotice(current, index).catch(() => 'unconfirmed') === 'accepted') return;
+    return lineReply(ev.replyToken, `訂單 ${no} 目前為「${STATUS[current.status]}」，請回到訂單頁查看明細。`);
+  }
   if (current.status === 'shipped') {
     if (current.shippingNotice?.accepted || await sendShippingNotice(current).catch(() => 'unconfirmed') === 'accepted') return;
     return lineReply(ev.replyToken, `LINE 尚未確認訂單 ${no} 的出貨通知。請回到訂單頁查看配送資訊。`);
   }
-  await lineReply(ev.replyToken, `已開啟訂單 ${no} 的出貨通知。出貨時，我們會在這個聊天室通知您。請將本帳號加入好友，以便收到通知。`);
+  if (shippingOnly) return lineReply(ev.replyToken, `已開啟訂單 ${no} 的出貨通知。出貨時，我們會在這個聊天室通知您。請將本帳號加入好友，以便收到通知。`);
+  const { message, card } = buyerStatusMessage(current, current.status);
+  await lineReply(ev.replyToken, `已開啟 LINE 訂單通知\n${message}`, { contents: card });
 }
 async function lineWebhook(event) {
   const raw = event.isBase64Encoded ? Buffer.from(event.body || '', 'base64').toString('utf8') : (event.body || '');
@@ -667,9 +746,9 @@ async function lineWebhook(event) {
     try {
       if (ev.type !== 'message' || ev.message?.type !== 'text' || !ev.replyToken) continue;
       const msg = String(ev.message.text || ''); const uid = ev.source?.userId;
-      const subscribe = /^開啟出貨通知\s+(NT\d{9,})\s+([a-f0-9]{32})$/.exec(msg.trim());
+      const subscribe = /^開啟(出貨|訂單)通知\s+(NT\d{9,})\s+([a-f0-9]{32})$/.exec(msg.trim());
       if (subscribe) {
-        try { await subscribeToShipping(ev, subscribe[1], subscribe[2]); }
+        try { await subscribeToOrder(ev, subscribe[2], subscribe[3], subscribe[1] === '出貨'); }
         catch (e) { console.error('shipping subscription', e.name); return text(503, 'try again'); }
         continue;
       }
@@ -769,12 +848,15 @@ const inquiryCard = (q) => infoCard({ title: '🎨 客製詢問', sub: q.no, col
 const custButton = (o) => (o.token ? { label: '查看我的訂單', uri: orderPage(SITE_URL, o) } : undefined);
 const custPaidCard = (o) => infoCard({ title: '✅ 付款成功', sub: o.orderNo, color: '#3f7d4e', button: custButton(o),
   rows: [['金額', money$(o.total), { color: '#3f7d4e' }], ['到貨日', dayOrNone(o.date)]], note: '我們已確認收到款項，會依預約日期為您製作 ♡' });
-const custStatusCard = (o, status, note, paymentConfirmed = false) => {
+const BUYER_STATUS = { pending: '您的訂單待付款', reported: '已收到匯款回報，待店家確認', paid: '已確認收到款項（付款成功）', making: '您的訂單製作中', shipped: '您的訂單已出貨', done: '您的訂單已完成', cancelled: '您的訂單已由店家取消' };
+const custStatusCard = (o, status, note, paymentConfirmed = false, paymentOnly = false) => {
   const shipped = status === 'shipped';
-  const button = shipped && !o.user?.sub && o.shippingLineId ? { label: '查詢訂單', uri: SITE_URL + 'orders.html' } : custButton(o);
-  return infoCard({ title: shipped ? '📦 N.T Cookie 出貨通知' : '📦 訂單狀態更新', sub: shipped ? '您的訂單已出貨' : o.orderNo, color: '#7a4128', button,
-    rows: [shipped ? ['訂單編號', o.orderNo] : ['目前狀態', STATUS[status] || status, { color: '#7a4128' }],
-      paymentConfirmed ? ['付款', '已確認收到款項'] : null, [shipped ? '希望到貨日' : '到貨日', dayOrNone(o.date)], note ? ['店家留言', note] : null] });
+  const button = !o.user?.sub ? { label: '查詢訂單', uri: SITE_URL + 'orders.html' } : custButton(o);
+  return infoCard({ title: shipped && !paymentOnly ? '📦 N.T Cookie 出貨通知' : 'N.T Cookie 訂單通知', sub: paymentOnly ? BUYER_STATUS.paid : BUYER_STATUS[status], color: '#7a4128', button,
+    rows: [['訂單編號', o.orderNo], paymentOnly ? ['目前狀態', STATUS[status]] : null,
+      (paymentOnly || status === 'paid') && o.total != null ? ['訂單金額', money$(o.total)] : null,
+      paymentConfirmed && status !== 'paid' && !paymentOnly ? ['付款', '已確認收到款項'] : null, ['希望到貨日', dayOrNone(o.date)], note ? ['店家留言', note] : null],
+    note: status === 'cancelled' ? '如有任何問題，請直接在這個聊天室留言。' : undefined });
 };
 const custCancelCard = (o, note) => infoCard({ title: '訂單已取消', sub: o.orderNo, color: '#8a6d62',
   rows: [note ? ['店家說明', note] : null], note: '很抱歉，這筆訂單已由店家取消。有任何問題，直接在這個聊天室留言就可以了 ♡' });
@@ -1404,7 +1486,7 @@ async function route(event) {
         if (o.payment?.status === 'paid' || o.status === 'cancelled') throw bad('這筆訂單不需要再回報匯款');
         const fields = { payment: { ...o.payment, last5, reportedAt: new Date().toISOString() } };
         if (o.status === 'pending') fields.status = 'reported'; // customer says the money is sent; the shop still confirms it arrived
-        const n = await setOrder(o.orderNo, fields, `客人回報已匯款，末五碼 ${last5}`);
+        const n = await setOrder(o.orderNo, fields, `客人回報已匯款，末五碼 ${last5}`, o);
         const who = `${o.contact?.name || ''}${o.user?.name && o.user.name !== o.contact?.name ? `（LINE：${o.user.name}）` : ''}`;
         await notifyAdmins(`🏦 客人回報已轉帳\n訂單：${o.orderNo}\n客人：${who || '（未填）'}　${o.contact?.phone || ''}\n金額：$${o.total}\n帳號末五碼：${last5}\n\n請到網銀確認入帳後，在後台按「確認已收到款項」：\n${adminLink(o.orderNo)}`, transferCard(o, who, last5)).catch(() => {});
         return json(200, { order: await withPhotos(publicOrder(n, await getSettings())) });
@@ -1542,10 +1624,8 @@ async function route(event) {
         if (AFTER_PAY.includes(b.status) && b.status !== o.status && o.payment?.status !== 'paid' && !b.markPaid) {
           throw bad('這筆還沒確認收款。請先到網銀確認錢已入帳，再按「確認已收到款項」。');
         }
-        if (b.status && STATUS[b.status] && b.status !== o.status) {
+        if (b.status && Object.hasOwn(STATUS, b.status) && b.status !== o.status) {
           fields.status = b.status; notes.push(`狀態 → ${STATUS[b.status]}`);
-          if (b.status === 'cancelled') await releaseDateSlot(o.date);
-          if (o.status === 'cancelled') await takeDateSlot(o.date, { ...settings, maxOrdersPerDay: 0 });
         }
         if (b.markPaid && o.payment?.status !== 'paid') {
           fields.payment = { ...o.payment, status: 'paid', paidAt: new Date().toISOString(), confirmedBy: 'admin' };
@@ -1554,20 +1634,18 @@ async function route(event) {
         }
         if (b.adminNote !== undefined) fields.adminNote = str(b.adminNote, 1000);
         if (b.adminMessage !== undefined) { fields.adminMessage = str(b.adminMessage, 500); notes.push('更新給客人的訊息'); }
-        if (b.date && b.date !== o.date && /^\d{4}-\d{2}-\d{2}$/.test(b.date)) { fields.date = b.date; notes.push(`日期 ${o.date} → ${b.date}`); await releaseDateSlot(o.date); await takeDateSlot(b.date, { ...settings, maxOrdersPerDay: 0 }); }
-        const n = Object.keys(fields).length ? await setOrder(o.orderNo, fields, notes.join('；') || null) : o;
-        const paymentConfirmed = fields.payment?.status === 'paid' && o.payment?.status !== 'paid';
-        const paidAndShipped = paymentConfirmed && fields.status === 'shipped';
-        if (paymentConfirmed && !paidAndShipped) await pushTo(o.user?.sub, `您的訂單 ${o.orderNo} 已確認收到款項（付款成功）✓\n我們會依預約日期為您製作 ♡`, custPaidCard(n)).catch(() => {});
-        const note = n.adminMessage;
-        let shippingNotification;
-        if (fields.status === 'cancelled') await pushTo(o.user?.sub, `很抱歉，您的訂單 ${o.orderNo} 已由店家取消。${note ? `\n店家說明：${note}` : ''}\n如有任何問題，請聯絡客服：直接在這個聊天室留言即可 ♡`, custCancelCard(o, note)).catch(() => {});
-        else if (fields.status === 'shipped') {
-          shippingNotification = await sendShippingNotice(n).catch(() => 'unconfirmed');
-        } else if (fields.status && !['paid', 'reported'].includes(fields.status)) await pushTo(o.user?.sub, `您的訂單 ${o.orderNo} 狀態更新：${STATUS[fields.status]}${note ? `\n${note}` : ''}`, custStatusCard(n, fields.status, note)).catch(() => {});
-        const order = adminOrder(n);
-        if (shippingNotification) order.shippingNotification = shippingNotification;
-        return json(200, { order: await withPhotos(order), shippingNotification });
+        if (b.date && b.date !== o.date && /^\d{4}-\d{2}-\d{2}$/.test(b.date)) { fields.date = b.date; notes.push(`日期 ${o.date} → ${b.date}`); }
+        const n = Object.keys(fields).length ? await setOrder(o.orderNo, fields, notes.join('；') || null, o) : o;
+        if (fields.status || fields.date) {
+          const from = o.status !== 'cancelled' && o.date;
+          const to = n.status !== 'cancelled' && n.date;
+          if (from !== to) {
+            if (to) await takeDateSlot(to, { ...settings, maxOrdersPerDay: 0 });
+            if (from) await releaseDateSlot(from);
+          }
+        }
+        return json(200, { order: await withPhotos(adminOrder(n)), statusNotification: n.notificationResult,
+          shippingNotification: fields.status === 'shipped' ? n.notificationResult : undefined });
       }
       if (method === 'DELETE' && seg[1] === 'orders' && seg[2]) {
         // 店家測試單：管理員可以刪。客人的真實訂單：只有最大管理員（OWNER_LINE_IDS）能刪，而且要已取消、從沒付過款
