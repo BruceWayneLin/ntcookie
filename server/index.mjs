@@ -102,6 +102,7 @@ async function queryAll(params) {
 
 const DEFAULT_SETTINGS = {
   leadDays: 14, // 最早可預約：今天 + N 天（店家：接單後最快兩週出貨）
+  shippingReminderDays: 14, // 店家 LINE 出貨提醒：從客人希望到貨日往前算
   maxDays: 60, // 最晚可預約：今天 + N 天
   maxOrdersPerDay: 0, // 0 = 不限
   closedWeekdays: [], // 0 = 星期日
@@ -866,7 +867,12 @@ const lookupCard = (o, { mine, admin }) => (!o ? null : infoCard({ title: '📦 
     o.adminMessage ? ['店家留言', o.adminMessage] : null] : []), ...(admin ? [['客人', o.contact?.name || ''], ['電話', o.contact?.phone || '', { color: '#7a4128', ...telAction(o.contact?.phone) }]] : [])],
   button: admin ? { label: '打開後台看這筆', uri: adminLink(o.orderNo) } : mine && o.token ? custButton(o) : { label: '查看完整明細', uri: `${SITE_URL}orders.html` } }));
 // 每天的出貨提醒（給負責人）
-function digestCard(today, target, onTime, late) {
+function digestTitles(target, onTime, late, days) {
+  const span = days === 14 ? '兩週' : `${days} 天`;
+  return { due: `${days === 0 ? '今天' : span + '後'} ${twDay(target)} 要收到包裹：${onTime.length} 件`,
+    late: `新進來、${span}內就要收到：${late.length} 件` };
+}
+function digestCard(today, target, onTime, late, titles = digestTitles(target, onTime, late, DEFAULT_SETTINGS.shippingReminderDays)) {
   const T = (text, x = {}) => ({ type: 'text', text: String(text ?? '') || ' ', size: 'sm', color: '#3b2216', wrap: true, ...x });
   const one = (o, withDate) => { const paid = o.payment?.status === 'paid'; const st = paid ? '已付款 ✓' : o.status === 'reported' ? '匯款待確認' : '還沒付款';
     return { type: 'box', layout: 'vertical', margin: 'md', paddingAll: '10px', backgroundColor: '#fbf3ee', cornerRadius: '8px', action: { type: 'uri', label: 'open', uri: adminLink(o.orderNo) }, contents: [
@@ -877,7 +883,7 @@ function digestCard(today, target, onTime, late) {
   const sec = (title, list, withDate) => (list.length ? [T(title, { weight: 'bold', color: '#7a4128', margin: 'lg' }), ...list.slice(0, 15).map((o) => one(o, withDate)), ...(list.length > 15 ? [T(`還有 ${list.length - 15} 件，請到後台看`, { size: 'xs', color: '#9a7b6c', margin: 'sm' })] : [])] : []);
   return bigger({ type: 'bubble', size: 'giga',
     header: { type: 'box', layout: 'vertical', backgroundColor: '#7a4128', paddingAll: '16px', contents: [T('🔔 出貨提醒', { color: '#ffffff', size: 'md', weight: 'bold' }), T(`${twDay(today)}`, { color: '#ffffff', size: 'xs' })] },
-    body: { type: 'box', layout: 'vertical', paddingAll: '16px', contents: [...sec(`兩週後 ${twDay(target)} 要收到包裹：${onTime.length} 件`, onTime, false), ...sec(`新進來、兩週內就要收到：${late.length} 件`, late, true)] },
+    body: { type: 'box', layout: 'vertical', paddingAll: '16px', contents: [...sec(titles.due, onTime, false), ...sec(titles.late, late, true)] },
     footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [{ type: 'button', style: 'primary', color: '#7a4128', height: 'sm', action: { type: 'uri', label: '打開後台', uri: ADMIN_URL } }] } });
 }
 // 「複製訂單文字」的精簡版（12-03 店主：只要訂單編號、收件資料、每個系列幾片；其他點後台看，不然筆記太大張）
@@ -1387,28 +1393,27 @@ async function createInquiry(event) {
   return json(200, { no, summary: inquirySummary(q).replace('🎨 客製詢問', '您好，我送出了客製詢問') });
 }
 
-// ---------------------------------------------------------------- 每天早上 9 點：提醒「兩週後客人要收到包裹」（只傳給最大管理員）
-// 每張訂單只提醒一次：到貨日前剛好 14 天的那天早上；如果下單時已經不到 14 天（例如剛好 14 天前下單），就在下單隔天早上補提醒。
-// 沒有要提醒的訂單就不傳（省推播額度）。
-const DIGEST_DAYS = 14;
+// 每天台灣時間早上 9 點通知負責人。提醒期間內才成立的訂單也會補提醒，每筆一次。
 async function dailyDigest() {
   if (!env.LINE_MESSAGING_TOKEN || !OWNER_IDS.size) return { sent: false, reason: 'not configured' };
-  const today = twDate(); const target = addDays(today, DIGEST_DAYS);
+  const { shippingReminderDays } = await getSettings();
+  const today = twDate(); const target = addDays(today, shippingReminderDays);
   const all = await queryAll({ KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': 'ORDER' } });
   const live = all.filter((o) => !o.byShop && !o.remindedAt && o.status !== 'cancelled' && o.date >= today && o.date <= target)
     .sort((a, b) => a.date.localeCompare(b.date) || a.orderNo.localeCompare(b.orderNo));
   if (!live.length) return { sent: false, reason: 'nothing to remind' };
   const onTime = live.filter((o) => o.date === target); const late = live.filter((o) => o.date < target);
+  const titles = digestTitles(target, onTime, late, shippingReminderDays);
   const n = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫'];
   const item = (o, i, withDate) => {
     const paid = o.payment?.status === 'paid' ? '已付款 ✓' : o.status === 'reported' ? '⚠️ 匯款待確認' : '⚠️ 還沒付款';
     return [`${n[i] || `(${i + 1})`} ${o.orderNo}　${o.contact?.name || ''}${withDate ? `　📅 ${twDay(o.date)}` : ''}`, `　${o.lines.map((l) => `${l.name}×${l.qty}`).join('、').slice(0, 90)}`, `　$${o.total}｜${paid}`, ''];
   };
   const lines = ['🔔 出貨提醒', ''];
-  if (onTime.length) { lines.push(`<<--- 兩週後 ${twDay(target)} 客人要收到包裹：${onTime.length} 件 --->>`, ''); onTime.forEach((o, i) => lines.push(...item(o, i, false))); }
-  if (late.length) { lines.push(`<<--- 新進來、兩週內客人就要收到包裹：${late.length} 件 --->>`, ''); late.forEach((o, i) => lines.push(...item(o, i, true))); }
+  if (onTime.length) { lines.push(titles.due, ''); onTime.forEach((o, i) => lines.push(...item(o, i, false))); }
+  if (late.length) { lines.push(titles.late, ''); late.forEach((o, i) => lines.push(...item(o, i, true))); }
   lines.push(`後台：${ADMIN_URL}`);
-  const card = digestCard(today, target, onTime, late);
+  const card = digestCard(today, target, onTime, late, titles);
   await Promise.all([...OWNER_IDS].map((id) => pushTo(id, lines.join('\n'), card)));
   const at = new Date().toISOString();
   await Promise.all(live.map((o) => setOrder(o.orderNo, { remindedAt: at }).catch(() => {})));
@@ -1857,6 +1862,10 @@ async function route(event) {
         const b = parseBody(event);
         const keys = ['leadDays', 'maxDays', 'maxOrdersPerDay', 'closedWeekdays', 'blockedDates', 'dateLabel', 'dateNote', 'shipping', 'freeShippingOver', 'payments', 'bank', 'transferDays', 'canele', 'notice', 'shopNotes', 'testMode', 'pauseOrders', 'cookie'];
         const next = { ...settings, ...pick(b, keys), pk: 'SETTINGS', sk: 'main' };
+        if (b.shippingReminderDays !== undefined) {
+          if (!Number.isInteger(b.shippingReminderDays) || b.shippingReminderDays < 0 || b.shippingReminderDays > 365) throw bad('出貨提醒天數請填 0 到 365 的整數');
+          next.shippingReminderDays = b.shippingReminderDays;
+        }
         if (b.shopNotes !== undefined) next.shopNotes = cleanNotes(b.shopNotes);
         if (b.packs !== undefined) next.packs = cleanPacks(b.packs);
         if (b.shipping) {

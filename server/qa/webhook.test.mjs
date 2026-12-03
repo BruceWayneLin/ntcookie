@@ -92,5 +92,25 @@ sent.length = 0; dr = await handler({ source: 'ntcookie.daily' });
 ok('next morning: already-reminded orders are not repeated → nothing sent', !dr.sent && sent.length === 0, [dr, sent.length]);
 const nw = (await Q(10, '隔天才下單')).json; sent.length = 0; dr = await handler({ source: 'ntcookie.daily' });
 ok('an order placed after this morning\'s reminder is caught the following morning', dr.sent && (sent[0]?.body.messages[0].text || '').includes(nw.orderNo) && !(sent[0]?.body.messages[0].text || '').includes(w1.orderNo), sent[0]?.body.messages[0].text);
-await api('PUT', '/admin/settings', { leadDays: 5 }, 'Uqa-admin|QA');
+const saveReminder = (days) => api('PUT', '/admin/settings', { shippingReminderDays: days }, 'Uqa-admin|QA');
+sent.length = 0;
+const saved = await saveReminder(2);
+ok('the shop can save a two-day reminder without sending a message', saved.json.settings?.shippingReminderDays === 2 && !sent.length, saved.status);
+for (const invalid of [-1, 366, 1.5, null]) {
+  const response = await saveReminder(invalid);
+  ok('invalid reminder days are rejected', response.status === 400, invalid);
+}
+const savedSettings = (await api('GET', '/admin/settings', undefined, 'Uqa-admin|QA')).json.settings;
+ok('the reminder is separate from checkout lead time and persists after reload', savedSettings.shippingReminderDays === 2 && savedSettings.leadDays === 0, savedSettings.shippingReminderDays);
+const due = (await Q(2, '兩天後到貨')).json, sooner = (await Q(1, '明天到貨')).json, later = (await Q(3, '三天後到貨')).json;
+sent.length = 0; rejectFlex = true;
+dr = await handler({ source: 'ntcookie.daily' }); rejectFlex = false;
+const reminders = sent.map(m => m.body.messages[0]);
+ok('both card and fallback text use the saved two-day window', dr.orders === 2 && reminders.length === 2 && reminders.every(m =>
+  /2 天後/.test(m.text) && /2 天內/.test(m.text) && m.text.includes(due.orderNo) && m.text.includes(sooner.orderNo) && !m.text.includes(later.orderNo)), dr);
+await saveReminder(0);
+const today = (await Q(0, '當天到貨')).json;
+sent.length = 0; dr = await handler({ source: 'ntcookie.daily' });
+ok('zero days reminds on the delivery date', dr.orders === 1 && /今天/.test(sent[0]?.body.messages[0].text) && sent[0].body.messages[0].text.includes(today.orderNo), dr);
+await api('PUT', '/admin/settings', { leadDays: 5, shippingReminderDays: 14 }, 'Uqa-admin|QA');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
