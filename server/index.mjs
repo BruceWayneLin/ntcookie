@@ -1316,7 +1316,7 @@ function ecCsv(raw, key, required) {
   }
   if (quoted) throw ecError('對帳檔的引號未結束');
   row.push(cell); rows.push(row);
-  const clean = s => s.trim().replace(/^="([^"]*)"$/, '$1').replace(/^=(?=[\da-z]+$)/i, '').replace(/^'/, '');
+  const clean = s => s.trim().replace(/^="([^"]*)"$/, '$1').replace(/^=(?=[\da-z]+$)/i, '').replace(/^'|'$/g, '');
   const header = rows.shift().map(clean);
   if (![key, ...required].every(k => header.includes(k))) throw ecError(raw.startsWith('0|') ? raw.slice(2) : '對帳檔欄位不完整');
   const records = [];
