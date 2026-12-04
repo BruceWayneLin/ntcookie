@@ -187,6 +187,7 @@ section('ECPay');
 r = await order({ payment: 'ecpay' }); const OE = r.json; const F = OE.next.fields;
 ok('ecpay → form to the stage cashier', OE.next.type === 'form' && OE.next.action === 'https://payment-stage.ecpay.com.tw/Cashier/AioCheckOut/V5', OE.next?.action);
 ok('ecpay → card only (ChoosePayment=Credit)', OE.next.fields?.ChoosePayment === 'Credit' && !('IgnorePayment' in OE.next.fields), OE.next.fields?.ChoosePayment);
+ok('checkout requests the credit authorization ID and masked card digits', F.NeedExtraPaidInfo === 'Y', F.NeedExtraPaidInfo);
 ok('form signature is valid', mac(F) === F.CheckMacValue, F.CheckMacValue);
 ok('form amount = order total, trade no ≤ 20 chars', F.TotalAmount === String(OE.total) && F.MerchantTradeNo.length <= 20 && /^[A-Za-z0-9]+$/.test(F.MerchantTradeNo), [F.TotalAmount, F.MerchantTradeNo]);
 ok('callbacks point at this API', F.ReturnURL === API + '/pay/ecpay/notify' && F.PaymentInfoURL === API + '/pay/ecpay/info', F.ReturnURL);
@@ -199,8 +200,9 @@ r = await call('/pay/ecpay/notify', { method: 'POST', form: note({ RtnCode: '101
 ok('failed payment notice → NOT paid', g.json.order.payment.status === 'unpaid', g.json.order.payment.status);
 r = await call('/pay/ecpay/info', { method: 'POST', form: note({ RtnCode: '2', PaymentType: 'ATM_LAND', BankCode: '005', vAccount: '5219532500000000', ExpireDate: '2026/11/21' }) }); g = await call(`/orders/${OE.orderNo}?t=${OE.token}`);
 ok('ATM number saved for the customer', g.json.order.payment.info?.account === '5219532500000000' && g.json.order.payment.info.bankCode === '005', g.json.order.payment.info);
-r = await call('/pay/ecpay/notify', { method: 'POST', form: note() }); g = await call(`/orders/${OE.orderNo}?t=${OE.token}`);
+r = await call('/pay/ecpay/notify', { method: 'POST', form: note({ card4no: '0004', card6no: '432100', auth_code: '00A123', amount: String(OE.total) }) }); g = await call(`/orders/${OE.orderNo}?t=${OE.token}`);
 ok('valid paid notice → 已付款', r.text === '1|OK' && g.json.order.payment.status === 'paid' && g.json.order.status === 'paid', g.json.order.payment.status);
+ok('customer view keeps card digits and authorization code private', !('card4' in g.json.order.payment) && !('authCode' in g.json.order.payment), g.json.order.payment);
 await call('/pay/ecpay/notify', { method: 'POST', form: note() }); r = await call('/admin/orders', { user: ADMIN });
 ok('repeated notice does not double-record', r.json.orders.find((o) => o.orderNo === OE.orderNo).history.filter((h) => /付款成功/.test(h.note)).length === 1, 'dup');
 r = await call('/pay/ecpay/notify', { method: 'POST', form: note({ CustomField1: 'NT000000999' }) }); ok('notice for unknown order acknowledged, nothing breaks', r.text === '1|OK', r.text);
@@ -446,6 +448,7 @@ const JAY = 'Uqa-jay|Jay', KIM = 'Uqa-kim|Kim';
 r = await call('/admin/settings', { user: ADMIN }); ok('settings list the owner phone first, marked fixed', r.json.settings.adminPhones[0]?.phone === '0900123456' && r.json.settings.adminPhones[0].owner === true, r.json.settings.adminPhones);
 r = await putSettings({ removeAdminPhones: ['0900123456'] }); ok('the owner phone cannot be removed', r.json.settings.adminPhones.some((p) => p.phone === '0900123456' && p.owner), r.json.settings.adminPhones);
 r = await call('/admin/bind-phone', { method: 'POST', user: JAY, body: { phone: '0900-123-456' } }); ok('owner phone → owner-level admin', r.json?.owner === true, r.json);
+r = await call('/admin/ecpay/' + OE.orderNo + '/refund', { method: 'POST', user: JAY, body: {} }); ok('phone-bound owner cannot move card funds', r.status === 403, r.status);
 r = await call('/admin/orders', { user: JAY }); ok('owner opens the admin', r.status === 200, r.status);
 r = await call('/admin/bind-phone', { method: 'POST', user: KIM, body: { phone: '0900123456' } }); g = await call('/admin/orders', { user: KIM });
 ok('the owner phone works again for another LINE account (e.g. a new phone)', r.json?.owner === true && g.status === 200, [r.json, g.status]);
@@ -468,6 +471,29 @@ r = await call('/admin/settings', { method: 'PUT', user: BOSS, body: { addAdminP
 g = await call('/admin/bind-phone', { method: 'POST', user: 'Uqa-max|Max', body: { phone: '0933444555' } }); r = await call('/admin/orders', { user: 'Uqa-max|Max' });
 ok('others get in only how she allows: a phone she adds', g.status === 200 && r.status === 200, [g.status, r.status]);
 await putSettings({ removeAdmins: ['Uqa-max'], removeAdminPhones: ['0933444555'] });
+
+section('ECPay back office');
+const detailPath = '/admin/ecpay/' + OE.orderNo;
+const refund = (no, user, amount = 1) => call('/admin/ecpay/' + no + '/refund', { user, method: 'POST', body: { amount, expectedRefunded: 0, id: crypto.randomUUID() } });
+const statement = `/admin/ecpay/statement?start=${ymd(-1)}&end=${ymd(-1)}`;
+for (const path of [detailPath, statement]) {
+  r = await call(path); ok('guest cannot read ' + path, r.status === 401, r.status);
+  r = await call(path, { user: BOB }); ok('customer cannot read ' + path, r.status === 403, r.status);
+}
+for (const user of [ADMIN, BOSS]) {
+  r = await call(detailPath, { user });
+  ok('paid card detail uses the recorded trade even when stage has no matching order', r.status === 200 && r.json?.detail.tradeNo === note().TradeNo && r.json.detail.card4 === '0004' && r.json.detail.authCode === '00A123' && r.json.canRefund === (user === BOSS), r.json);
+}
+r = await call(statement, { user: ADMIN });
+ok('admin sees the statement, including provider availability', r.status === 200 && Array.isArray(r.json?.rows) && Array.isArray(r.json.warnings) && typeof r.json.complete === 'boolean', r.json);
+r = await call('/admin/ecpay/statement?start=2026-02-30&end=2026-03-01', { user: BOSS }); ok('owner gets date validation', r.status === 400, r.json);
+r = await refund(OE.orderNo); ok('anonymous refund denied', r.status === 401, r.status);
+r = await refund(OE.orderNo, ADMIN); ok('ordinary admin cannot refund', r.status === 403, r.status);
+r = await refund(OE.orderNo, BOSS, OE.total + 1); ok('owner cannot over-refund', r.status === 400 && /可退金額/.test(r.json?.error), r.json);
+r = await refund(OE.orderNo, BOSS, 0.5); ok('refund requires whole NT dollars', r.status === 400, r.json);
+r = await refund(O1.orderNo, BOSS); ok('paid transfer is ineligible', r.status === 400 && /不是綠界/.test(r.json?.error), r.json);
+r = await refund(OE3.orderNo, BOSS); ok('unpaid card order is ineligible', r.status === 400 && /未付款/.test(r.json?.error), r.json);
+r = await call('/admin/ecpay/' + OE3.orderNo, { user: ADMIN }); ok('unpaid order has no card detail', r.status === 400, r.status);
 
 section('刪除客人訂單（只有最大管理員）');
 r = await order({}, 'Uqa-cust|Cust'); const OD = r.json;
