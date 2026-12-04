@@ -7,7 +7,7 @@
   const rate = (a, b) => (b ? a / b : 0);
   const SRC = { line: 'LINE', ig: 'Instagram', fb: 'Facebook', google: 'Google 搜尋', threads: 'Threads', other: '其他網站', direct: '直接打開／書籤' };
   const DEV = { line: 'LINE 裡打開', mobile: '手機瀏覽器', desktop: '電腦' };
-  const PAY = { linepay: 'LINE Pay', ecpay: '信用卡／ATM／超商', transfer: '銀行轉帳', other: '其他' };
+  const PAY = { linepay: 'LINE Pay', ecpay: '信用卡', transfer: '銀行轉帳', other: '其他' };
   const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
   const thisMonth = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7);
   const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };

@@ -495,7 +495,7 @@ async function nextOrderNo() {
 const STATUS = {
   pending: '待付款', reported: '已匯款（待確認）', paid: '已付款', making: '製作中', shipped: '已出貨', done: '已完成', cancelled: '已取消',
 };
-const PAY_LABEL = { linepay: 'LINE Pay', ecpay: '信用卡／ATM／超商', transfer: '銀行轉帳' };
+const PAY_LABEL = { linepay: 'LINE Pay', ecpay: '信用卡', transfer: '銀行轉帳' };
 const orderRecipient = (o, status) => o.user?.sub || o.statusLineId || (status === 'shipped' ? o.shippingLineId : undefined);
 const shippingRecipient = (o) => orderRecipient(o, 'shipped');
 // Keep shipping-only opt-ins valid when adding permission for all order updates.
@@ -1076,8 +1076,7 @@ async function ecpayForm(o, base) {
   const params = {
     MerchantID: env.ECPAY_MERCHANT_ID, MerchantTradeNo: tradeNo, MerchantTradeDate: ecpayTradeDate(), PaymentType: 'aio',
     TotalAmount: String(o.total), TradeDesc: 'N.T Cookie order', ItemName: itemName,
-    ReturnURL: `${API_URL}/pay/ecpay/notify`, ChoosePayment: 'ALL', EncryptType: '1',
-    IgnorePayment: 'WebATM#BNPL#BARCODE',
+    ReturnURL: `${API_URL}/pay/ecpay/notify`, ChoosePayment: 'Credit', EncryptType: '1', // 綠界只開通信用卡（2026-12-05）
     ClientBackURL: orderPage(base, o),
     OrderResultURL: `${API_URL}/pay/ecpay/result?b=${encodeURIComponent(base)}`,
     PaymentInfoURL: `${API_URL}/pay/ecpay/info`,

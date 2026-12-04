@@ -34,8 +34,8 @@
 </header>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <button type="button" class="nt-back" onclick="if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back(); else location.href = 'orders.html'"><i aria-hidden="true"></i>返回上一頁</button>
-<script src="js/config.js?v=1203b"></script>
-<script src="js/app.js?v=1130j"></script>
+<script src="js/config.js?v=1205a"></script>
+<script src="js/app.js?v=1205a"></script>
 <script>
 (async function () {
   const { $, esc, money } = NTC;
@@ -67,7 +67,7 @@
       if (b.classList.contains('copy-no')) { b.classList.add('done'); b.lastChild.textContent = '已複製'; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('done'); b.lastChild.textContent = '複製'; }, 1600); }
     } else NTC.toast(`請長按選取：${v}`, 4000);
   }));
-  const PAY_NAMES = { linepay: 'LINE Pay', ecpay: '信用卡／ATM／超商', transfer: '銀行轉帳' };
+  const PAY_NAMES = { linepay: 'LINE Pay', ecpay: '信用卡', transfer: '銀行轉帳' };
 
   function payBlock() {
     const p = o.payment;

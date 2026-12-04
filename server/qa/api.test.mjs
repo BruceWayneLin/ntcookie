@@ -186,6 +186,7 @@ r = await call('/admin/orders/NT000000999', { method: 'PATCH', user: ADMIN, body
 section('ECPay');
 r = await order({ payment: 'ecpay' }); const OE = r.json; const F = OE.next.fields;
 ok('ecpay → form to the stage cashier', OE.next.type === 'form' && OE.next.action === 'https://payment-stage.ecpay.com.tw/Cashier/AioCheckOut/V5', OE.next?.action);
+ok('ecpay → card only (ChoosePayment=Credit)', OE.next.fields?.ChoosePayment === 'Credit' && !('IgnorePayment' in OE.next.fields), OE.next.fields?.ChoosePayment);
 ok('form signature is valid', mac(F) === F.CheckMacValue, F.CheckMacValue);
 ok('form amount = order total, trade no ≤ 20 chars', F.TotalAmount === String(OE.total) && F.MerchantTradeNo.length <= 20 && /^[A-Za-z0-9]+$/.test(F.MerchantTradeNo), [F.TotalAmount, F.MerchantTradeNo]);
 ok('callbacks point at this API', F.ReturnURL === API + '/pay/ecpay/notify' && F.PaymentInfoURL === API + '/pay/ecpay/info', F.ReturnURL);

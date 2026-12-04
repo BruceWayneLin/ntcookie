@@ -14,7 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=1125b">
 <link rel="stylesheet" href="css/shop-tiles.css?v=1011">
-<link rel="stylesheet" href="css/admin-mkt.css?v=1130i">
+<link rel="stylesheet" href="css/admin-mkt.css?v=1205a">
 <style>
   :root { --page: 760px; }
   .tabs { position: sticky; top: 63px; z-index: 20; display: flex; gap: 6px; max-width: var(--page); margin: 0 auto; padding: 8px 14px; background: rgba(248, 237, 231, .96); }
@@ -272,12 +272,12 @@
 <div class="shopbar" id="shopbar" hidden></div>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <p class="note" id="ver" style="text-align:center;margin:0 0 24px;color:var(--muted)"></p>
-<script src="js/config.js?v=1203d"></script>
-<script src="js/app.js?v=1130j"></script>
+<script src="js/config.js?v=1205a"></script>
+<script src="js/app.js?v=1205a"></script>
 <script src="js/shop-tiles.js?v=1123k"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
-<script src="js/admin-mkt.js?v=1130i"></script>
+<script src="js/admin-mkt.js?v=1205a"></script>
 <script>
 (async function () {
   const { $, esc, money, asset } = NTC;
@@ -400,7 +400,7 @@
   function renderShopBar() {
     const bar = $('#shopbar'); if (!settings) return;
     const open = !settings.pauseOrders;
-    const pays = [settings.payments.transfer && settings.bank.account ? '銀行轉帳' : '', settings.payments.ecpay && ready.ecpay ? '信用卡／ATM／超商' : '', settings.payments.linepay && ready.linepay ? 'LINE Pay' : ''].filter(Boolean).join('、');
+    const pays = [settings.payments.transfer && settings.bank.account ? '銀行轉帳' : '', settings.payments.ecpay && ready.ecpay ? '信用卡' : '', settings.payments.linepay && ready.linepay ? 'LINE Pay' : ''].filter(Boolean).join('、');
     const how = !open ? '客人可以逛，但不能下單（休息、檔期滿都用這個）'
       : settings.testMode ? '客人結帳會「用 LINE 傳訂單給店家」（測試模式開著）' : `客人可以下單，付款方式：${pays || '（還沒開任何付款方式）'}`;
     bar.hidden = !(tab === 'orders' || tab === 'settings'); // the switch belongs with the orders and the settings, not with 客製 / 商品
@@ -1613,7 +1613,7 @@
         <label class="tg red" style="display:flex;margin-bottom:6px"><b>測試模式</b>${s.testMode ? '<span class="flag">開著：只有管理員能線上結帳</span>' : '<span class="flag ok">關閉：客人可以線上付款</span>'}<span class="sp"></span><input type="checkbox" id="s-test" ${s.testMode ? 'checked' : ''}></label>
         <p class="note" style="margin:0 0 12px">測試模式開著時，客人結帳會改成「用 LINE 傳訂單給店家」。金流和匯款帳號都準備好之後再關掉。</p>
         <label class="tg" style="display:flex;margin-bottom:8px">LINE Pay ${ready.linepay ? `<span class="flag ok">已串接（${ready.linepayEnv === 'production' ? '正式' : '測試'}）</span>` : '<span class="flag">尚未申請／串接</span>'}<span class="sp"></span><input type="checkbox" id="s-p-lp" ${s.payments.linepay ? 'checked' : ''}></label>
-        <label class="tg" style="display:flex;margin-bottom:8px">信用卡／ATM／超商（綠界） ${ready.ecpay ? `<span class="flag ${ready.ecpayEnv === 'production' ? 'ok' : ''}">${ready.ecpayEnv === 'production' ? '正式' : '測試環境（不會真的扣款）'}</span>` : '<span class="flag">尚未申請／串接</span>'}<span class="sp"></span><input type="checkbox" id="s-p-ec" ${s.payments.ecpay ? 'checked' : ''}></label>
+        <label class="tg" style="display:flex;margin-bottom:8px">信用卡（綠界） ${ready.ecpay ? `<span class="flag ${ready.ecpayEnv === 'production' ? 'ok' : ''}">${ready.ecpayEnv === 'production' ? '正式' : '測試環境（不會真的扣款）'}</span>` : '<span class="flag">尚未申請／串接</span>'}<span class="sp"></span><input type="checkbox" id="s-p-ec" ${s.payments.ecpay ? 'checked' : ''}></label>
         <label class="tg" style="display:flex;margin-bottom:12px">銀行轉帳 ${b.account ? '' : '<span class="flag">要先填下面的帳號</span>'}<span class="sp"></span><input type="checkbox" id="s-p-tr" ${s.payments.transfer ? 'checked' : ''}></label>
         <div class="grid2"><label class="field"><span>銀行名稱</span><input id="s-bname" value="${esc(b.name)}" placeholder="例如：國泰世華"></label><label class="field"><span>銀行代碼</span><input id="s-bcode" value="${esc(b.code)}" placeholder="例如：013" inputmode="numeric"></label></div>
         <label class="field"><span>帳號</span><input id="s-bacc" value="${esc(b.account)}" inputmode="numeric"></label>
@@ -1714,7 +1714,7 @@
   }
   // each settings section folds to its title + a one-line summary of what is set; fields stay in the page, so 儲存設定 still saves everything
   function foldSettings() {
-    const s = settings; const pays = [s.payments.transfer && '銀行轉帳', s.payments.linepay && 'LINE Pay', s.payments.ecpay && '信用卡／ATM／超商'].filter(Boolean);
+    const s = settings; const pays = [s.payments.transfer && '銀行轉帳', s.payments.linepay && 'LINE Pay', s.payments.ecpay && '信用卡'].filter(Boolean);
     const sum = {
       接單日期: `最早今天＋${s.leadDays} 天${(s.closedWeekdays || []).length ? '・公休週' + [...s.closedWeekdays].sort().map((d) => '日一二三四五六'[d]).join('') : ''}${(s.blockedDates || []).length ? `・${s.blockedDates.length} 天不接單` : ''}`,
       店家出貨提醒: `${s.shippingReminderDays === 0 ? '到貨當天' : '到貨前 ' + s.shippingReminderDays + ' 天'}・上午 9 點`,
