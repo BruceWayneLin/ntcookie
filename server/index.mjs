@@ -91,12 +91,12 @@ async function syncAdminMenus(s) {
   console.log(JSON.stringify({ adminMenu: { added: add.length, removed: drop.length } }));
 }
 const del = (pk, sk) => ddb.send(new DeleteCommand({ TableName: TABLE, Key: { pk, sk } }));
-async function queryAll(params) {
+async function queryAll(params, limit = 2000) {
   const out = []; let ExclusiveStartKey;
   do {
     const r = await ddb.send(new QueryCommand({ TableName: TABLE, ConsistentRead: STRONG && !params.IndexName, ...params, ExclusiveStartKey }));
     out.push(...(r.Items || [])); ExclusiveStartKey = r.LastEvaluatedKey;
-  } while (ExclusiveStartKey && out.length < 2000);
+  } while (ExclusiveStartKey && out.length < limit);
   return out;
 }
 
@@ -1298,6 +1298,8 @@ async function refundCard(o, b, by) {
   return sendRefund(await writeCardPayment(o, { ...p, creditId: d.creditId, refundPending: pending }));
 }
 
+// The merchant CSV uses payment dates. The funding CSV has no payout-date column:
+// request a single appropriation date (enter) to identify each bank posting.
 function ecCsv(raw, key, required) {
   const rows = []; let row = [], cell = '', quoted = false;
   for (let i = 0; i < raw.length; i++) {
@@ -1329,6 +1331,100 @@ async function ecMedia(start, end, format = '0') {
   return format === '0' ? ecCsv(raw, '特店訂單編號', ['綠界交易序號', '交易金額', '付款日期', '撥款狀態', '撥款日期', '應收款項(淨額)'])
     : ecCsv(raw, '廠商訂單編號', ['綠界訂單編號', '信用卡授權單號']);
 }
+function csvMoney(v) {
+  if (!v || /^[-—]$/.test(v)) return null;
+  const n = v.replaceAll(',', '');
+  if (!/^-?\d+(\.\d+)?$/.test(n) || !Number.isFinite(+n)) throw ecError('對帳檔金額格式錯誤');
+  return +n;
+}
+async function ecFunding(start, end) {
+  const raw = await ecPost('/CreditDetail/FundingReconDetail', { PayDateType: 'enter', StartDate: start, EndDate: end, CharSet: '2' });
+  return ecCsv(raw, '訂單編號', ['交易金額', '撥款金額']).map(r => ({ ref: r['訂單編號'], creditId: r['授權單號'], closeNo: r['關帳單號'],
+    date: r['交易日期']?.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3'), amount: csvMoney(r['交易金額']), net: csvMoney(r['撥款金額']),
+    payoutDate: start === end ? start : r['撥款日期'] || '' }));
+}
+const feeFromNet = (amount, net) => amount == null || net == null ? null : Math.round((amount - net) * 100) / 100;
+async function ecStatement(q) {
+  const start = q.get('start'), end = q.get('end');
+  const valid = d => /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)) && addDays(d, 0) === d;
+  if (!valid(start) || !valid(end) || end < start || end > twDate() || end > addDays(start, 30)) throw bad('請選擇今天以前、最多 31 天的有效日期範圍');
+  const warnings = [], deadline = Date.now() + 10000;
+  const [media, funding, orders] = await Promise.all([
+    ecMedia(start, end).catch(e => { warnings.push('付款檔：' + e.message); return null; }),
+    ecFunding(start, end).catch(e => { warnings.push('撥款檔：' + e.message); return null; }),
+    queryAll({ KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': 'ORDER' },
+      ProjectionExpression: 'orderNo, #p, #t', ExpressionAttributeNames: { '#p': 'payment', '#t': 'total' } }, Infinity),
+  ]);
+  const payoutDates = new Map();
+  for (const row of media || []) {
+    if (!row['撥款日期']) continue;
+    payoutDates.set(row['特店訂單編號'], row['撥款日期']); payoutDates.set(row['綠界交易序號'], row['撥款日期']);
+  }
+  for (const f of funding || []) if (f.amount > 0 && !f.payoutDate) f.payoutDate = payoutDates.get(f.ref) || '';
+  const undated = new Map((funding || []).filter(f => !f.payoutDate && f.closeNo).map(f => [f.ref + '/' + f.closeNo, f]));
+  if (undated.size) {
+    let next = start;
+    async function datePostings() {
+      while (next <= end && undated.size && Date.now() < deadline) {
+        const day = next; next = addDays(day, 1);
+        try {
+          for (const entry of await ecFunding(day, day)) {
+            const key = entry.ref + '/' + entry.closeNo, f = undated.get(key);
+            if (f && f.amount === entry.amount) { f.payoutDate = day; undated.delete(key); }
+          }
+        } catch { /* The range file still confirms the amount. Leave unverified dates blank. */ }
+      }
+    }
+    await Promise.all(Array.from({ length: 4 }, datePostings));
+  }
+  if ((funding || []).some(f => !f.payoutDate)) warnings.push('部分款項的確切撥款日尚未確認，請縮短查詢範圍');
+  const byRef = new Map(), byCredit = new Map(), byOrder = new Map();
+  for (const o of orders) {
+    byOrder.set(o.orderNo, o);
+    for (const id of [o.payment?.merchantTradeNo, o.payment?.tradeNo, ...(o.payment?.tradeNos || [])]) if (id) byRef.set(id, o);
+    if (o.payment?.creditId) byCredit.set(String(Number(o.payment.creditId)), o);
+  }
+  const match = id => byRef.get(id) || byOrder.get(id?.match(/^(NT\d{9,})(?:[A-Z0-9]{4})$/)?.[1]) || byOrder.get(id);
+  const seen = new Set(), matchedOrders = new Set(), rows = [], mediaRefs = new Map();
+  for (const r of media || []) {
+    const ref = r['特店訂單編號'], trade = r['綠界交易序號'];
+    const o = match(ref); seen.add(ref); if (trade) seen.add(trade); if (o) matchedOrders.add(o.orderNo);
+    const amount = csvMoney(r['交易金額']), net = csvMoney(r['應收款項(淨額)']);
+    if (amount == null) throw ecError('付款檔缺少交易金額');
+    const fees = ['通路費', '交易服務費金額', '交易處理費'].map(k => csvMoney(r[k])).filter(n => n != null);
+    const fee = net != null ? feeFromNet(amount, net) : fees.length ? Math.round(fees.reduce((a,b) => a + b, 0) * 100) / 100 : null;
+    const row = { orderNo: o?.orderNo, ref, trade, kind: '付款', date: r['付款日期'].replaceAll('/', '-'), amount, fee,
+      net, payoutDate: r['撥款日期'], payoutStatus: ({ '0': '未撥款', '1': '已撥款' })[r['撥款狀態']] || r['撥款狀態'] };
+    rows.push(row); mediaRefs.set(ref, row); mediaRefs.set(trade, row);
+  }
+  for (const f of funding || []) {
+    const payment = mediaRefs.get(f.ref);
+    const o = match(f.ref) || byCredit.get(String(Number(f.creditId)));
+    const amount = f.amount;
+    if (amount == null) throw ecError('撥款檔缺少交易金額');
+    if (amount < 0) rows.push({ orderNo: o?.orderNo || payment?.orderNo, ref: o?.payment?.merchantTradeNo || payment?.ref || f.ref,
+      trade: o?.payment?.tradeNo || payment?.trade, kind: '退款', date: f.payoutDate, amount, net: f.net, fee: feeFromNet(amount, f.net),
+      payoutDate: f.payoutDate, payoutStatus: '已扣款' });
+    else {
+      const row = payment || mediaRefs.get(o?.payment?.merchantTradeNo);
+      if (row) {
+        if (f.payoutDate) row.payoutDate = f.payoutDate;
+        row.payoutStatus = '已撥款';
+      } else if (f.date >= start && f.date <= end) {
+        rows.push({ orderNo: o?.orderNo, ref: o?.payment?.merchantTradeNo || f.ref, trade: o?.payment?.tradeNo, kind: '付款（撥款檔）',
+          date: f.date, amount, fee: feeFromNet(amount, f.net), net: f.net, payoutDate: f.payoutDate, payoutStatus: '已撥款' });
+      }
+    }
+  }
+  const missing = media && orders.filter(o => o.payment?.method === 'ecpay' && settled(o) && (!o.payment.type || /^Credit_/.test(o.payment.type)) &&
+    o.payment.paidAt && twDayOf(o.payment.paidAt) >= start && twDayOf(o.payment.paidAt) <= end &&
+    !seen.has(o.payment.merchantTradeNo) && !seen.has(o.payment.tradeNo) &&
+    (o.payment.merchantTradeNo || o.payment.tradeNo || !matchedOrders.has(o.orderNo))).map(o => ({ orderNo: o.orderNo, amount: o.total }));
+  rows.sort((a,b) => a.date.localeCompare(b.date) || a.ref.localeCompare(b.ref));
+  const total = key => (!media && !funding) || rows.some(r => r[key] == null) ? null : Math.round(rows.reduce((n,r) => n + r[key], 0) * 100) / 100;
+  return { start, end, rows, missing, warnings, complete: !!media && !!funding && !warnings.length, totals: { amount: total('amount'), fee: total('fee'), net: total('net') } };
+}
+
 // ---------------------------------------------------------------- images (admin uploads, stored in the table)
 async function putImage(b) {
   const m = /^data:(image\/(webp|jpeg|png));base64,(.+)$/.exec(b.dataUrl || '');
@@ -1816,6 +1912,7 @@ async function route(event) {
         }
       }
       if (seg[1] === 'ecpay' && seg[2]) {
+        if (path === '/admin/ecpay/statement' && method === 'GET') return json(200, await ecStatement(new URLSearchParams(event.rawQueryString)));
         if (seg.length === 4 && seg[3] === 'refund' && method === 'POST') {
           if (!OWNER_IDS.has(me.sub)) throw new HttpError(403, '只有最大管理員可以辦理退款');
           const n = await refundCard(await get('ORDER', seg[2]), parseBody(event), me.sub);
