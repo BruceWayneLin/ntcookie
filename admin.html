@@ -505,9 +505,15 @@
     const result = $('#ec-result'), form = $('#ec-range');
     form.onsubmit = async e => {
       e.preventDefault(); const submit = form.querySelector('button'); if (submit.disabled) return;
-      submit.disabled = true; result.hidden = false; result.textContent = '正在查詢綠界對帳檔…';
+      const params = new URLSearchParams(new FormData(form));
+      const start = params.get('start'), end = params.get('end');
+      result.hidden = false;
+      if (start > end || Date.parse(end) - Date.parse(start) > 30 * 86400e3) {
+        result.textContent = '請選擇今天以前、最多 31 天的有效日期範圍'; return;
+      }
+      submit.disabled = true; result.textContent = '正在查詢綠界對帳檔…';
       try {
-        const s = await NTC.api('/admin/ecpay/statement?' + new URLSearchParams(new FormData(form)));
+        const s = await NTC.api('/admin/ecpay/statement?' + params);
         const columns = ['日期','類型','訂單編號','特店交易編號','綠界交易編號','金額','手續費','淨額','撥款日','撥款狀態'];
         const entries = s.rows.map(r => [r.date, r.kind, r.orderNo || '未配對', r.ref, r.trade, r.amount, r.fee, r.net, r.payoutDate, r.payoutStatus]);
         const total = [s.complete ? '合計' : '已取得資料小計','','','','',s.totals.amount,s.totals.fee,s.totals.net,'',''];

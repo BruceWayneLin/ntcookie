@@ -1316,14 +1316,20 @@ function ecCsv(raw, key, required) {
   }
   if (quoted) throw ecError('對帳檔的引號未結束');
   row.push(cell); rows.push(row);
-  const clean = s => s.trim().replace(/^="([^"]*)"$/, '$1').replace(/^=(?=[\da-z]+$)/i, '');
+  const clean = s => s.trim().replace(/^="([^"]*)"$/, '$1').replace(/^=(?=[\da-z]+$)/i, '').replace(/^'/, '');
   const header = rows.shift().map(clean);
   if (![key, ...required].every(k => header.includes(k))) throw ecError(raw.startsWith('0|') ? raw.slice(2) : '對帳檔欄位不完整');
-  return rows.filter(cells => cells.some(c => c.trim())).map(cells => {
-    const r = Object.fromEntries(header.map((k, i) => [k, clean(cells[i] || '')]));
+  const records = [];
+  for (const cells of rows) {
+    if (!cells.some(c => c.trim())) continue;
+    const values = cells.map(clean);
+    if (values.some(v => /^(每日小計|合計|小計)/.test(v))) continue;
+    const r = Object.fromEntries(header.map((k, i) => [k, values[i] || '']));
+    if (!r[key] && values.some(v => /(每日小計|合計|小計)(\s*[:：]|$)/.test(v))) continue;
     if (!r[key]) throw ecError(r['備註'] || r['廠商備註'] || '對帳檔含有無法辨識的紀錄');
-    return r;
-  });
+    records.push(r);
+  }
+  return records;
 }
 async function ecMedia(start, end, format = '0') {
   const raw = await ecPost('/PaymentMedia/TradeNoAio', { DateType: '2', BeginDate: start, EndDate: end, PaymentType: '01',
