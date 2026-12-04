@@ -28,7 +28,7 @@ const ao = await fetch(API + '/admin/orders', { headers: { 'x-dev-key': DEVKEY, 
 const twm = (iso) => new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(0, 7);
 const mine = ao.orders.filter((o) => twm(o.createdAt) === after.month);
 ok('sales = this month\'s customer orders only (no 店家測試單)', after.sales.orders === mine.filter((o) => !o.byShop).length, [after.sales.orders, mine.length, mine.filter((o) => o.byShop).length]);
-ok('paid amount matches', after.sales.paidAmount === mine.filter((o) => !o.byShop && o.status !== 'cancelled' && o.payment?.status === 'paid').reduce((a, o) => a + o.total, 0));
+ok('paid amount matches', after.sales.paidAmount === mine.filter((o) => !o.byShop && o.status !== 'cancelled' && o.payment?.status === 'paid').reduce((a, o) => a + o.total - (o.payment.refunded || 0), 0));
 ok('null body → 204', (await fetch(API + '/t', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'null' })).status === 204);
 const s2 = id(); await t({ sid: s2, page: 'cart' }); await t({ sid: s2, ev: 'order' });
 const after2 = (await stats()).json;

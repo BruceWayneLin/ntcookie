@@ -495,6 +495,10 @@ async function nextOrderNo() {
 const STATUS = {
   pending: '待付款', reported: '已匯款（待確認）', paid: '已付款', making: '製作中', shipped: '已出貨', done: '已完成', cancelled: '已取消',
 };
+const settled = o => ['paid', 'refunded'].includes(o.payment?.status);
+const orderStatusLabel = o => o.status === 'paid' && o.payment?.status === 'refunded' ? '已退款' : STATUS[o.status] || o.status;
+const paymentReceipt = o => o.payment?.status === 'refunded' ? '已全額退款' : o.payment?.refunded ? `已部分退款 $${o.payment.refunded}` : o.payment?.status === 'paid' ? '已付款 ✓' : '';
+const netOrder = o => int(o.total) - int(o.payment?.refunded);
 const PAY_LABEL = { linepay: 'LINE Pay', ecpay: '信用卡', transfer: '銀行轉帳' };
 const orderRecipient = (o, status) => o.user?.sub || o.statusLineId || (status === 'shipped' ? o.shippingLineId : undefined);
 const shippingRecipient = (o) => orderRecipient(o, 'shipped');
@@ -503,8 +507,8 @@ const lineLinkCode = (o, shippingOnly) => o.token && crypto.createHmac('sha256',
 
 function publicOrder(o, settings) {
   const v = pick(o, ['orderNo', 'createdAt', 'status', 'lines', 'subtotal', 'shipping', 'total', 'date', 'note', 'contact']);
-  v.statusLabel = STATUS[o.status] || o.status;
-  v.payment = pick(o.payment || {}, ['method', 'status', 'paidAt', 'last5', 'info', 'deadline']);
+  v.statusLabel = orderStatusLabel(o);
+  v.payment = pick(o.payment || {}, ['method', 'status', 'paidAt', 'refunded', 'last5', 'info', 'deadline']);
   v.payment.label = PAY_LABEL[o.payment?.method] || '';
   if (o.payment?.method === 'transfer' && settings) v.bank = settings.bank;
   v.adminMessage = o.adminMessage || '';
@@ -551,7 +555,8 @@ async function setOrder(no, fields, historyNote, previous) {
   if (previous && (fields.status || fields.payment || fields.date)) {
     names['#s'] = 'status'; values[':previous'] = previous.status;
     condition = '#s = :previous';
-    if (previous.payment?.status) { names['#p'] = 'payment'; values[':payment'] = previous.payment.status; condition += ' AND #p.#s = :payment'; }
+    if (fields.payment && previous.payment) { names['#p'] = 'payment'; values[':payment'] = previous.payment; condition += ' AND #p = :payment'; }
+    else if (previous.payment?.status) { names['#p'] = 'payment'; values[':payment'] = previous.payment.status; condition += ' AND #p.#s = :payment'; }
     if (previous.date) { names['#d'] = 'date'; values[':date'] = previous.date; condition += ' AND #d = :date'; }
     const changed = fields.status && fields.status !== previous.status;
     const confirmed = fields.payment?.status === 'paid' && previous.payment?.status !== 'paid';
@@ -573,7 +578,7 @@ async function setOrder(no, fields, historyNote, previous) {
 }
 
 async function markPaid(o, detail, note, retry = true) {
-  if (o.payment?.status === 'paid') return o;
+  if (settled(o)) return o;
   const payment = { ...(o.payment || {}), ...detail, status: 'paid', paidAt: new Date().toISOString() };
   const status = ['pending', 'reported'].includes(o.status) ? 'paid' : o.status;
   let n;
@@ -609,7 +614,7 @@ async function pushTo(to, message, flex, retryKey = crypto.randomUUID()) {
 function buyerStatusMessage(o, status, paymentOnly = false) {
   const note = o.adminMessage;
   const paid = o.payment?.status === 'paid';
-  const headline = paymentOnly ? '已確認收到款項（付款成功）' : BUYER_STATUS[status];
+  const headline = status === 'paid' && o.payment?.status === 'refunded' ? '這筆訂單已全額退款' : paymentOnly ? '已確認收到款項（付款成功）' : BUYER_STATUS[status];
   const message = `${headline}｜${o.orderNo}${paid && !paymentOnly && status !== 'paid' ? '\n付款：已確認收到款項' : ''}${note ? '\n店家留言：' + note : ''}${status === 'cancelled' ? '\n有問題可直接在這個聊天室留言。' : ''}`;
   return { message, card: custStatusCard(o, status, note, paid, paymentOnly) };
 }
@@ -638,7 +643,9 @@ async function deliverStatusNotice(o, index) {
   }
   line.result = 'unconfirmed';
   if (Date.now() - attempt.startedAt >= 24 * 3600e3) return line.result;
-  const { message, card } = buyerStatusMessage(o, line.status, line.paymentOnly);
+  const { message, card } = line.status === 'refunded'
+    ? { message: `訂單 ${o.orderNo} 已辦理信用卡退款 $${line.amount}，累計退款 $${line.total}。實際入帳時間依發卡銀行作業為準。` }
+    : buyerStatusMessage(o, line.status, line.paymentOnly);
   if (await pushTo(to, message, card, line.key)) {
     await ddb.send(new UpdateCommand({ ...params, UpdateExpression: `SET ${path}.#r = :ok`, ConditionExpression: `${path}.#k = :key`,
       ExpressionAttributeValues: { ':ok': 'accepted', ':key': line.key } }));
@@ -694,6 +701,7 @@ async function lineReply(replyToken, textMsg, flex) {
 const carousel = (cards) => { const c = cards.filter(Boolean); return c.length === 1 ? c[0] : { type: 'carousel', contents: c }; };
 const twDay = (ymd) => { const d = new Date(ymd + 'T00:00:00Z'); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${'日一二三四五六'[d.getUTCDay()]}）`; };
 function payLine(o) {
+  if (o.payment?.refunded) return '付款：' + paymentReceipt(o);
   if (o.status === 'cancelled') return '';
   if (o.payment?.status === 'paid') return '付款：已確認收到 ✓';
   if (o.status === 'reported') return `付款：已收到您的匯款回報（末五碼 ${o.payment.last5}），店家確認中`;
@@ -702,8 +710,8 @@ function payLine(o) {
 }
 function statusText(o, mine) {
   if (!mine) return `📦 ${o.orderNo}
-目前狀態：${STATUS[o.status] || o.status}`; // not this LINE account's order: status only, no personal details
-  return [`📦 ${o.orderNo}`, `目前狀態：${STATUS[o.status] || o.status}`, payLine(o), `${'希望到貨'}：${twDay(o.date)}`, `合計：$${o.total}`, o.adminMessage ? `店家留言：${o.adminMessage}` : ''].filter(Boolean).join('\n');
+目前狀態：${orderStatusLabel(o)}`; // not this LINE account's order: status only, no personal details
+  return [`📦 ${o.orderNo}`, `目前狀態：${orderStatusLabel(o)}`, payLine(o), `${'希望到貨'}：${twDay(o.date)}`, `合計：$${o.total}`, o.adminMessage ? `店家留言：${o.adminMessage}` : ''].filter(Boolean).join('\n');
 }
 async function subscribeToOrder(ev, no, code, shippingOnly) {
   const uid = ev.source?.userId;
@@ -724,7 +732,8 @@ async function subscribeToOrder(ev, no, code, shippingOnly) {
     if (e.name !== 'ConditionalCheckFailedException') throw e;
     return lineReply(ev.replyToken, invalid);
   }
-  const index = (current.history || []).findLastIndex(h => h.line && h.line.status === current.status && !h.line.paymentOnly);
+  const index = (current.history || []).findLastIndex(h => h.line && !h.line.paymentOnly &&
+    (h.line.status === current.status || (!shippingOnly && h.line.status === 'refunded')));
   if (index >= 0 && (!shippingOnly || current.status === 'shipped')) {
     if (await deliverStatusNotice(current, index).catch(() => 'unconfirmed') === 'accepted') return;
     return lineReply(ev.replyToken, `訂單 ${no} 目前為「${STATUS[current.status]}」，請回到訂單頁查看明細。`);
@@ -781,7 +790,7 @@ async function lineWebhook(event) {
 const SEP = '━━━━━━━━━━━━';
 function orderSummaryText(o, { title = '🧾 新訂單' } = {}) {
   const $ = (n) => '$' + Number(n || 0).toLocaleString('en-US');
-  const paid = o.payment?.status === 'paid' ? '已付款 ✓' : o.payment?.method === 'transfer' ? '待匯款' : '待付款';
+  const paid = paymentReceipt(o) || (o.payment?.method === 'transfer' ? '待匯款' : '待付款');
   const out = [`${title} ${o.orderNo}`, SEP, `📅 到貨　${/^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）'}`, `👤 收件　${o.contact?.name || ''}`, `📞 電話　${o.contact?.phone || ''}`, `💳 付款　${PAY_LABEL[o.payment?.method] || ''}・${paid}`, SEP];
   const lines = o.lines || [];
   const item = (l, name = l.name) => `　・${name} ×${l.qty}`;
@@ -853,7 +862,7 @@ const BUYER_STATUS = { pending: '您的訂單待付款', reported: '已收到匯
 const custStatusCard = (o, status, note, paymentConfirmed = false, paymentOnly = false) => {
   const shipped = status === 'shipped';
   const button = !o.user?.sub ? { label: '查詢訂單', uri: SITE_URL + 'orders.html' } : custButton(o);
-  return infoCard({ title: shipped && !paymentOnly ? '📦 N.T Cookie 出貨通知' : 'N.T Cookie 訂單通知', sub: paymentOnly ? BUYER_STATUS.paid : BUYER_STATUS[status], color: '#7a4128', button,
+  return infoCard({ title: shipped && !paymentOnly ? '📦 N.T Cookie 出貨通知' : 'N.T Cookie 訂單通知', sub: status === 'paid' && o.payment?.status === 'refunded' ? '這筆訂單已全額退款' : paymentOnly ? BUYER_STATUS.paid : BUYER_STATUS[status], color: '#7a4128', button,
     rows: [['訂單編號', o.orderNo], paymentOnly ? ['目前狀態', STATUS[status]] : null,
       (paymentOnly || status === 'paid') && o.total != null ? ['訂單金額', money$(o.total)] : null,
       paymentConfirmed && status !== 'paid' && !paymentOnly ? ['付款', '已確認收到款項'] : null, ['希望到貨日', dayOrNone(o.date)], note ? ['店家留言', note] : null],
@@ -863,7 +872,7 @@ const custCancelCard = (o, note) => infoCard({ title: '訂單已取消', sub: o.
   rows: [note ? ['店家說明', note] : null], note: '很抱歉，這筆訂單已由店家取消。有任何問題，直接在這個聊天室留言就可以了 ♡' });
 // 聊天室查訂單的自動回覆：一筆一張卡（最多 3 張，左右滑）
 const lookupCard = (o, { mine, admin }) => (!o ? null : infoCard({ title: '📦 訂單查詢', sub: o.orderNo, color: '#7a4128',
-  rows: [['目前狀態', STATUS[o.status] || o.status, { color: '#7a4128' }], ...(mine || admin ? [['付款', payLine(o).replace(/^付款：/, '') || '—'], ['到貨日', dayOrNone(o.date)], ['合計', money$(o.total)],
+  rows: [['目前狀態', orderStatusLabel(o), { color: '#7a4128' }], ...(mine || admin ? [['付款', payLine(o).replace(/^付款：/, '') || '—'], ['到貨日', dayOrNone(o.date)], ['合計', money$(o.total)],
     o.adminMessage ? ['店家留言', o.adminMessage] : null] : []), ...(admin ? [['客人', o.contact?.name || ''], ['電話', o.contact?.phone || '', { color: '#7a4128', ...telAction(o.contact?.phone) }]] : [])],
   button: admin ? { label: '打開後台看這筆', uri: adminLink(o.orderNo) } : mine && o.token ? custButton(o) : { label: '查看完整明細', uri: `${SITE_URL}orders.html` } }));
 // 每天的出貨提醒（給負責人）
@@ -874,7 +883,7 @@ function digestTitles(target, onTime, late, days) {
 }
 function digestCard(today, target, onTime, late, titles = digestTitles(target, onTime, late, DEFAULT_SETTINGS.shippingReminderDays)) {
   const T = (text, x = {}) => ({ type: 'text', text: String(text ?? '') || ' ', size: 'sm', color: '#3b2216', wrap: true, ...x });
-  const one = (o, withDate) => { const paid = o.payment?.status === 'paid'; const st = paid ? '已付款 ✓' : o.status === 'reported' ? '匯款待確認' : '還沒付款';
+  const one = (o, withDate) => { const paid = o.payment?.status === 'paid'; const st = paymentReceipt(o) || (o.status === 'reported' ? '匯款待確認' : '還沒付款');
     return { type: 'box', layout: 'vertical', margin: 'md', paddingAll: '10px', backgroundColor: '#fbf3ee', cornerRadius: '8px', action: { type: 'uri', label: 'open', uri: adminLink(o.orderNo) }, contents: [
       { type: 'box', layout: 'horizontal', contents: [T(o.orderNo, { weight: 'bold', flex: 5 }), T(o.contact?.name || '', { flex: 4, align: 'end' })] },
       ...(withDate ? [T(`📅 ${dayOrNone(o.date)}`, { size: 'xs', color: '#7a4128', margin: 'xs' })] : []),
@@ -888,7 +897,7 @@ function digestCard(today, target, onTime, late, titles = digestTitles(target, o
 }
 // 「複製訂單文字」的精簡版（12-03 店主：只要訂單編號、收件資料、每個系列幾片；其他點後台看，不然筆記太大張）
 function copyText(o) {
-  const paid = o.payment?.status === 'paid' ? '已付款 ✓' : o.payment?.method === 'transfer' ? '待匯款' : '待付款';
+  const paid = paymentReceipt(o) || (o.payment?.method === 'transfer' ? '待匯款' : '待付款');
   const SEPc = '━━━━━━━━━━━━';
   const out = [`🧾 訂單 ${o.orderNo}`, SEPc, `📅 到貨　${/^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）'}`, `👤 收件　${o.contact?.name || ''}`, `📞 電話　${o.contact?.phone || ''}`, `💳 付款　${PAY_LABEL[o.payment?.method] || ''}・${paid}`, SEPc];
   const lines = o.lines || []; const sum = (ls) => ls.reduce((a, l) => a + int(l.qty), 0);
@@ -915,7 +924,7 @@ function orderFlex(o, { title = '新訂單' } = {}) {
   const T = (text, x = {}) => ({ type: 'text', text: String(text ?? '') || ' ', size: 'sm', color: INK, wrap: true, ...x });
   const row = (label, value, x = {}) => ({ type: 'box', layout: 'horizontal', spacing: 'md', contents: [T(label, { color: GRAY, flex: 2 }), T(value, { flex: 6, weight: 'bold', ...x })] });
   const paid = o.payment?.status === 'paid';
-  const payText = `${PAY_LABEL[o.payment?.method] || ''}・${paid ? '已付款 ✓' : o.payment?.method === 'transfer' ? '待匯款' : '待付款'}`;
+  const payText = `${PAY_LABEL[o.payment?.method] || ''}・${paymentReceipt(o) || (o.payment?.method === 'transfer' ? '待匯款' : '待付款')}`;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）';
   const sep = { type: 'separator', margin: 'lg', color: LINE };
   const itemRow = (name, qty, amount, sub) => ({ isItem: true, type: 'box', layout: 'vertical', margin: 'sm', contents: [
@@ -1031,7 +1040,7 @@ async function linepayRequest(o, base, inLine) {
     options: { display: { locale: 'zh_TW' } },
   });
   if (res.returnCode !== '0000') throw new HttpError(502, `LINE Pay 暫時無法使用（${res.returnCode} ${res.returnMessage || ''}）`);
-  await setOrder(o.orderNo, { payment: { ...o.payment, transactionId: res.info.transactionId } }, 'LINE Pay 付款請求');
+  await setOrder(o.orderNo, { payment: { ...o.payment, transactionId: res.info.transactionId } }, 'LINE Pay 付款請求', o);
   return { type: 'redirect', url: inLine && res.info.paymentUrl.app ? res.info.paymentUrl.app : res.info.paymentUrl.web, web: res.info.paymentUrl.web };
 }
 async function linepayConfirm(event) {
@@ -1039,7 +1048,7 @@ async function linepayConfirm(event) {
   const base = siteBase(q.get('b'));
   const o = await get('ORDER', q.get('no') || '');
   if (!o || o.token !== q.get('t')) return redirect(`${base}index.html`);
-  if (o.payment?.status === 'paid') return redirect(orderPage(base, o));
+  if (settled(o)) return redirect(orderPage(base, o));
   const tid = q.get('transactionId');
   if (!tid || tid !== String(o.payment?.transactionId)) return redirect(orderPage(base, o, '&pay=fail'));
   const res = await linepayCall(`/v3/payments/${tid}/confirm`, { amount: o.total, currency: 'TWD' });
@@ -1081,10 +1090,10 @@ async function ecpayForm(o, base) {
     OrderResultURL: `${API_URL}/pay/ecpay/result?b=${encodeURIComponent(base)}`,
     PaymentInfoURL: `${API_URL}/pay/ecpay/info`,
     ClientRedirectURL: `${API_URL}/pay/ecpay/result?b=${encodeURIComponent(base)}`, // ATM／超商取號後（瀏覽器 POST）
-    CustomField1: o.orderNo, ExpireDate: '3', NeedExtraPaidInfo: 'N',
+    CustomField1: o.orderNo, ExpireDate: '3', NeedExtraPaidInfo: 'Y',
   };
   params.CheckMacValue = ecpayMac(params);
-  await setOrder(o.orderNo, { payment: { ...o.payment, tradeNos: [...(o.payment.tradeNos || []), tradeNo] } }, '綠界付款頁');
+  await setOrder(o.orderNo, { payment: { ...o.payment, tradeNos: [...(o.payment.tradeNos || []), tradeNo] } }, '綠界付款頁', o);
   return { type: 'form', action: `${EC_HOST()}/Cashier/AioCheckOut/V5`, fields: params };
 }
 function ecpayVerify(p) { return p.CheckMacValue && ecpayMac(p) === String(p.CheckMacValue).toUpperCase(); }
@@ -1094,7 +1103,7 @@ async function ecpayNotify(event) {
   const o = await get('ORDER', p.CustomField1 || '');
   if (!o) return text(200, '1|OK');
   if (String(p.RtnCode) === '1' && int(p.TradeAmt) === o.total) {
-    await markPaid(o, { method: 'ecpay', tradeNo: p.TradeNo, merchantTradeNo: p.MerchantTradeNo, type: p.PaymentType, simulated: p.SimulatePaid === '1' }, `綠界付款成功（${p.PaymentType}）`);
+    await markPaid(o, { method: 'ecpay', tradeNo: p.TradeNo, merchantTradeNo: p.MerchantTradeNo, type: p.PaymentType, ...ecCardFields(p), simulated: p.SimulatePaid === '1' }, `綠界付款成功（${p.PaymentType}）`);
   } else {
     await setOrder(o.orderNo, {}, `綠界通知 RtnCode=${p.RtnCode} ${p.RtnMsg || ''}`);
   }
@@ -1102,11 +1111,11 @@ async function ecpayNotify(event) {
 }
 const isTakeNumber = (p) => ['2', '10100073'].includes(String(p.RtnCode));
 async function saveTakeNumber(o, p) {
-  if (!o || !isTakeNumber(p) || o.payment?.info?.ref === p.MerchantTradeNo) return;
+  if (!o || settled(o) || !isTakeNumber(p) || o.payment?.info?.ref === p.MerchantTradeNo) return;
   const info = p.vAccount
     ? { kind: 'atm', bankCode: p.BankCode, account: p.vAccount, expire: p.ExpireDate, ref: p.MerchantTradeNo }
     : { kind: 'cvs', code: p.PaymentNo, expire: p.ExpireDate, ref: p.MerchantTradeNo };
-  await setOrder(o.orderNo, { payment: { ...o.payment, info } }, `綠界取號（${p.PaymentType}）`);
+  await setOrder(o.orderNo, { payment: { ...o.payment, info } }, `綠界取號（${p.PaymentType}）`, o);
 }
 async function ecpayInfo(event) { // ATM／超商代碼 取號結果（server to server）
   const p = parseBody(event);
@@ -1120,13 +1129,206 @@ async function ecpayResult(event) { // browser comes back here (form POST) after
   const o = await get('ORDER', p.CustomField1 || '');
   if (!o) return redirect(`${base}index.html`);
   if (ecpayVerify(p) && String(p.RtnCode) === '1' && int(p.TradeAmt) === o.total) {
-    await markPaid(o, { method: 'ecpay', tradeNo: p.TradeNo, merchantTradeNo: p.MerchantTradeNo, type: p.PaymentType }, `綠界付款成功（${p.PaymentType}）`);
+    await markPaid(o, { method: 'ecpay', tradeNo: p.TradeNo, merchantTradeNo: p.MerchantTradeNo, type: p.PaymentType, ...ecCardFields(p), simulated: p.SimulatePaid === '1' }, `綠界付款成功（${p.PaymentType}）`);
     return redirect(orderPage(base, o, '&pay=ok'));
   }
   if (ecpayVerify(p) && isTakeNumber(p)) { await saveTakeNumber(o, p); return redirect(orderPage(base, o, '&pay=number')); }
   return redirect(orderPage(base, o, String(p.RtnCode) === '1' ? '' : '&pay=fail'));
 }
 
+// ECPay AIO: developers.ecpay.com.tw/2890, /2894 and /2885.
+const EC_VENDOR = () => env.ECPAY_ENV === 'production' ? 'https://vendor.ecpay.com.tw' : 'https://vendor-stage.ecpay.com.tw';
+function ecMessage(msg) {
+  const reason = { error_nopay: '查無此筆信用卡授權', error_Stop: '商家已停用或不存在',
+    error_overDate: '已超過關帳期限，請聯絡綠界客服', error: '資料檢核失敗' }[msg];
+  return reason ? `${reason}（${msg}）` : str(msg, 200);
+}
+const ecError = msg => new HttpError(502, '綠界：' + ecMessage(msg));
+async function ecPost(path, fields, host = EC_HOST()) {
+  if (!ecpayReady()) throw new HttpError(503, '尚未設定綠界金流');
+  const params = { MerchantID: env.ECPAY_MERCHANT_ID, ...fields };
+  params.CheckMacValue = ecpayMac(params);
+  try {
+    const res = await fetch(host + path, { method: 'POST', body: new URLSearchParams(params), redirect: 'error', signal: AbortSignal.timeout(4500) });
+    if (!res.ok) throw ecError(`服務回應 HTTP ${res.status}`);
+    const bytes = await res.arrayBuffer();
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim(); }
+    catch { return new TextDecoder('big5').decode(bytes).trim(); }
+  } catch (e) { if (e instanceof HttpError) throw e; throw ecError('連線中斷或逾時'); }
+}
+function ecCardFields(p) {
+  return Object.fromEntries(Object.entries({
+    card4: /^\d{4}$/.test(p.card4no) && p.card4no, card6: /^\d{6}$/.test(p.card6no) && p.card6no,
+    authCode: /^[\da-z]{1,6}$/i.test(p.auth_code || '') && p.auth_code,
+    creditId: /^\d+$/.test(p.gwsr) && Number(p.gwsr) > 0 && String(p.gwsr),
+    authorized: Number.isSafeInteger(+p.amount) && +p.amount > 0 && +p.amount,
+    fullOnly: +p.stage > 1 || +p.red_de_amt > 0,
+  }).filter(([,v]) => v));
+}
+const ecSameTrade = (v, p) => v.MerchantID === env.ECPAY_MERCHANT_ID && v.MerchantTradeNo === p.merchantTradeNo && v.TradeNo === p.tradeNo;
+const ecRefundableStatus = ['已授權', '操作取消', '要關帳', '已關帳'];
+function cardOrder(o) {
+  if (!o) throw new HttpError(404, '找不到訂單');
+  if (o.payment?.method !== 'ecpay' || (o.payment.type && !/^Credit_/i.test(o.payment.type))) throw bad('這筆訂單不是綠界信用卡交易');
+  if (!settled(o)) throw bad('這筆訂單尚未付款');
+}
+async function cardDetail(o) {
+  const p = o.payment;
+  const d = { ...pick(p, ['tradeNo', 'merchantTradeNo', 'card4', 'card6', 'authCode', 'authorized', 'creditId', 'fullOnly']),
+    status: '', refunded: p.refunded || 0, refunds: p.refunds || [], records: [], available: false, warnings: [] };
+  if (p.refundPending) d.pending = pick(p.refundPending, ['id', 'amount', 'action', 'at']);
+  try {
+    if (!p.tradeNo || !p.merchantTradeNo) throw bad('訂單缺少綠界交易編號');
+    const raw = await ecPost('/Cashier/QueryTradeInfo/V5', { MerchantTradeNo: p.merchantTradeNo, TimeStamp: Math.floor(Date.now() / 1000) });
+    const q = Object.fromEntries(new URLSearchParams(raw));
+    if (!q.CheckMacValue) throw ecError(q.RtnMsg || (raw.startsWith('0|') ? raw.slice(2) : '查無交易資料'));
+    if (!ecpayVerify(q) || !ecSameTrade(q, p) || Number(q.TradeAmt) !== o.total) throw ecError('訂單資料或檢查碼不符');
+    Object.assign(d, ecCardFields(q), { tradeAmount: Number(q.TradeAmt) });
+    d.unionPay = /UnionPay/i.test(q.PaymentType);
+    d.status = ({ '0': '未付款', '1': '已付款', '10200095': '交易失敗' })[q.TradeStatus] || '交易狀態不明';
+    if (q.TradeStatus !== '1' || !/^Credit_/i.test(q.PaymentType || '') || p.simulated) throw bad('綠界尚未確認信用卡實際付款');
+    if (!env.ECPAY_CREDIT_CHECK_CODE) throw bad('尚未設定商家檢查碼，無法查詢關帳及退刷紀錄');
+    // Older checkouts used NeedExtraPaidInfo=N. The V2 statement also carries the authorization ID.
+    if (!d.creditId && q.PaymentDate) {
+      const day = q.PaymentDate.slice(0, 10).replaceAll('/', '-');
+      const media = await ecMedia(day, day, '1');
+      const row = media.find(r => r['廠商訂單編號'] === p.merchantTradeNo && r['綠界訂單編號'] === p.tradeNo);
+      if (row) Object.assign(d, ecCardFields({ gwsr: row['信用卡授權單號'], card4no: row['信用卡卡號末4碼'] }));
+    }
+    if (!d.creditId) throw bad('缺少信用卡授權單號，無法查詢關帳明細');
+    const rawCredit = await ecPost('/CreditDetail/QueryTrade/V2', { CreditRefundId: d.creditId, CreditAmount: o.total, CreditCheckCode: env.ECPAY_CREDIT_CHECK_CODE });
+    let result;
+    try { result = JSON.parse(rawCredit); } catch { throw ecError('信用卡明細格式錯誤'); }
+    const v = result.RtnValue;
+    if (!v || result.RtnMsg) throw ecError(result.RtnMsg || '查無信用卡授權明細');
+    if (Number(v.TradeID) !== Number(d.creditId) || Number(v.amount) !== o.total || !Array.isArray(v.close_data ?? [])) throw ecError('信用卡授權資料不符');
+    d.authorized = Number(v.amount);
+    d.records = (v.close_data || []).map(r => ({ at: r.datetime, status: r.status, amount: Number(r.amount), no: r.sno }));
+    if (d.records.some(r => !Number.isSafeInteger(r.amount) || !['要關帳','已關帳','已取消','操作取消'].includes(r.status))) throw ecError('關帳明細含有未知狀態或金額');
+    d.status = v.status === '已取消' ? v.status : d.records.findLast(r => r.amount > 0)?.status || v.status;
+    d.gatewayRefunded = d.status === '已取消' ? o.total : -d.records.filter(r => r.amount < 0 && ['要關帳','已關帳'].includes(r.status)).reduce((n,r) => n + r.amount, 0);
+    d.refunded = Math.max(d.refunded, d.gatewayRefunded);
+    d.available = true;
+  } catch (e) { d.warnings.push(e instanceof HttpError ? e.message : '綠界明細查詢失敗'); }
+  d.remaining = Math.max(0, o.total - d.refunded);
+  d.canRefund = d.available && ecRefundableStatus.includes(d.status) && d.remaining > 0 && !d.pending;
+  return d;
+}
+function refundAction(d, amount, total) {
+  if (!ecRefundableStatus.includes(d.status)) throw bad('目前的綠界交易狀態無法退款');
+  const full = amount === total;
+  if (!full && d.fullOnly) throw bad('分期或紅利折抵交易僅能全額退款');
+  if (['已授權', '操作取消'].includes(d.status)) {
+    if (!full) throw bad('目前只可全額放棄授權；部分退款請在綠界晚間關帳後再辦理');
+    return 'N';
+  }
+  if (full && d.status === '要關帳' && d.unionPay) throw bad('銀聯卡不能取消關帳，請在已關帳後退刷');
+  return d.status === '要關帳' && full ? 'E' : 'R';
+}
+// Compare the entire payment map on every transition, also across Lambda instances.
+// A timeout leaves the attempted action recorded. Never repeat an ambiguous debit.
+async function writeCardPayment(o, payment, note, line) {
+  const params = { TableName: TABLE, Key: { pk: 'ORDER', sk: o.orderNo }, ConditionExpression: '#p = :old',
+    UpdateExpression: 'SET #p = :new', ExpressionAttributeNames: { '#p': 'payment' },
+    ExpressionAttributeValues: { ':old': o.payment, ':new': payment }, ReturnValues: 'ALL_NEW' };
+  if (note) {
+    params.UpdateExpression += ', #h = list_append(if_not_exists(#h, :empty), :entry)';
+    params.ExpressionAttributeNames['#h'] = 'history';
+    Object.assign(params.ExpressionAttributeValues, { ':empty': [], ':entry': [{ at: new Date().toISOString(), note, line }] });
+  }
+  try { return (await ddb.send(new UpdateCommand(params))).Attributes; }
+  catch (e) { if (e.name === 'ConditionalCheckFailedException') throw new HttpError(409, '退款資料已更新，請重新載入明細'); throw e; }
+}
+const REFUND_NAMES = { E: '取消關帳', N: '放棄授權', R: '退刷' };
+async function finishRefund(o) {
+  const { refundPending: op, ...p } = o.payment;
+  const at = new Date().toISOString();
+  const refunded = op.before + op.amount;
+  const action = op.cancelledClose ? 'E+N' : op.action;
+  const entry = { at, amount: op.amount, action, by: op.by, id: op.id };
+  const line = { key: crypto.randomUUID(), status: 'refunded', amount: op.amount, total: refunded, result: orderRecipient(o) ? 'unconfirmed' : 'unlinked' };
+  const n = await writeCardPayment(o, { ...p, refunded, status: refunded === o.total ? 'refunded' : 'paid', refunds: [...(p.refunds || []), entry] },
+    `綠界${REFUND_NAMES[op.action]} $${op.amount}（累計退款 $${refunded}）`, line);
+  n.notificationResult = await deliverStatusNotice(n, n.history.length - 1).catch(() => 'unconfirmed');
+  return n;
+}
+async function sendRefund(o) {
+  const p = o.payment, op = p.refundPending;
+  let raw;
+  try { raw = await ecPost('/CreditDetail/DoAction', { MerchantTradeNo: p.merchantTradeNo, TradeNo: p.tradeNo, Action: op.action, TotalAmount: op.amount }); }
+  catch (e) { throw new HttpError(502, e.message + '。退款結果待確認，請稍後查核上次退款'); }
+  const result = Object.fromEntries(new URLSearchParams(raw));
+  if (!ecSameTrade(result, p) || !/^\d+$/.test(result.RtnCode || '')) throw ecError('退款回應無法核對，請重新查核明細');
+  if (result.RtnCode !== '1') {
+    const { refundPending, ...rest } = p;
+    await writeCardPayment(o, rest, `綠界${REFUND_NAMES[op.action]}未成功：${str(result.RtnMsg)}`);
+    throw ecError(`${REFUND_NAMES[op.action]}未成功（${ecMessage(result.RtnMsg || result.RtnCode)}）`);
+  }
+  return op.action === 'E' ? abandonAfterCancel(o) : finishRefund(o);
+}
+async function abandonAfterCancel(o) {
+  const op = { ...o.payment.refundPending, action: 'N', cancelledClose: true, at: new Date().toISOString() };
+  const n = await writeCardPayment(o, { ...o.payment, refundPending: op }, '綠界已取消關帳，繼續放棄授權');
+  return sendRefund(n);
+}
+async function refundCard(o, b, by) {
+  cardOrder(o);
+  const p = o.payment;
+  if (!b || !Number.isSafeInteger(b.amount) || b.amount <= 0) throw bad('退款金額須為正整數');
+  if (typeof b.id !== 'string' || !/^[a-zA-Z0-9-]{16,64}$/.test(b.id)) throw bad('退款識別碼錯誤');
+  const done = p.refunds?.find(r => r.id === b.id);
+  if (done) { if (done.amount !== b.amount) throw bad('同一退款識別碼的金額不一致'); return o; }
+  const op = p.refundPending;
+  if (op && (op.id !== b.id || op.amount !== b.amount || Date.now() - Date.parse(op.at) < 30000)) throw new HttpError(409, '已有退款處理中，請稍後重新查核');
+  if (!op && (p.status === 'refunded' || b.amount > o.total - (p.refunded || 0))) throw bad('超過剩餘可退金額');
+  const d = await cardDetail(o);
+  if (!d.available) throw new HttpError(409, d.warnings.join('；'));
+  if (op) {
+    if (op.action === 'E' && ['操作取消', '已授權'].includes(d.status)) return abandonAfterCancel(o);
+    if ((op.action === 'N' && d.status === '已取消') || (op.action === 'R' && d.gatewayRefunded === op.before + op.amount)) return finishRefund(o);
+    throw new HttpError(409, '綠界尚未確認上一次操作，請核對明細或聯絡綠界客服。退款已鎖定以防重複扣款');
+  }
+  if (d.refunded !== b.expectedRefunded) throw new HttpError(409, '可退餘額已變動，請重新載入明細');
+  if (b.amount > d.remaining) throw bad('超過剩餘可退金額');
+  if (d.gatewayRefunded < d.refunded) throw new HttpError(409, '綠界尚未更新前次退刷，請稍後再試');
+  const action = refundAction(d, b.amount, o.total);
+  const hhmm = twNow().toISOString().slice(11, 16);
+  if (hhmm >= '20:15' && hhmm <= '20:30') throw bad('綠界每日關帳中，請在 20:31 後再試');
+  const pending = { id: b.id, amount: b.amount, action, by, before: d.refunded, at: new Date().toISOString() };
+  return sendRefund(await writeCardPayment(o, { ...p, creditId: d.creditId, refundPending: pending }));
+}
+
+function ecCsv(raw, key, required) {
+  const rows = []; let row = [], cell = '', quoted = false;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (c === '"') {
+      if (quoted && raw[i + 1] === '"') { cell += '"'; i++; }
+      else if (quoted || !cell || cell === '=') quoted = !quoted;
+      else cell += c;
+    } else if (!quoted && c === ',') { row.push(cell); cell = ''; }
+    else if (!quoted && (c === '\r' || c === '\n')) {
+      if (c === '\r' && raw[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += c;
+  }
+  if (quoted) throw ecError('對帳檔的引號未結束');
+  row.push(cell); rows.push(row);
+  const clean = s => s.trim().replace(/^="([^"]*)"$/, '$1').replace(/^=(?=[\da-z]+$)/i, '');
+  const header = rows.shift().map(clean);
+  if (![key, ...required].every(k => header.includes(k))) throw ecError(raw.startsWith('0|') ? raw.slice(2) : '對帳檔欄位不完整');
+  return rows.filter(cells => cells.some(c => c.trim())).map(cells => {
+    const r = Object.fromEntries(header.map((k, i) => [k, clean(cells[i] || '')]));
+    if (!r[key]) throw ecError(r['備註'] || r['廠商備註'] || '對帳檔含有無法辨識的紀錄');
+    return r;
+  });
+}
+async function ecMedia(start, end, format = '0') {
+  const raw = await ecPost('/PaymentMedia/TradeNoAio', { DateType: '2', BeginDate: start, EndDate: end, PaymentType: '01',
+    PaymentStatus: '1', MediaFormated: format, CharSet: '2' }, EC_VENDOR());
+  return format === '0' ? ecCsv(raw, '特店訂單編號', ['綠界交易序號', '交易金額', '付款日期', '撥款狀態', '撥款日期', '應收款項(淨額)'])
+    : ecCsv(raw, '廠商訂單編號', ['綠界訂單編號', '信用卡授權單號']);
+}
 // ---------------------------------------------------------------- images (admin uploads, stored in the table)
 async function putImage(b) {
   const m = /^data:(image\/(webp|jpeg|png));base64,(.+)$/.exec(b.dataUrl || '');
@@ -1248,15 +1450,16 @@ function salesOf(orders, ym, until = '9999') { // until＝只算到這一天（�
   const mine = orders.filter((o) => !o.byShop && o.createdAt && twMonthOf(o.createdAt) === ym && twDayOf(o.createdAt) <= until);
   const live = mine.filter((o) => o.status !== 'cancelled');
   const paid = live.filter((o) => o.payment?.status === 'paid');
-  const sum = (l) => l.reduce((a, o) => a + int(o.total), 0);
-  return { orders: mine.length, live: live.length, liveAmount: sum(live), paid: paid.length, paidAmount: sum(paid), unpaid: live.length - paid.length, unpaidAmount: sum(live) - sum(paid),
+  const unpaid = live.filter(o => !settled(o));
+  const sum = l => l.reduce((a, o) => a + netOrder(o), 0);
+  return { orders: mine.length, live: live.length, liveAmount: sum(live), paid: paid.length, paidAmount: sum(paid), unpaid: unpaid.length, unpaidAmount: sum(unpaid), refunded: mine.filter(o => o.payment?.refunded).length,
     cancelled: mine.length - live.length, avg: paid.length ? Math.round(sum(paid) / paid.length) : 0, buyers: new Set(live.map(buyerOf).filter(Boolean)).size, list: live, paidList: paid };
 }
 function productRank(orders) {
   const m = new Map(); const series = new Map(); const kinds = {}; const pay = {};
   const add = (key, name, k, qty, amount, unit, photo) => { const x = m.get(key) || { name, kind: k, qty: 0, amount: 0, orders: 0, unit, photo }; x.qty += qty; x.amount += amount; x.orders += 1; if (!x.photo && photo) x.photo = photo; m.set(key, x); };
   for (const o of orders) {
-    const pm = o.payment?.method || 'other'; (pay[pm] ||= { n: 0, amount: 0 }); pay[pm].n++; pay[pm].amount += int(o.total);
+    const pm = o.payment?.method || 'other'; (pay[pm] ||= { n: 0, amount: 0 }); pay[pm].n++; pay[pm].amount += netOrder(o);
     for (const l of o.lines || []) {
       const amount = int(l.subtotal, int(l.price) * int(l.qty)); const k = LINE_KIND(l);
       (kinds[k] ||= { qty: 0, amount: 0 }); kinds[k].amount += amount; kinds[k].qty += l.qty;
@@ -1315,13 +1518,13 @@ async function marketingStats(ym) {
   const lastSame = { sales: strip(salesOf(orders, pm, sameUntil)), traffic: trafficOf(prevPerDay.slice(0, partial ? sameN : pdays.length).flat()), days: partial ? sameN : pdays.length, partial };
   lastSame.conversion = lastSame.traffic.visits ? lastSame.traffic.ordered / lastSame.traffic.visits : 0;
   const daily = days.map((d, i) => { const os = sales.list.filter((o) => twDayOf(o.createdAt) === d);
-    return { day: d, visits: perDay[i].length, orders: os.length, amount: os.reduce((a, o) => a + int(o.total), 0), paid: os.filter((o) => o.payment?.status === 'paid').reduce((a, o) => a + int(o.total), 0) }; });
+    return { day: d, visits: perDay[i].length, orders: os.length, amount: os.reduce((a, o) => a + netOrder(o), 0), paid: os.filter(o => o.payment?.status === 'paid').reduce((a, o) => a + netOrder(o), 0) }; });
   // 幾點、星期幾最多人來逛（台灣時間）：發 IG、LINE 推播挑這個時間
   const heat = Array.from({ length: 7 }, () => Array(24).fill(0));
   for (const v of visits) { const t = new Date(twMs(v.firstAt || v.lastAt)); heat[t.getUTCDay()][t.getUTCHours()]++; }
   // 造型餅乾系列：幾次打開看 → 幾次加購 → 賣幾片
   const seriesName = new Map(seriesOf(settings).map((x) => [x.id, x.name])); const prodSeries = new Map(products.filter((p) => p.category === 'cookie').map((p) => [p.id, p.series]));
-  const rank = productRank(sales.list); const soldBy = new Map(rank.series.map((x) => [x.name, x]));
+  const rank = productRank(sales.list.filter(o => o.payment?.status !== 'refunded')); const soldBy = new Map(rank.series.map((x) => [x.name, x]));
   const interest = new Map(); const bump = (sid, k) => { if (!seriesName.has(sid)) return; const x = interest.get(sid) || { id: sid, name: seriesName.get(sid), views: 0, carts: 0 }; x[k]++; interest.set(sid, x); };
   for (const v of visits) {
     new Set((v.items || []).filter((x) => x.startsWith('s:')).map((x) => x.slice(2))).forEach((sid) => bump(sid, 'views'));
@@ -1338,7 +1541,7 @@ async function marketingStats(ym) {
   const earlier = new Set(allOrders.filter((o) => !o.byShop && o.status !== 'cancelled').map(buyerOf).filter(Boolean));
   orders.filter((o) => !o.byShop && o.status !== 'cancelled' && o.createdAt && twMonthOf(o.createdAt) < ym).forEach((o) => earlier.add(buyerOf(o)));
   const buyers = new Map();
-  for (const o of sales.list) { const k = buyerOf(o); if (!k) continue; const x = buyers.get(k) || { name: o.contact?.name || o.user?.name || '', orders: 0, amount: 0, returning: earlier.has(k) }; x.orders++; x.amount += int(o.total); buyers.set(k, x); }
+  for (const o of sales.list) { const k = buyerOf(o); if (!k) continue; const x = buyers.get(k) || { name: o.contact?.name || o.user?.name || '', orders: 0, amount: 0, returning: earlier.has(k) }; x.orders++; x.amount += netOrder(o); buyers.set(k, x); }
   const bl = [...buyers.values()];
   const customers = { buyers: bl.length, returning: bl.filter((x) => x.returning).length, repeatThisMonth: bl.filter((x) => x.orders > 1).length,
     top: bl.sort((a, b) => b.amount - a.amount).slice(0, 5).map((x) => ({ name: x.name, orders: x.orders, amount: x.amount, returning: x.returning })) };
@@ -1405,7 +1608,7 @@ async function dailyDigest() {
   const titles = digestTitles(target, onTime, late, shippingReminderDays);
   const n = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫'];
   const item = (o, i, withDate) => {
-    const paid = o.payment?.status === 'paid' ? '已付款 ✓' : o.status === 'reported' ? '⚠️ 匯款待確認' : '⚠️ 還沒付款';
+    const paid = paymentReceipt(o) || (o.status === 'reported' ? '⚠️ 匯款待確認' : '⚠️ 還沒付款');
     return [`${n[i] || `(${i + 1})`} ${o.orderNo}　${o.contact?.name || ''}${withDate ? `　📅 ${twDay(o.date)}` : ''}`, `　${o.lines.map((l) => `${l.name}×${l.qty}`).join('、').slice(0, 90)}`, `　$${o.total}｜${paid}`, ''];
   };
   const lines = ['🔔 出貨提醒', ''];
@@ -1487,7 +1690,7 @@ async function route(event) {
         const o = await loadOrder(seg[1], event, b.t);
         const last5 = String(b.last5 ?? '').trim();
         if (!/^\d{5}$/.test(last5)) throw bad('請填帳號末五碼（5 個數字）');
-        if (o.payment?.status === 'paid' || o.status === 'cancelled') throw bad('這筆訂單不需要再回報匯款');
+        if (settled(o) || o.status === 'cancelled') throw bad('這筆訂單不需要再回報匯款');
         const fields = { payment: { ...o.payment, last5, reportedAt: new Date().toISOString() } };
         if (o.status === 'pending') fields.status = 'reported'; // customer says the money is sent; the shop still confirms it arrived
         const n = await setOrder(o.orderNo, fields, `客人回報已匯款，末五碼 ${last5}`, o);
@@ -1497,13 +1700,13 @@ async function route(event) {
       }
       if (method === 'POST' && seg[2] === 'pay') { // retry / switch payment
         const o = await loadOrder(seg[1], event, b.t);
-        if (o.payment?.status === 'paid' || o.status === 'cancelled') throw bad('這筆訂單不需要付款');
+        if (settled(o) || o.status === 'cancelled') throw bad('這筆訂單不需要付款');
         const settings = await getSettings();
         const m = b.method || o.payment.method;
         const viewer = await getUser(event).catch(() => null);
         if (!publicSettings(settings, isAdminOf(settings, viewer)).payments[m]) throw bad('這個付款方式目前不能用');
         const payment = { ...o.payment, method: m, deadline: m === 'transfer' ? addDays(twDate(), int(settings.transferDays, 2)) : o.payment.deadline };
-        const n = await setOrder(o.orderNo, { payment }, m !== o.payment.method ? `改用 ${PAY_LABEL[m]} 付款` : '重新付款');
+        const n = await setOrder(o.orderNo, { payment }, m !== o.payment.method ? `改用 ${PAY_LABEL[m]} 付款` : '重新付款', o);
         return json(200, { next: await startPayment(n, b.returnBase, b.inLine) });
       }
     }
@@ -1612,10 +1815,28 @@ async function route(event) {
           await put({ ...settings, pk: 'SETTINGS', sk: 'main' });
         }
       }
+      if (seg[1] === 'ecpay' && seg[2]) {
+        if (seg.length === 4 && seg[3] === 'refund' && method === 'POST') {
+          if (!OWNER_IDS.has(me.sub)) throw new HttpError(403, '只有最大管理員可以辦理退款');
+          const n = await refundCard(await get('ORDER', seg[2]), parseBody(event), me.sub);
+          return json(200, { order: await withPhotos(adminOrder(n)), notification: n.notificationResult });
+        }
+        if (seg.length === 3 && method === 'GET') {
+          const o = await get('ORDER', seg[2]); cardOrder(o);
+          const detail = await cardDetail(o);
+          if (detail.available && !o.payment.creditId && !o.payment.refundPending) {
+            // Cache the verified legacy authorization ID: TradeNoAio permits only one download per minute.
+            const card = pick(detail, ['creditId', 'card4', 'card6', 'authCode', 'authorized', 'fullOnly']);
+            try { await writeCardPayment(o, { ...o.payment, ...card }); } catch (e) { if (e.status !== 409) throw e; }
+          }
+          return json(200, { detail, canRefund: OWNER_IDS.has(me.sub) });
+        }
+      }
       if (method === 'GET' && path === '/admin/orders') {
         const q = new URLSearchParams(event.rawQueryString || '');
         let orders = await queryAll({ KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': 'ORDER' }, ScanIndexForward: false });
-        if (q.get('status')) orders = orders.filter((o) => o.status === q.get('status'));
+        const status = q.get('status');
+        if (status) orders = orders.filter(o => status === 'refunded' ? o.payment?.status === 'refunded' : o.status === status && !(status === 'paid' && o.payment?.status === 'refunded'));
         return json(200, { orders: await withPhotos(orders.map(adminOrder)), statuses: STATUS, canDeleteReal: OWNER_IDS.has(me.sub) });
       }
       if (method === 'PATCH' && seg[1] === 'orders' && seg[2]) {
@@ -1625,13 +1846,14 @@ async function route(event) {
         const fields = {}; const notes = [];
         // money first: an unpaid order only moves to 已付款 / 製作中 / 已出貨 / 已完成 when the shop explicitly confirms the payment arrived
         const AFTER_PAY = ['paid', 'making', 'shipped', 'done'];
-        if (AFTER_PAY.includes(b.status) && b.status !== o.status && o.payment?.status !== 'paid' && !b.markPaid) {
+        if (AFTER_PAY.includes(b.status) && b.status !== o.status && !settled(o) && !b.markPaid) {
           throw bad('這筆還沒確認收款。請先到網銀確認錢已入帳，再按「確認已收到款項」。');
         }
         if (b.status && Object.hasOwn(STATUS, b.status) && b.status !== o.status) {
           fields.status = b.status; notes.push(`狀態 → ${STATUS[b.status]}`);
         }
-        if (b.markPaid && o.payment?.status !== 'paid') {
+        if (o.payment?.status === 'refunded' && (b.markPaid || (b.status === 'paid' && b.status !== o.status))) throw bad('已退款的訂單不能重新確認收款');
+        if (b.markPaid && !settled(o)) {
           fields.payment = { ...o.payment, status: 'paid', paidAt: new Date().toISOString(), confirmedBy: 'admin' };
           if (['pending', 'reported'].includes(fields.status || o.status)) fields.status = 'paid';
           notes.push('管理員確認已收款');
@@ -1658,10 +1880,14 @@ async function route(event) {
         if (!o.byShop) {
           if (!OWNER_IDS.has(me.sub)) throw new HttpError(403, '客人的訂單只有最大管理員可以刪除；請改成「已取消」');
           if (o.status !== 'cancelled') throw bad('要先把訂單改成「已取消」才能刪除');
-          if (o.payment?.status === 'paid') throw bad('這筆訂單收過款，不能刪除（保留付款紀錄）');
+          if (settled(o)) throw bad('這筆訂單收過款，不能刪除（保留付款紀錄）');
         }
+        if (o.payment?.refundPending) throw bad('退款處理中，不能刪除訂單');
+        await ddb.send(new DeleteCommand({ TableName: TABLE, Key: { pk: 'ORDER', sk: o.orderNo },
+          ConditionExpression: '#s = :s AND ' + (o.payment ? '#p = :p' : 'attribute_not_exists(#p)'),
+          ExpressionAttributeNames: { '#s': 'status', '#p': 'payment' }, ExpressionAttributeValues: { ':s': o.status, ':p': o.payment },
+        })).catch(e => { if (e.name === 'ConditionalCheckFailedException') throw new HttpError(409, '訂單已更新，請重新整理'); throw e; });
         if (o.status !== 'cancelled') await releaseDateSlot(o.date);
-        await del('ORDER', o.orderNo);
         return json(200, { ok: true });
       }
       if (method === 'GET' && path === '/admin/stats') { // 行銷
