@@ -71,17 +71,64 @@
 
   function added(msg) { NTC.toast(msg); NTC.refreshCart(); }
 
-  // ---- simple products (馬林糖 jars)
+  const productMoney = (p, amount) => (p.category === 'topup' ? 'NT' : '') + money(amount);
+
+  // Plain catalog cards used by the category and custom-order pages.
+  NTC.renderProductList = (grid, products) => {
+    grid.innerHTML = products.map((p) => `<li><button type="button" class="cat-card${p.soldOut ? ' sold' : ''}" data-id="${esc(p.id)}"
+      aria-label="${esc(`${p.name} ${productMoney(p, p.price)}／${p.unit}${p.soldOut ? '（售完）' : ''}`)}">
+      <span class="cat-ph">${p.photo ? `<img src="${esc(asset(p.photo))}" alt="" loading="lazy">` : ''}</span>
+      <span class="cat-nm">${esc(p.name)}</span>
+      <span class="cat-pr">${productMoney(p, p.price)}<small> / ${esc(p.unit)}</small></span>
+      ${p.soldOut ? '<span class="cat-so"><span>售完</span></span>' : ''}<span class="cat-qty" hidden></span></button></li>`).join('');
+    const cards = grid.querySelectorAll('.cat-card');
+    cards.forEach((card, i) => card.addEventListener('click', () => {
+      const p = products[i];
+      if (p.soldOut) return NTC.toast(`「${p.name}」目前售完，下次請早 ♡`);
+      NTC.openProduct(p);
+    }));
+    const badges = () => cards.forEach((card) => {
+      const qty = NTC.cart.qtyOf(card.dataset.id);
+      const badge = card.querySelector('.cat-qty');
+      badge.hidden = !qty;
+      badge.textContent = qty ? `×${qty}` : '';
+    });
+    badges();
+    document.addEventListener('ntc:cart', badges);
+  };
+
+  // ---- simple products
   NTC.openProduct = (p) => {
+    const topup = p.category === 'topup';
     const { el, close } = NTC.sheet(`
       <div class="hero"><img src="${esc(asset(p.photo || p.card))}" alt="">
-        <div><h2>${esc(p.name)}</h2><div class="price">${money(p.price)} <small>/ ${esc(p.unit || '罐')}</small></div>${p.desc ? `<p class="sub" style="margin:8px 0 0">${esc(p.desc)}</p>` : ''}</div></div>
-      <div class="row" style="margin:6px 0 16px"><span style="font-weight:700">數量</span><span class="sp"></span><div class="qty"></div></div>
-      <button class="btn block add">加入購物車・<span class="tt"></span></button>`);
+        <div><h2>${esc(p.name)}</h2><div class="price">${productMoney(p, p.price)} <small>/ ${esc(p.unit || '罐')}</small></div>${p.desc ? `<p class="sub" style="margin:8px 0 0">${esc(p.desc)}</p>` : ''}</div></div>
+      <form>
+        ${topup ? `<p class="sub" id="topup-note">請先在 <a href="${esc(NTC.chatUrl('您好，我想確認補差額的金額'))}">LINE</a> 跟店家確認金額，數量填差額（例如差 150 元就填 150）。<strong>未經確認請勿直接下單。</strong></p>
+          <label class="field"><span>補差額數量</span><input type="number" inputmode="numeric" min="1" max="${NTC.topupMax}" step="1" placeholder="例如 150" aria-describedby="topup-note" required></label>`
+          : '<div class="row" style="margin:6px 0 16px"><span style="font-weight:700">數量</span><span class="sp"></span><div class="qty"></div></div>'}
+        <button type="submit" class="btn block add">加入購物車<span class="tt"></span></button>
+      </form>`);
     const tt = el.querySelector('.tt');
-    const st = NTC.stepper(el.querySelector('.qty'), { value: 1, onChange: (v) => (tt.textContent = money(v * p.price)) });
-    tt.textContent = money(p.price);
-    el.querySelector('.add').onclick = () => { NTC.cart.add({ type: 'product', productId: p.id, qty: st.value }); close(); added(`已加入 ${p.name} ×${st.value}`); };
+    const showTotal = (qty) => { tt.textContent = qty ? '・' + productMoney(p, qty * p.price) : ''; };
+    const input = el.querySelector('input');
+    let stepper;
+    if (topup) {
+      input.oninput = () => showTotal(input.validity.valid ? input.valueAsNumber : 0);
+    } else {
+      stepper = NTC.stepper(el.querySelector('.qty'), { value: 1, onChange: showTotal });
+      showTotal(stepper.value);
+    }
+    el.querySelector('form').onsubmit = (event) => {
+      event.preventDefault();
+      if (topup && !input.reportValidity()) return;
+      const qty = topup ? input.valueAsNumber : stepper.value;
+      if (topup && NTC.cart.qtyOf(p.id) + qty > NTC.topupMax) return NTC.toast('購物車內的補差額最多 99999 單位');
+      el.querySelector('.add').disabled = true;
+      NTC.cart.add({ type: 'product', productId: p.id, qty });
+      close();
+      added(topup ? `已加入補差額 ${money(qty)}` : `已加入 ${p.name} ×${qty}`);
+    };
   };
 
   // ---- 可麗露 single-flavour box

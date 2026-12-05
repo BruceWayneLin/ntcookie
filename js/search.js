@@ -24,6 +24,7 @@
       if (p.category === 'cookie') continue; // 在上面的系列裡
       else if (p.category === 'canele') { if (!keys.has('canele')) continue; sub = '可麗露・單一口味禮盒'; href = 'canele.html'; }
       else if (p.category === 'meringue') { if (!keys.has('meringue')) continue; const bag = p.unit === '包'; sub = `馬林糖一口酥・${bag ? '大包裝' : '小罐'}`; href = bag ? 'meringue-bags.html' : 'meringue.html'; }
+      else if (p.category === 'topup') { if (!keys.has('custom') || p.id !== 'custom-topup') continue; sub = '客製專區・一元專區・補差額'; href = 'custom.html#custom-products'; }
       else { const k = cats.get(p.category); if (!k || !keys.has(`c-${k.id}`)) continue; sub = k.name; href = `category.html?c=${encodeURIComponent(k.id)}`; }
       rows.push({ name: p.name, sub, photo: p.photo || p.card, lo: p.price, hi: p.price, soldOut: p.soldOut, href, kw: `${p.keywords || ''} ${p.desc || ''}` });
     }
