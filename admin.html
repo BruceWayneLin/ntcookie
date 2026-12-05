@@ -14,11 +14,17 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=1125b">
 <link rel="stylesheet" href="css/shop-tiles.css?v=1011">
-<link rel="stylesheet" href="css/admin-mkt.css?v=1205a">
+<link rel="stylesheet" href="css/admin-mkt.css?v=1206b">
 <style>
   :root { --page: 760px; }
   .tabs { position: sticky; top: 63px; z-index: 20; display: flex; gap: 6px; max-width: var(--page); margin: 0 auto; padding: 8px 14px; background: rgba(248, 237, 231, .96); }
   .tabs button { flex: 1; border: 0; border-radius: 12px; padding: 10px 0; background: #fff; font: 800 15px var(--serif); letter-spacing: .1em; color: var(--ink2); cursor: pointer; }
+  .ec-table { overflow-x: auto; margin: 12px 0; }
+  .ec-table table { border-collapse: collapse; font-size: 14px; white-space: nowrap; }
+  .ec-table th, .ec-table td { padding: 7px 10px; text-align: left; border-bottom: 1px solid #ead7cc; }
+  .ec-table tfoot, .card-block summary { font-weight: 700; }
+  .card-block summary { cursor: pointer; }
+  .card-detail .kv { overflow-wrap: anywhere; }
   .tabs button.on { background: var(--brown); color: #fff; }
   .ord { display: block; width: 100%; text-align: left; border: 1px solid #f1e2d9; background: var(--card); border-radius: 16px; padding: 12px 14px; margin: 0 0 10px; cursor: pointer; }
   .ord .top { display: flex; align-items: center; gap: 8px; }
@@ -268,16 +274,16 @@
   <h1>店家後台</h1>
   <button class="circle-btn" id="reload" aria-label="重新整理"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button>
 </header>
-<nav class="tabs" id="tabs" hidden><button data-t="orders" class="on">訂單</button><button data-t="inq">客製</button><button data-t="products">商品</button><button data-t="mkt">行銷</button><button data-t="site">網站</button><button data-t="settings">設定</button></nav>
+<nav class="tabs" id="tabs" hidden><button data-t="orders" class="on">訂單</button><button data-t="inq">客製</button><button data-t="products">商品</button><button data-t="mkt">行銷</button><button data-t="statement" aria-label="信用卡對帳">對帳</button><button data-t="site">網站</button><button data-t="settings">設定</button></nav>
 <div class="shopbar" id="shopbar" hidden></div>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <p class="note" id="ver" style="text-align:center;margin:0 0 24px;color:var(--muted)"></p>
-<script src="js/config.js?v=1206t"></script>
-<script src="js/app.js?v=1206t"></script>
+<script src="js/config.js?v=1206b"></script>
+<script src="js/app.js?v=1206b"></script>
 <script src="js/shop-tiles.js?v=1123k"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
-<script src="js/admin-mkt.js?v=1205a"></script>
+<script src="js/admin-mkt.js?v=1206a"></script>
 <script>
 (async function () {
   const { $, esc, money, asset } = NTC;
@@ -431,6 +437,7 @@
     if (tab === 'orders') return renderOrders();
     if (tab === 'inq') { if (!inqs) { app.innerHTML = '<div class="spinner"></div>'; await loadInqs(); } return renderInqs(); }
     if (tab === 'mkt') return renderMkt();
+    if (tab === 'statement') return renderStatement();
     if (tab === 'site') { if (!settings) { app.innerHTML = '<div class="spinner"></div>'; await loadSettings(); } return renderSite(); }
     if (tab === 'products') { if (!products.length || !settings) { app.innerHTML = '<div class="spinner"></div>'; if (!products.length) products = (await NTC.api('/admin/products')).products; if (!settings) await loadSettings(); } return renderProducts(); }
     if (!settings) { app.innerHTML = '<div class="spinner"></div>'; await loadSettings(); }
@@ -440,24 +447,115 @@
   // ================= 行銷（11-30）：js/admin-mkt.js =================
   const renderMkt = () => NTC.mkt.render(app, () => tab === 'mkt');
 
+  function wireCardDetails(box, o, saved) {
+    const url = '/admin/ecpay/' + encodeURIComponent(o.orderNo);
+    const content = box.querySelector('.card-detail');
+    const actionLabel = { R: '退刷', N: '放棄授權', E: '取消關帳', 'E+N': '取消關帳並放棄授權' };
+    const when = at => new Date(at).toLocaleString('zh-TW', { hour12: false });
+    let busy = false;
+    async function load() {
+      if (busy) return;
+      busy = true; content.textContent = '正在查詢綠界…';
+      try {
+        const { detail: d, canRefund } = await NTC.api(url);
+        const field = (label, v) => `<dt>${label}</dt><dd>${esc(v || '未提供')}</dd>`;
+        content.innerHTML = `<dl class="kv"><dt>綠界交易編號</dt><dd>${esc(d.tradeNo || '未提供')} ${d.tradeNo ? '<button class="chip" data-copy>複製</button>' : ''}</dd>
+          ${field('特店交易編號', d.merchantTradeNo)}${field('卡號前六碼', d.card6)}${field('卡號末四碼', d.card4)}
+          ${field('交易金額', d.tradeAmount && money(d.tradeAmount))}${field('授權碼', d.authCode)}${field('授權金額', d.authorized && money(d.authorized))}${field('綠界狀態', d.status)}
+          ${field('累計退款', money(d.refunded))}${field('剩餘可退', d.available ? money(d.remaining) : '待綠界確認')}</dl>
+          ${d.warnings.map(w => `<p class="err">${esc(w)}</p>`).join('')}
+          ${d.records.length ? `<p><b>綠界關帳紀錄</b></p><ul>${d.records.map(r => `<li>${esc(r.at)}　${esc(r.status)}　${money(r.amount)}</li>`).join('')}</ul>` : ''}
+          <p><b>後台退款紀錄</b></p>${d.refunds.length ? `<ul>${d.refunds.map(r => `<li>${esc(when(r.at))}　${esc(actionLabel[r.action] || r.action)}　${money(r.amount)}</li>`).join('')}</ul>` : '<p class="note">尚無退款紀錄</p>'}
+          ${d.pending ? `<p class="err">${esc(actionLabel[d.pending.action])} ${money(d.pending.amount)} 處理中，請查核綠界結果。</p>` : ''}
+          ${canRefund && (d.pending || o.payment.status === 'paid') ? `${d.pending ? '' : `<label class="field"><span>退款金額（元）</span><input inputmode="numeric" data-amount value="${d.remaining}" ${d.canRefund ? '' : 'disabled'}></label>`}
+            <button class="btn small" data-refund ${d.canRefund || d.pending ? '' : 'disabled'}>${d.pending ? '查核上次退款' : '退款'}</button>` : ''}
+          <button class="btn ghost small" data-reload>重新查詢</button><p class="err" role="status" data-error></p>`;
+        const copy = content.querySelector('[data-copy]');
+        if (copy) copy.onclick = async () => { try { await navigator.clipboard.writeText(d.tradeNo); NTC.toast('已複製綠界交易編號'); } catch { prompt('綠界交易編號', d.tradeNo); } };
+        content.querySelector('[data-reload]').onclick = load;
+        const refund = content.querySelector('[data-refund]');
+        if (refund) refund.onclick = async () => {
+          if (busy) return;
+          const amount = d.pending?.amount ?? Number(content.querySelector('[data-amount]').value);
+          const error = content.querySelector('[data-error]');
+          if (!d.pending && (!Number.isSafeInteger(amount) || amount <= 0 || amount > d.remaining)) { error.textContent = '請輸入剩餘可退範圍內的正整數'; return; }
+          if (!d.pending && amount !== o.total && ['已授權', '操作取消'].includes(d.status)) { error.textContent = '部分退款請在綠界晚間關帳後辦理'; return; }
+          if (!confirm(`${o.orderNo}\n${d.pending ? '查核並完成上次退款' : '確定辦理信用卡退款'} ${money(amount)}？`)) return;
+          busy = true; refund.disabled = true; error.textContent = '正在核對綠界，請稍候…';
+          try {
+            const r = await NTC.api(url + '/refund', { method: 'POST', body: { amount, expectedRefunded: d.refunded, id: d.pending?.id || crypto.randomUUID() } });
+            await saved(r.order);
+            const notice = { accepted: '，LINE 已受理通知', unlinked: '，客人尚未連結 LINE', unconfirmed: '，LINE 通知待確認' };
+            NTC.toast('退款已完成' + (notice[r.notification] || ''), 4500);
+          } catch (e) { error.textContent = e.message + '。請重新查詢明細。'; }
+          finally { busy = false; }
+        };
+      } catch (e) { content.innerHTML = `<p class="err">${esc(e.message)}</p><button class="btn ghost small">重新查詢</button>`; content.querySelector('button').onclick = load; }
+      finally { busy = false; }
+    }
+    box.ontoggle = () => { if (box.open && !content.hasChildNodes()) load(); };
+  }
+
+  function renderStatement() {
+    const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0,10);
+    app.innerHTML = `<section class="panel"><h2>信用卡對帳</h2><p class="note">依付款日列出收款，依綠界撥款入帳日列出退刷。每次最多查詢 31 天。</p>
+      <form class="row" style="flex-wrap:wrap" id="ec-range"><label>從 <input aria-label="開始日期" type="date" name="start" value="${today.slice(0,7)}-01" max="${today}" required></label>
+      <label>至 <input aria-label="結束日期" type="date" name="end" value="${today}" max="${today}" required></label><button class="btn small">查詢</button></form></section>
+      <section class="panel" id="ec-result" aria-live="polite" hidden></section>`;
+    const result = $('#ec-result'), form = $('#ec-range');
+    form.onsubmit = async e => {
+      e.preventDefault(); const submit = form.querySelector('button'); if (submit.disabled) return;
+      const params = new URLSearchParams(new FormData(form));
+      const start = params.get('start'), end = params.get('end');
+      result.hidden = false;
+      if (start > end || Date.parse(end) - Date.parse(start) > 30 * 86400e3) {
+        result.textContent = '請選擇今天以前、最多 31 天的有效日期範圍'; return;
+      }
+      submit.disabled = true; result.textContent = '正在查詢綠界對帳檔…';
+      try {
+        const s = await NTC.api('/admin/ecpay/statement?' + params);
+        const columns = ['日期','類型','訂單編號','特店交易編號','綠界交易編號','金額','手續費','淨額','撥款日','撥款狀態'];
+        const entries = s.rows.map(r => [r.date, r.kind, r.orderNo || '未配對', r.ref, r.trade, r.amount, r.fee, r.net, r.payoutDate, r.payoutStatus]);
+        const total = [s.complete ? '合計' : '已取得資料小計','','','','',s.totals.amount,s.totals.fee,s.totals.net,'',''];
+        const cells = row => row.map((v,i) => `<td>${v == null || v === '' ? '—' : i >= 5 && i <= 7 ? money(v) : esc(v)}</td>`).join('');
+        result.innerHTML = `<h2>${esc(s.start)} ～ ${esc(s.end)}</h2>${s.warnings.map(w => `<p class="err">${esc(w)}</p>`).join('')}
+          ${s.missing === null ? '<p>付款檔無法核對，未比對店內訂單。</p>' : s.missing.length ? `<p class="err">店內已收款，綠界付款檔未列出：</p><ul>${s.missing.map(o => `<li>${esc(o.orderNo)}　${money(o.amount)}</li>`).join('')}</ul>` : ''}
+          <div class="ec-table"><table><thead><tr>${columns.map(c => `<th>${c}</th>`).join('')}</tr></thead>
+          <tbody>${entries.map(row => `<tr>${cells(row)}</tr>`).join('') || '<tr><td colspan="10">此範圍未取得交易紀錄</td></tr>'}</tbody>
+          <tfoot><tr>${cells(total)}</tr></tfoot></table></div><button class="btn ghost small" data-csv>下載 CSV</button>`;
+        result.querySelector('[data-csv]').onclick = () => {
+          const records = [columns, ...entries, total, ...(s.missing || []).map(o => ['', '付款檔缺漏', o.orderNo, '', '', o.amount]),
+            ...s.warnings.map(w => ['查詢警示', w])];
+          const quote = v => { let t = String(v ?? ''); if (typeof v === 'string' && /^[\s]*[=+@-]/.test(t)) t = "'" + t; return '"' + t.replaceAll('"','""') + '"'; };
+          const data = '\uFEFF' + records.map(row => row.map(quote).join(',')).join('\r\n');
+          const url = URL.createObjectURL(new Blob([data], { type: 'text/csv;charset=utf-8' }));
+          const a = document.createElement('a'); a.href = url; a.download = `信用卡對帳_${s.start}_${s.end}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+        };
+      } catch (err) { result.textContent = err.message; }
+      finally { submit.disabled = false; }
+    };
+  }
+
   // ================= 訂單 =================
-  const isOpen = (o) => !['done', 'cancelled'].includes(o.status);
+  const isOpen = (o) => !['done', 'cancelled'].includes(o.status) && !(o.status === 'paid' && o.payment.status === 'refunded');
+  const refundBadge = p => p.status === 'refunded' ? '已全額退款' : p.refunded ? '已退 ' + money(p.refunded) : '';
+  const matchesOrderFilter = (o,k) => k === 'refunds' ? !!refundBadge(o.payment) : o.status === k && !(k === 'paid' && o.payment.status === 'refunded');
   function renderOrders() {
     const counts = { open: orders.filter(isOpen).length, all: orders.length };
-    Object.keys(statuses).forEach((k) => (counts[k] = orders.filter((o) => o.status === k).length));
-    let list = filter === 'all' ? orders : filter === 'open' ? orders.filter(isOpen) : orders.filter((o) => o.status === filter);
+    [...Object.keys(statuses), 'refunds'].forEach(k => counts[k] = orders.filter(o => matchesOrderFilter(o,k)).length);
+    let list = filter === 'all' ? orders : filter === 'open' ? orders.filter(isOpen) : orders.filter(o => matchesOrderFilter(o,filter));
     if (sortBy === 'date') list = [...list].sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.orderNo.localeCompare(b.orderNo));
     else if (filter === 'open') list = [...list.filter((o) => o.status === 'reported'), ...list.filter((o) => o.status !== 'reported')]; // transfers waiting to be confirmed come first
     const chip = (k, t) => `<button class="${filter === k ? 'on' : ''}" data-f="${k}">${t} ${counts[k] || 0}</button>`;
     paintTabs();
     app.innerHTML = `
-      <div class="statusbar one" style="margin-bottom:10px">${chip('open', '處理中')}${Object.entries(statuses).filter(([k]) => counts[k] || filter === k).map(([k, t]) => chip(k, t)).join('')}${chip('all', '全部')}</div>
+      <div class="statusbar one" style="margin-bottom:10px">${chip('open', '處理中')}${Object.entries(statuses).filter(([k]) => counts[k] || filter === k).map(([k, t]) => chip(k, t)).join('')}${counts.refunds || filter === 'refunds' ? chip('refunds','退款') : ''}${chip('all', '全部')}</div>
       <div class="row" style="margin-bottom:10px"><span class="note">${list.length} 筆</span><span class="sp"></span>
         <div class="statusbar"><button data-s="created" class="${sortBy === 'created' ? 'on' : ''}">依下單時間</button><button data-s="date" class="${sortBy === 'date' ? 'on' : ''}">依出貨日期</button></div></div>
       ${list.map((o) => `<button class="ord${o.status === 'reported' ? ' needs' : ''}" data-no="${esc(o.orderNo)}">
         <div class="top"><b>${esc(o.orderNo)}</b><span class="status-pill ${esc(o.status)}">${esc(o.statusLabel)}</span>${o.byShop ? '<span class="flag" style="background:#e2ecf7;color:#2d5785">店家測試單</span>' : ''}<span class="sp"></span><span class="amt">${money(o.total)}</span></div>
         <div class="mid">${o.date ? '📅 ' + NTC.fmtDate(o.date) : '無需配送'}　👤 ${esc(o.contact.name)}　${esc(PAY[o.payment.method] || '')}
-          ${o.payment.status === 'paid' ? '<span class="flag ok">已收款</span>' : o.payment.last5 ? `<span class="flag">回報末五碼 ${esc(o.payment.last5)}</span>` : '<span class="flag">未付款</span>'}
+          ${refundBadge(o.payment) ? `<span class="flag">${refundBadge(o.payment)}</span>` : o.payment.status === 'paid' ? '<span class="flag ok">已收款</span>' : o.payment.last5 ? `<span class="flag">回報末五碼 ${esc(o.payment.last5)}</span>` : '<span class="flag">未付款</span>'}
           ${o.statusLineLinked === false ? `<span class="flag${o.shippingLineLinked ? '' : ' line-unlinked'}">${o.shippingLineLinked ? 'LINE 僅通知出貨' : '未連結 LINE・無法通知'}</span>` : ''}${o.lineUnconfirmed ? '<span class="flag">LINE 通知待確認</span>' : ''}<br>
           ${esc(o.lines.map((l) => l.line === 'topup' ? `補差額 ${money(l.subtotal)}` : `${l.name}×${l.qty}`).join('、'))}${o.note ? `<br>💬 ${esc(o.note.slice(0, 60))}` : ''}</div>${o.status === 'reported' ? `<span class="todo">👉 客人說已匯款${o.payment.last5 ? `（末五碼 ${esc(o.payment.last5)}）` : ''}，核對後點進來按「確認已收到款項」</span>` : ''}</button>`).join('') || '<p class="empty note">沒有訂單</p>'}`;
     app.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; renderOrders(); }));
@@ -479,19 +577,20 @@
       <dl class="kv" style="margin-bottom:12px"><dt>配送日期</dt><dd>${o.lines.every((l) => l.temp === 'none') ? '無需配送' : `${NTC.fmtDate(o.date)} <input type="date" id="o-date" value="${esc(o.date)}" style="margin-left:6px;border:1px solid #e6d2c6;border-radius:8px;padding:2px 4px">`}</dd>
         <dt>收件人</dt><dd>${esc(o.contact.name)}</dd><dt>手機</dt><dd><a href="tel:${esc(o.contact.phone)}">${esc(o.contact.phone)}</a></dd><dt>地址</dt><dd>${esc(o.contact.address)}</dd>
         <dt>客人備註</dt><dd style="white-space:pre-wrap;font-weight:500">${o.note ? esc(o.note) : '<span class="muted">（無）</span>'}</dd>
-        <dt>付款</dt><dd>${esc(PAY[p.method] || '')}・${p.status === 'paid' ? `<span class="flag ok">已收款 ${new Date(p.paidAt).toLocaleString('zh-TW', { hour12: false })}</span>` : '<span class="flag">未收款</span>'}
+        <dt>付款</dt><dd>${esc(PAY[p.method] || '')}・${refundBadge(p) ? `<span class="flag">${refundBadge(p)}</span>` : p.status === 'paid' ? `<span class="flag ok">已收款 ${new Date(p.paidAt).toLocaleString('zh-TW', { hour12: false })}</span>` : '<span class="flag">未收款</span>'}
           ${p.last5 ? `<br>客人回報末五碼 <b>${esc(p.last5)}</b>` : ''}${p.info ? `<br>${p.info.kind === 'atm' ? `ATM ${esc(p.info.bankCode)}-${esc(p.info.account)}` : `超商代碼 ${esc(p.info.code)}`}` : ''}
           ${p.simulated ? '<br><span class="flag">測試環境模擬付款</span>' : ''}</dd></dl>
-      ${p.status !== 'paid' && o.status !== 'cancelled' ? `${o.status === 'reported' ? `<div class="note" style="margin:0 0 8px;padding:10px 12px;border-radius:12px;background:#eef4fb">客人說<b>已經匯款</b>（末五碼 <b>${esc(p.last5 || '')}</b>）。請先到網銀確認真的收到 <b>${money(o.total)}</b>，再按下面的按鈕。</div>` : ''}<button class="btn block" id="o-paid" style="margin-bottom:12px">確認已收到款項</button>` : ''}
+      ${p.method === 'ecpay' && (!p.type || /^Credit_/.test(p.type)) && ['paid','refunded'].includes(p.status) ? '<details class="panel card-block"><summary>綠界明細</summary><div class="card-detail"></div></details>' : ''}
+      ${!['paid','refunded'].includes(p.status) && o.status !== 'cancelled' ? `${o.status === 'reported' ? `<div class="note" style="margin:0 0 8px;padding:10px 12px;border-radius:12px;background:#eef4fb">客人說<b>已經匯款</b>（末五碼 <b>${esc(p.last5 || '')}</b>）。請先到網銀確認真的收到 <b>${money(o.total)}</b>，再按下面的按鈕。</div>` : ''}<button class="btn block" id="o-paid" style="margin-bottom:12px">確認已收到款項</button>` : ''}
       <p style="font-weight:700;margin:0 0 6px">訂單狀態</p>
-      <div class="statusbar" id="o-status" style="margin-bottom:12px">${Object.entries(statuses).map(([k, t]) => `<button data-k="${k}" class="${k === o.status ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="statusbar" id="o-status" style="margin-bottom:12px">${Object.entries(statuses).map(([k, t]) => `<button data-k="${k}" class="${k === o.status ? 'on' : ''}" ${k === 'paid' && p.status === 'refunded' ? 'disabled' : ''}>${k === 'paid' && p.status === 'refunded' ? '已退款' : t}</button>`).join('')}</div>
       <label class="field"><span>給客人看的留言（顯示在客人的訂單頁）</span><input id="o-msg" value="${esc(o.adminMessage)}" maxlength="500" placeholder="例如：已出貨，黑貓單號 1234-5678-9012"></label>
       <label class="field"><span>內部備註（只有店家看得到）</span><textarea id="o-note" maxlength="1000">${esc(o.adminNote)}</textarea></label>
       <button class="btn block" id="o-save">儲存</button>
       <div class="row" style="gap:8px;margin-top:10px"><a class="btn ghost small" style="flex:1" href="order.html?no=${esc(o.orderNo)}&t=${esc(o.token)}" target="_blank">客人看到的頁面</a>
         <button class="btn ghost small" style="flex:1" id="o-copy">複製客人連結</button></div>
       ${o.byShop ? '<button class="btn ghost block small" id="o-del" style="margin-top:10px;color:var(--red)">刪除這張測試單</button>'
-        : canDeleteReal && o.status === 'cancelled' && p.status !== 'paid' ? '<button class="btn ghost block small" id="o-del" style="margin-top:10px;color:var(--red)">刪除這筆訂單（只有最大管理員看得到）</button>' : ''}
+        : canDeleteReal && o.status === 'cancelled' && !['paid','refunded'].includes(p.status) ? '<button class="btn ghost block small" id="o-del" style="margin-top:10px;color:var(--red)">刪除這筆訂單（只有最大管理員看得到）</button>' : ''}
       ${(() => {
         const digits = (v) => String(v || '').replace(/\D/g, '');
         const same = orders.filter((x) => x.orderNo !== o.orderNo && ((o.user && x.user && x.user.sub === o.user.sub) || (digits(o.contact.phone).length >= 8 && digits(x.contact.phone) === digits(o.contact.phone))));
@@ -500,6 +599,12 @@
       <p style="font-weight:700;margin:14px 0 6px">紀錄</p><div class="hist">${(o.history || []).map((h) => `${new Date(h.at).toLocaleString('zh-TW', { hour12: false })}　${esc(h.note)}${receipts[h.notification] ? `（${receipts[h.notification]}）` : ''}`).join('<br>')}</div>`);
     el.querySelectorAll('.o-th').forEach((b) => (b.onclick = () => { const l = o.lines[+b.dataset.big]; // 放大看這一項的照片
       NTC.sheet(`<h2>${esc(l.name)} × ${l.qty}</h2>${l.detail ? `<p class="sub">${esc(l.detail)}</p>` : ''}<img src="${esc(asset(l.photo))}" alt="" style="display:block;width:100%;border-radius:16px;background:#f3e4db">`).el.classList.add('big-sheet'); }));
+    const cardBlock = el.querySelector('.card-block');
+    if (cardBlock) wireCardDetails(cardBlock, o, order => {
+      orders = orders.map(x => x.orderNo === order.orderNo ? order : x);
+      if (el.isConnected) { close(); renderOrders(); }
+      NTC.mkt.reset();
+    });
     let status = o.status;
     el.querySelectorAll('#o-status button').forEach((b) => (b.onclick = () => { status = b.dataset.k; el.querySelectorAll('#o-status button').forEach((x) => x.classList.toggle('on', x === b)); }));
     const save = async (extra = {}) => {
@@ -508,7 +613,7 @@
         const body = { status, adminMessage: el.querySelector('#o-msg').value, adminNote: el.querySelector('#o-note').value, ...extra };
         const d = el.querySelector('#o-date')?.value; if (d && d !== o.date) body.date = d;
         if (body.status === 'cancelled' && o.status !== 'cancelled' && !confirm(`確定取消 ${o.orderNo}？`)) { NTC.loading(false); return; }
-        if (['paid', 'making', 'shipped', 'done'].includes(body.status) && body.status !== o.status && o.payment.status !== 'paid' && !body.markPaid) {
+        if (['paid', 'making', 'shipped', 'done'].includes(body.status) && body.status !== o.status && !['paid','refunded'].includes(o.payment.status) && !body.markPaid) {
           if (!confirm(moneyCheck())) { NTC.loading(false); return; }
           body.markPaid = true;
         }
@@ -553,7 +658,7 @@
     const list = inqFilter === 'all' ? inqs : inqFilter === 'open' ? inqs.filter(inqOpen) : inqs.filter((x) => x.status === inqFilter);
     const chip = (k, t) => `<button class="${inqFilter === k ? 'on' : ''}" data-f="${k}">${t} ${counts[k] || 0}</button>`;
     paintTabs();
-    app.innerHTML = `<div class="statusbar one" style="margin-bottom:10px">${chip('open', '進行中')}${Object.entries(inqStatuses).filter(([k]) => counts[k] || inqFilter === k).map(([k, t]) => chip(k, t)).join('')}${chip('all', '全部')}</div>
+    app.innerHTML = `<div class="statusbar one" style="margin-bottom:10px">${chip('open', '進行中')}${Object.entries(inqStatuses).filter(([k]) => counts[k] || inqFilter === k).map(([k, t]) => chip(k, t)).join('')}${counts.refunds || filter === 'refunds' ? chip('refunds','退款') : ''}${chip('all', '全部')}</div>
       <p class="note" style="margin:0 0 10px">客人在「客製造型餅乾」頁留言＋上傳參考照片。價格和細節請在 LINE 官方帳號的聊天室跟客人談，談好再到這裡改狀態。</p>
       ${list.map((x) => `<button class="ord" data-q="${esc(x.no)}"><div class="top"><b>${esc(x.no)}</b><span class="status-pill ${x.status === 'confirmed' ? 'done' : x.status === 'declined' ? 'cancelled' : 'pending'}">${esc(inqStatuses[x.status] || x.status)}</span><span class="sp"></span><span class="amt">${x.quote ? money(x.quote) : ''}</span></div>
         <div class="mid">🎨 ${esc(x.purpose)}${x.date ? `　📅 ${NTC.fmtDate(x.date)}` : ''}${x.qty ? `　約 ${x.qty} 片` : ''}　👤 ${esc(x.contact.name)}（LINE：${esc(x.user?.name || '')}）<br>${esc(x.design.slice(0, 70))}${x.photos.length ? `<br>🖼 參考照片 ${x.photos.length} 張` : ''}</div></button>`).join('') || '<p class="empty note">沒有客製詢問</p>'}`;

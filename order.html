@@ -34,8 +34,8 @@
 </header>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <button type="button" class="nt-back" onclick="if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back(); else location.href = 'orders.html'"><i aria-hidden="true"></i>返回上一頁</button>
-<script src="js/config.js?v=1206t"></script>
-<script src="js/app.js?v=1206t"></script>
+<script src="js/config.js?v=1206b"></script>
+<script src="js/app.js?v=1206b"></script>
 <script>
 (async function () {
   const { $, esc, money } = NTC;
@@ -71,6 +71,7 @@
 
   function payBlock() {
     const p = o.payment;
+    if (p.status === 'refunded' || p.refunded) return `<p><b>${p.status === 'refunded' ? '已全額退款' : '已部分退款'}　${money(p.refunded)}</b></p><p class="note">原付款 ${money(o.total)}，退款後實付 ${money(o.total - p.refunded)}。退款入帳時間依發卡銀行作業為準。</p>`;
     if (o.status === 'cancelled') return `<p style="margin:0 0 6px;font-weight:700">這筆訂單已被店家取消。</p>${o.adminMessage ? '' : ''}<p class="note" style="margin:0 0 12px">如有任何問題，請聯絡客服。</p><a class="btn line block small" href="${NTC.chatUrl(`您好，我想詢問被取消的訂單 ${o.orderNo}`)}">聯絡客服</a>`;
     if (p.status === 'paid') return `<p style="font:900 18px var(--serif);color:var(--ok);margin:0">✓ 已付款</p><p class="note" style="margin:6px 0 0">${esc(p.label)}・${new Date(p.paidAt).toLocaleString('zh-TW', { hour12: false })}</p>`;
     let h = '';
@@ -104,7 +105,7 @@
 
   function render() {
     const needsDelivery = o.lines.some((l) => l.temp !== 'none');
-    const fresh = q.get('new') === '1' || pay === 'ok';
+    const fresh = !o.payment.refunded && (q.get('new') === '1' || pay === 'ok');
     app.innerHTML = `
       ${o.statusLinkCode ? `<section class="panel shipping-opt-in"><h2>${o.status === 'shipped' ? '您的訂單已出貨' : '用 LINE 接收訂單通知'}</h2>
         <p>請點下方按鈕，加入官方帳號好友，並在聊天室送出預填訊息。您會收到目前的訂單狀態，往後每次狀態變更也會在該聊天室通知您。</p>
@@ -163,8 +164,8 @@
     }
   });
   // card / LINE Pay results can land a moment after the redirect: re-check a few times
-  if (o.payment.status !== 'paid' && (pay === 'ok' || pay === 'number')) {
-    for (let i = 0; i < 5 && o.payment.status !== 'paid'; i++) { await new Promise((r) => setTimeout(r, 2000)); await load().catch(() => {}); }
+  if (!['paid','refunded'].includes(o.payment.status) && (pay === 'ok' || pay === 'number')) {
+    for (let i = 0; i < 5 && !['paid','refunded'].includes(o.payment.status); i++) { await new Promise((r) => setTimeout(r, 2000)); await load().catch(() => {}); }
     render();
   }
 })();

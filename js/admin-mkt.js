@@ -163,16 +163,16 @@
 
       <div class="panel"><h2>💰 成交</h2>
         <div class="kpis">
-          ${kpi('成交金額（已付款）', money(S.paidAmount), delta(S.paidAmount, LS.sales.paidAmount, money, cmp), spark(m.daily.map((d) => d.paid)))}
+          ${kpi('實收金額（已扣退款）', money(S.paidAmount), delta(S.paidAmount, LS.sales.paidAmount, money, cmp), spark(m.daily.map((d) => d.paid)))}
           ${kpi('成交筆數', `${num(S.paid)} 筆`, delta(S.paid, LS.sales.paid, (n) => n + ' 筆', cmp))}
           ${kpi('平均每筆', money(S.avg), delta(S.avg, LS.sales.avg, money, cmp))}
           ${kpi('下單率', T.visits ? pct(m.conversion) : '—', delta(m.conversion, LS.conversion, pct, cmp))}
           ${kpi('全部訂單（含未付款）', `${num(S.live)} 筆`, `<small class="mk-d">${money(S.liveAmount)}</small>`, spark(m.daily.map((d) => d.orders)))}
-          ${kpi('還沒付款', `${num(S.unpaid)} 筆`, `<small class="mk-d">${money(S.unpaidAmount)}${S.cancelled ? `・取消 ${S.cancelled} 筆` : ''}</small>`)}
+          ${kpi('還沒付款', `${num(S.unpaid)} 筆`, `<small class="mk-d">${money(S.unpaidAmount)}${S.cancelled ? `・取消 ${S.cancelled} 筆` : ''}${S.refunded ? `・退款 ${S.refunded} 筆` : ''}</small>`)}
         </div>
         <div class="mk-sub">每天的訂單金額</div>
         ${barChart(m.daily, 'amount', (d) => `${md(d.day)}　訂單 ${d.orders} 筆・${money(d.amount)}（已付款 ${money(d.paid)}）`)}
-        ${kindRows.length ? `<div class="grid-2"><div><div class="mk-sub">各類商品的營收</div>${hbars(kindRows.map(([k, x]) => ({ label: k, n: x.amount, v: money(x.amount), sub: pct(rate(x.amount, kindTotal)), tip: `${k}：${money(x.amount)}，${num(x.qty)} 件` })))}</div>
+        ${kindRows.length ? `<div class="grid-2"><div><div class="mk-sub">各類商品下單金額</div>${hbars(kindRows.map(([k, x]) => ({ label: k, n: x.amount, v: money(x.amount), sub: pct(rate(x.amount, kindTotal)), tip: `${k}：${money(x.amount)}，${num(x.qty)} 件` })))}</div>
           <div><div class="mk-sub">付款方式</div>${hbars(payRows.map(([k, x]) => ({ label: PAY[k] || k, n: x.n, v: `${num(x.n)} 筆`, sub: money(x.amount) })))}</div></div>` : ''}
         <p class="note mk-foot">只算客人的訂單（店家自己下的測試單不算），以下單日期算月份。下單率＝有送出訂單的來逛 ÷ 來逛次數。</p>
       </div>

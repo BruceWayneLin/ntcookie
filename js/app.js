@@ -193,8 +193,11 @@
       finally { clearTimeout(timer); }
     };
     let r;
-    try { r = await send(method === 'GET' ? 8000 : 45000); }
+    // 綠界限流，對帳檔每分鐘只能下載一次。
+    const gatewayRead = method === 'GET' && path.startsWith('/admin/ecpay/');
+    try { r = await send(gatewayRead ? 22000 : method === 'GET' ? 8000 : 45000); }
     catch (e) {
+      if (gatewayRead) throw new Error('綠界查詢未完成，請稍後再試');
       if (method !== 'GET') throw new Error(e && e.name === 'AbortError' ? '連線太久沒有回應。請重新整理看看剛剛的有沒有存好，再試一次' : '網路連線不穩，請再試一次');
       try { r = await send(15000); } catch (e2) { throw new Error('網路連線不穩，請再試一次'); }
     }
