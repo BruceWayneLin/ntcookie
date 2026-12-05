@@ -323,7 +323,7 @@
       const nameId = `cookie-name-${index}`; const dateId = `cookie-date-${index}`;
       const nameIn = `<div class="field">
         <label class="tf-label" for="${nameId}">${label}（最多 ${nameMax} 字）</label>
-        <input id="${nameId}" data-part="name" maxlength="${nameMax}" placeholder="${has(p, '名字') ? '例：林羽澄' : '例：4 months'}" autocomplete="off" ${required}>
+        <input id="${nameId}" data-part="name" maxlength="${nameMax}" placeholder="${has(p, '名字') ? '例：陳小花' : '例：4 months'}" autocomplete="off" ${required}>
         <small class="tf-error" id="${nameId}-error" hidden>請填寫${label}</small>
         </div>`;
       const ymd = (k, max, example, word) => `<input ${k === 'y' ? `id="${dateId}"` : ''} data-ymd="${k}" inputmode="numeric" pattern="[0-9]*" maxlength="${max}" placeholder="${example}" autocomplete="off" aria-label="${word}"><span aria-hidden="true">${word}</span>`;

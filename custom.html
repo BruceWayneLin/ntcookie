@@ -119,7 +119,7 @@
       <section class="panel"><h2>用途</h2><div class="chips" id="purpose">${PURPOSES.map((p) => `<button type="button" class="chip${p === purpose ? ' on' : ''}" data-p="${p}">${p}</button>`).join('')}</div></section>
       <section class="panel"><h2>想要的圖案</h2>
         <label class="field"><span>主題、角色、顏色、數量搭配…（必填）</span><textarea id="design" maxlength="1000" rows="4" placeholder="例：寶可夢收涎餅乾，皮卡丘 2 片、伊布 2 片、寶貝球名字牌 1 片，粉色系"></textarea></label>
-        <label class="field"><span>餅乾上要寫的字（選填）</span><input id="text" maxlength="200" placeholder="例：林羽澄 115.03.23、4 months"></label>
+        <label class="field"><span>餅乾上要寫的字（選填）</span><input id="text" maxlength="200" placeholder="例：陳小花 115.12.25、4 months"></label>
         <div class="grid2"><label class="field"><span>大約幾片</span><input id="qty" type="number" inputmode="numeric" min="1" placeholder="例：12"></label>
           <label class="field"><span>希望收到的日期</span><input id="date" type="date" min="${min}"></label></div>
         <p class="note" style="margin:-4px 0 0">${esc(S.dateNote || '')}</p></section>
