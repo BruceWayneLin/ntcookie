@@ -17,7 +17,7 @@ await ddb.send(new UpdateCommand({
   ExpressionAttributeNames: { '#name': 'name', '#id': 'id', '#category': 'category', '#price': 'price',
     '#unit': 'unit', '#sort': 'sort', '#active': 'active' },
   ExpressionAttributeValues: {
-    ':name': '1元賣場・差多少補多少～請勿直接下單‼️', ':photo': 'assets/topup.png',
+    ':name': '1元賣場・差多少補多少～請勿直接下單‼️', ':photo': 'assets/topup-banner.jpg',
     ':id': id, ':category': 'topup', ':price': 1, ':unit': '單位', ':sort': 10,
     ':active': true, ':soldOut': false, ':createdAt': new Date().toISOString(),
   },

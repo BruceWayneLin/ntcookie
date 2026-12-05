@@ -14,7 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
 <link rel="preload" as="image" href="assets/cookies/ui/header.webp" type="image/webp">
 <link rel="stylesheet" href="css/app.css?v=1125b">
-<link rel="stylesheet" href="css/product-grid.css?v=1206c">
+<link rel="stylesheet" href="css/product-grid.css?v=1206d">
 </head>
 <body class="ckd-body">
 <div class="ckd" style="padding-bottom:0">
@@ -25,16 +25,21 @@
   </header>
 </div>
 <main class="ck">
-  <section id="custom-products" aria-labelledby="product-heading" style="margin-bottom:28px" hidden>
-    <h2 class="ck-sec" id="product-heading"><i></i><span>一元專區</span><i></i></h2>
-    <ul class="cat-grid" aria-labelledby="product-heading"></ul>
+  <div class="custom-tabs" role="tablist" aria-label="選擇專區">
+    <button type="button" role="tab" id="tab-topup" aria-controls="panel-topup" aria-selected="false" tabindex="-1">一元專區</button>
+    <button type="button" role="tab" id="tab-custom" aria-controls="panel-custom" aria-selected="true">客製專區</button>
+  </div>
+  <section role="tabpanel" id="panel-topup" aria-labelledby="tab-topup" hidden>
+    <p class="ck-note" id="topup-status" role="status">商品載入中…</p>
+    <ul class="cat-grid" aria-labelledby="tab-topup" hidden></ul>
   </section>
-  <h2 class="ck-sec" id="inquiry-heading"><i></i><span>客製專區</span><i></i></h2>
-  <div id="app"><div class="spinner"></div></div>
+  <section role="tabpanel" id="panel-custom" aria-labelledby="tab-custom">
+    <div id="app"><div class="spinner"></div></div>
+  </section>
 </main>
-<script src="js/config.js?v=1206c"></script>
+<script src="js/config.js?v=1206d"></script>
 <script src="js/app.js?v=1206b"></script>
-<script src="js/shop.js?v=1206c"></script>
+<script src="js/shop.js?v=1206d"></script>
 <script>
 (function () {
   const { $, esc } = NTC;
@@ -43,6 +48,38 @@
   const q = new URLSearchParams(location.search);
   let photos = []; // data URLs (already shrunk)
   let purpose = PURPOSES.includes(q.get('for')) ? q.get('for') : '收涎';
+
+  const tabs = [...document.querySelectorAll('.custom-tabs [role="tab"]')];
+  function showTab() {
+    const selected = location.hash === '#topup' ? $('#tab-topup') : $('#tab-custom');
+    for (const tab of tabs) {
+      const active = tab === selected;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+    }
+  }
+  tabs.forEach((tab, i) => {
+    tab.onclick = () => {
+      history.replaceState(history.state, '', tab.id === 'tab-topup' ? '#topup' : '#custom');
+      showTab();
+    };
+    tab.onkeydown = (event) => {
+      let next;
+      switch (event.key) {
+        case 'ArrowLeft': next = tabs[(i + tabs.length - 1) % tabs.length]; break;
+        case 'ArrowRight': next = tabs[(i + 1) % tabs.length]; break;
+        case 'Home': next = tabs[0]; break;
+        case 'End': next = tabs[tabs.length - 1]; break;
+        default: return;
+      }
+      event.preventDefault();
+      next.focus({ preventScroll: true });
+      next.click();
+    };
+  });
+  window.addEventListener('hashchange', showTab);
+  showTab();
 
   async function shrink(file) {
     const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('這張照片讀不到，請換一張')); i.src = URL.createObjectURL(file); });
@@ -53,20 +90,28 @@
     throw new Error('照片太大，請換一張');
   }
 
-  async function start() {
+  async function loadTopup() {
     const cat = await NTC.catalog();
     const topup = cat.byId['custom-topup'];
+    const status = $('#topup-status');
     if (topup?.active && topup.category === 'topup') {
-      NTC.renderProductList($('#custom-products .cat-grid'), [topup]);
-      $('#custom-products').hidden = false;
+      const grid = $('#panel-topup .cat-grid');
+      NTC.renderProductList(grid, [topup]);
+      grid.hidden = false;
+      status.hidden = true;
+    } else {
+      status.textContent = '補差額商品目前未上架。';
     }
+  }
+
+  async function loadInquiry() {
     if (!(await NTC.loggedIn())) {
       app.innerHTML = `<section class="ck-empty"><p>先用 LINE 登入</p><p class="sub">客製的細節和報價會在 LINE 跟您討論，<br>所以要先用 LINE 登入（只會拿到您的 LINE 名稱）。</p>
         <button class="btn line block" id="login">用 LINE 登入</button></section>`;
       $('#login').onclick = () => NTC.login();
       return;
     }
-    const me = await NTC.api('/me', { asLine: true }).catch(() => null);
+    const [cat, me] = await Promise.all([NTC.catalog(), NTC.api('/me', { asLine: true }).catch(() => null)]);
     const S = cat.settings; const min = NTC.addDays(S.today, S.leadDays || 0);
     const c = me?.contact || {};
     app.innerHTML = `
@@ -118,8 +163,6 @@
   }
 
   function done(r, posted) {
-    $('#custom-products').hidden = true;
-    $('#inquiry-heading').hidden = true;
     window.scrollTo(0, 0);
     app.innerHTML = `<h2 class="ck-title" style="font-size:26px;margin-top:14px"><span>已收到 ♡</span></h2><div class="ck-pill">詢問編號 ${esc(r.no)}</div>
       <section class="ck-empty"><p>謝謝您！</p><p class="sub">${posted ? '這筆詢問已經傳到 LINE 聊天室。' : ''}店家看過圖案後，<br>會在 <b>LINE 聊天室</b> 跟您討論細節並報價。</p>
@@ -128,7 +171,8 @@
   }
 
   NTC.refreshCart();
-  start().catch((e) => { app.innerHTML = `<p class="ck-note">${esc(e.message)}</p>`; });
+  loadTopup().catch((e) => { $('#topup-status').textContent = e.message; });
+  loadInquiry().catch((e) => { app.innerHTML = `<p class="ck-note">${esc(e.message)}</p>`; });
 })();
 </script>
 </body>

@@ -1,4 +1,22 @@
-#custom-products { margin-bottom: 16px; }
+.custom-tabs {
+  position: sticky; top: max(6px, env(safe-area-inset-top)); z-index: 2;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  max-width: 26rem; margin: 6px auto 18px; padding: 4px; border: 1px solid #e6c8bb; border-radius: 999px;
+  background: #fff7ef; box-shadow: 0 4px 12px rgba(116, 63, 48, .12);
+}
+.custom-tabs button {
+  min-height: 46px; padding: 8px 12px; border: 0; border-radius: inherit; cursor: pointer;
+  background: transparent; color: var(--ink2); font: 700 18px/1.25 var(--serif); letter-spacing: .12em;
+  transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
+}
+.custom-tabs button[aria-selected="true"] {
+  background: #f2c3bb; color: #48271f; font-weight: 900;
+  box-shadow: inset 0 0 0 1px #dca69b, 0 2px 4px rgba(116, 63, 48, .14);
+}
+.custom-tabs button:focus-visible { outline: 2px solid var(--brown); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .custom-tabs button { transition: none; } }
+#panel-topup .cat-grid { grid-template-columns: minmax(0, 22rem); justify-content: center; }
+#panel-topup .cat-ph img { object-fit: contain; }
 .cat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; margin: 6px 0 0; padding: 0; list-style: none; }
 .cat-card { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; padding: 7px 7px 12px; border: 1px solid #e7ccbb; border-radius: 14px;
   background: #fffaf6; color: var(--store-ink, var(--ink)); text-align: center; cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; }

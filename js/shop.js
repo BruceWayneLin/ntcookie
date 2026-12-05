@@ -103,27 +103,44 @@
     const { el, close } = NTC.sheet(`
       <div class="hero"><img src="${esc(asset(p.photo || p.card))}" alt="">
         <div><h2>${esc(p.name)}</h2><div class="price">${productMoney(p, p.price)} <small>/ ${esc(p.unit || '罐')}</small></div>${p.desc ? `<p class="sub" style="margin:8px 0 0">${esc(p.desc)}</p>` : ''}</div></div>
-      <form>
-        ${topup ? `<p class="sub" id="topup-note">請先在 <a href="${esc(NTC.chatUrl('您好，我想確認補差額的金額'))}">LINE</a> 跟店家確認金額，數量填差額（例如差 150 元就填 150）。<strong>未經確認請勿直接下單。</strong></p>
-          <label class="field"><span>補差額數量</span><input type="number" inputmode="numeric" min="1" max="${NTC.topupMax}" step="1" placeholder="例如 150" aria-describedby="topup-note" required></label>`
+      <form${topup ? ' novalidate' : ''}>
+        ${topup ? `<p class="sub" id="topup-note">請先在 <a href="${esc(NTC.chatUrl('您好，我想確認補差額的金額'))}">LINE</a> 跟店家確認金額，再填入要補的差額。<strong>未經確認請勿直接下單。</strong></p>
+          <div class="field">
+            <span><label for="topup-amount">補差額金額</label>（<span id="topup-range">金額範圍 1–${NTC.topupMax} 元</span>）</span>
+            <input id="topup-amount" type="number" inputmode="numeric" min="1" max="${NTC.topupMax}" step="1" placeholder="例如 150" aria-describedby="topup-range topup-note topup-error" required>
+            <p class="err" id="topup-error" aria-live="polite"></p>
+          </div>`
           : '<div class="row" style="margin:6px 0 16px"><span style="font-weight:700">數量</span><span class="sp"></span><div class="qty"></div></div>'}
         <button type="submit" class="btn block add">加入購物車<span class="tt"></span></button>
       </form>`);
     const tt = el.querySelector('.tt');
     const showTotal = (qty) => { tt.textContent = qty ? '・' + productMoney(p, qty * p.price) : ''; };
     const input = el.querySelector('input');
+    const error = el.querySelector('#topup-error');
+    function validateAmount() {
+      const amount = input.valueAsNumber;
+      let message = '';
+      if (!input.validity.valid || !Number.isInteger(amount)) {
+        message = `請輸入 1 到 ${NTC.topupMax} 之間的整數金額，例如 150。`;
+      } else if (NTC.cart.qtyOf(p.id) + amount > NTC.topupMax) {
+        message = `加上購物車內的補差額後，總金額最多為 ${NTC.topupMax} 元。請調整金額。`;
+      }
+      if (error.textContent !== message) error.textContent = message;
+      input.setAttribute('aria-invalid', String(!!message));
+      showTotal(message ? 0 : amount);
+      return !message;
+    }
     let stepper;
     if (topup) {
-      input.oninput = () => showTotal(input.validity.valid ? input.valueAsNumber : 0);
+      input.oninput = validateAmount;
     } else {
       stepper = NTC.stepper(el.querySelector('.qty'), { value: 1, onChange: showTotal });
       showTotal(stepper.value);
     }
     el.querySelector('form').onsubmit = (event) => {
       event.preventDefault();
-      if (topup && !input.reportValidity()) return;
+      if (topup && !validateAmount()) { input.focus(); return; }
       const qty = topup ? input.valueAsNumber : stepper.value;
-      if (topup && NTC.cart.qtyOf(p.id) + qty > NTC.topupMax) return NTC.toast('購物車內的補差額最多 99999 單位');
       el.querySelector('.add').disabled = true;
       NTC.cart.add({ type: 'product', productId: p.id, qty });
       close();
