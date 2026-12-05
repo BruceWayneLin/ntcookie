@@ -25,10 +25,11 @@
   </header>
 </div>
 <main class="ck">
-  <section id="custom-products" aria-labelledby="product-heading" hidden>
+  <section id="custom-products" aria-labelledby="product-heading" style="margin-bottom:28px" hidden>
     <h2 class="ck-sec" id="product-heading"><i></i><span>一元專區</span><i></i></h2>
     <ul class="cat-grid" aria-labelledby="product-heading"></ul>
   </section>
+  <h2 class="ck-sec" id="inquiry-heading"><i></i><span>客製專區</span><i></i></h2>
   <div id="app"><div class="spinner"></div></div>
 </main>
 <script src="js/config.js?v=1206c"></script>
@@ -118,6 +119,7 @@
 
   function done(r, posted) {
     $('#custom-products').hidden = true;
+    $('#inquiry-heading').hidden = true;
     window.scrollTo(0, 0);
     app.innerHTML = `<h2 class="ck-title" style="font-size:26px;margin-top:14px"><span>已收到 ♡</span></h2><div class="ck-pill">詢問編號 ${esc(r.no)}</div>
       <section class="ck-empty"><p>謝謝您！</p><p class="sub">${posted ? '這筆詢問已經傳到 LINE 聊天室。' : ''}店家看過圖案後，<br>會在 <b>LINE 聊天室</b> 跟您討論細節並報價。</p>
