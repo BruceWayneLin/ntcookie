@@ -218,12 +218,14 @@
       if (ex) ex.qty += item.qty; else items.push(item);
       this.save(items); NTC.track('cart', { item: item.productId || 'assorted', qty: item.qty });
     },
-    setQty(idx, q) { const items = this.items(); if (!items[idx]) return; items[idx].qty = Math.max(1, Math.min(200, q)); this.save(items); },
+    setQty(idx, q, max = 200) { const items = this.items(); if (!items[idx]) return; items[idx].qty = Math.max(1, Math.min(max, q)); this.save(items); },
     remove(idx) { const items = this.items(); items.splice(idx, 1); this.save(items); },
     clear() { this.save([]); },
     qtyOf(productId) { return this.items().filter((i) => i.type === 'product' && i.productId === productId).reduce((a, i) => a + i.qty, 0); },
   };
   NTC.date = { get: () => store.get('ntc-date', ''), set: (v) => store.set('ntc-date', v || '') };
+  NTC.topupMax = 99999;
+  NTC.cardMinimumError = (total) => total < 30 ? '信用卡付款至少需 NT$30，請改用銀行轉帳。' : '';
 
   // shipping — keep in sync with calcShipping in server/index.mjs
   NTC.shipping = (lines, subtotal, s) => {
@@ -257,15 +259,20 @@
   NTC.priceCart = (items, cat) => {
     const s = cat.settings; const lines = [];
     items.forEach((it, idx) => {
-      if (it.type === 'product' && cat.byId[it.productId]?.category === 'cookie') {
-        const p = cat.byId[it.productId]; const se = (s.cookie?.series || []).find((x) => x.id === p.series);
+      const p = it.type === 'product' ? cat.byId[it.productId] : null;
+      if (p?.category === 'topup') {
+        const ok = p.active && !p.soldOut;
+        const validQty = Number.isInteger(it.qty) && it.qty >= 1 && it.qty <= NTC.topupMax;
+        lines.push({ idx, it, ok, temp: 'none', line: 'topup', photo: p.photo, price: 1, unit: '單位', min: 1, name: p.name,
+          error: !ok ? '補差額目前無法訂購，請移除' : validQty ? '' : '補差額數量請填 1 至 99999 的整數' });
+      } else if (p?.category === 'cookie') {
+        const se = (s.cookie?.series || []).find((x) => x.id === p.series);
         lines.push({
           idx, it, ok: !p.soldOut && !!se, temp: 'cookie', single: !!(se && se.single), photo: p.photo || '', price: p.price, unit: p.unit || '片', min: 1,
           name: p.name, detail: (se ? se.name : '') + (p.textLabel && (it.text || !p.textOptional) ? `｜${p.textLabel}：${it.text || '（未填）'}` : ''),
           error: !se ? '這個系列目前沒有開放訂購，請移除' : p.soldOut ? '這片目前售完，請移除' : p.textLabel && !p.textOptional && !it.text ? `請移除後重新加入，並填寫${p.textLabel}` : '',
         });
       } else if (it.type === 'product') {
-        const p = cat.byId[it.productId];
         const ok = p && !p.soldOut;
         const isC = p && p.category === 'canele';
         lines.push({
@@ -293,8 +300,10 @@
     const ck = lines.filter((l) => l.temp === 'cookie'); const pieces = ck.reduce((a, l) => a + l.qty, 0); const minP = s.cookie?.minPieces || 1;
     if (pieces && pieces < minP && !ck.some((l) => l.single) && !ck[ck.length - 1].error) ck[ck.length - 1].error = `造型餅乾 ${minP} 片起訂（可跨系列搭配），目前 ${pieces} 片，還差 ${minP - pieces} 片`;
     const subtotal = lines.reduce((a, l) => a + l.subtotal, 0);
-    const shipping = NTC.shipping(lines.filter((l) => l.ok), subtotal, s);
-    return { lines, subtotal, shipping, total: subtotal + shipping.fee, count: lines.reduce((a, l) => a + l.qty, 0), valid: lines.length > 0 && lines.every((l) => !l.error) };
+    const deliveryLines = lines.filter((l) => l.temp !== 'none');
+    const deliverySubtotal = deliveryLines.reduce((a, l) => a + l.subtotal, 0);
+    const shipping = NTC.shipping(deliveryLines.filter((l) => l.ok), deliverySubtotal, s);
+    return { lines, subtotal, shipping, needsDelivery: deliveryLines.length > 0, total: subtotal + shipping.fee, count: lines.reduce((a, l) => a + l.qty, 0), valid: lines.length > 0 && lines.every((l) => !l.error) };
   };
 
   const CART_SVG = '<svg viewBox="0 0 24 24"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2L21 8H6.2"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg>';
@@ -310,7 +319,7 @@
       if (n) {
         try {
           const cat = await NTC.catalog(); const pc = NTC.priceCart(items, cat);
-          bar.querySelector('.sum').innerHTML = `${NTC.money(pc.subtotal)}<small>${pc.count} 件商品${NTC.date.get() ? '・' + NTC.date.get().slice(5).replace('-', '/') + ' 到貨' : ''}</small>`;
+          bar.querySelector('.sum').innerHTML = `${NTC.money(pc.subtotal)}<small>${pc.count} 件商品${pc.needsDelivery && NTC.date.get() ? '・' + NTC.date.get().slice(5).replace('-', '/') + ' 到貨' : ''}</small>`;
         } catch (e) { /* offline: keep the count only */ }
       }
     }

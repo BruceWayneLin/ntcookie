@@ -32,8 +32,9 @@ const BASE = { leadDays: 5, maxDays: 60, maxOrdersPerDay: 0, closedWeekdays: [],
   canele: { assortedPrice: 800, singleMinBoxes: 1, modes: [{ id: '3x2', flavors: 3, each: 2, minBoxes: 3 }, { id: '6x1', flavors: 6, each: 1, minBoxes: 6 }] } };
 
 section('auth & admin bootstrap');
-const SEEDED = 20; // what seed.mjs puts on sale: 8 canelé, 6 jars and 6 bags of meringue
-let r = await call('/catalog'); ok('catalog 200', r.status === 200 && r.json.products.length === SEEDED, r.json?.products?.length);
+let r = await call('/catalog');
+const SEEDED = 20 + Number(!!r.json?.products?.some((p) => p.id === 'custom-topup')); // seed.mjs + optional seed-topup.mjs
+ok('catalog 200', r.status === 200 && r.json.products.length === SEEDED, r.json?.products?.length);
 r = await call('/admin/orders'); ok('admin without auth → 401', r.status === 401, r.status);
 r = await call('/admin/orders', { user: BOB }); ok('admin as non-admin → 403', r.status === 403, r.status);
 r = await call('/admin/claim', { method: 'POST', user: BOB, body: { invite: 'WRONG' } }); ok('claim with wrong invite → 403', r.status === 403, r.status);
@@ -299,6 +300,64 @@ section('造型餅乾（系列・單片・最少片數・運費級距・填字�
   r = await putSettings({ cookie: { ...COOKIE, series: SER } }); await list(AP, false); r = await call('/catalog');
   ok('全部下架 → cookies gone from the shop, old carts can no longer order them', !r.json.products.some((p) => p.category === 'cookie') && r.json.settings.cookie.series.length === 0, r.json.settings.cookie);
   await bad('ordering a hidden series is refused', { items: [CK('anpanman', 6)] }, /無法訂購/);
+}
+
+section('1元補差額');
+{
+  const id = 'qa-topup';
+  const product = { category: 'topup', name: '補差額', price: 1, unit: '單位', active: true };
+  const save = (fields) => call(`/admin/products/${id}`, { method: 'PUT', user: ADMIN, body: fields });
+  const item = (qty) => ({ type: 'product', productId: id, qty, price: 123 });
+  const only = (qty) => ({ items: [item(qty)], contact: { name: contact.name, phone: contact.phone }, date: undefined });
+  const readOrder = async (created) => (await call(`/orders/${created.orderNo}?t=${created.token}`)).json?.order;
+  const date = ymd(29);
+  r = await save(product); ok('create QA top-up', r.status === 200, r.json);
+  await putSettings({ maxOrdersPerDay: 1, freeShippingOver: 500 });
+  try {
+    for (const qty of [0, -1, 1.5, '150', true, 100000]) await bad(`invalid top-up quantity ${JSON.stringify(qty)}`, only(qty), /數量/);
+    await bad('split top-up exceeds limit', { items: [item(99999), item(1)] }, /數量/);
+    await bad('top-up requires a name', { ...only(1), contact: { phone: contact.phone } }, /姓名/);
+    await bad('top-up requires a phone', { ...only(1), contact: { name: contact.name } }, /手機/);
+    for (const qty of [1, 99999]) {
+      r = await order(only(qty));
+      ok(`quantity ${qty} accepted without date or address`, r.status === 200 && r.json?.total === qty, r.json);
+    }
+    r = await order({ ...only(150), date, total: 1 });
+    const standalone = await readOrder(r.json);
+    ok('server charges NT$150 with zero shipping and discards supplied date', standalone?.total === 150 && standalone.subtotal === 150 && standalone.lines[0].price === 1 && standalone.shipping.fee === 0 && !standalone.shipping.parts.length && !standalone.date, standalone);
+    r = await call('/admin/orders', { user: ADMIN });
+    const adminLine = r.json?.orders.find((o) => o.orderNo === standalone?.orderNo)?.lines[0];
+    ok('admin sees the top-up amount on its own line', adminLine?.line === 'topup' && adminLine.name === '補差額' && adminLine.subtotal === 150, adminLine);
+    r = await call(`/admin/orders/${standalone?.orderNo}`, { method: 'PATCH', user: ADMIN, body: { date } });
+    ok('admin cannot reserve a slot for a top-up', r.status === 400, r.json);
+    const mixed = [item(150), { type: 'product', productId: 'meringue-butter', qty: 1, category: 'topup', temp: 'none' }];
+    await bad('mixed order requires delivery date', { items: mixed, date: '' }, /日期/);
+    await bad('mixed order requires address', { items: mixed, contact: only(1).contact }, /地址/);
+    r = await order({ items: mixed, date });
+    const shipped = await readOrder(r.json);
+    ok('slot still available for mixed order, one jar costs $130 to ship despite $540 subtotal', shipped?.date === date && shipped.total === 670 && shipped.shipping.parts.length === 1 && shipped.shipping.parts[0].units === 1, shipped);
+    await bad('mixed order used the only slot', { items: mixed, date }, /額滿/);
+    r = await order({ items: [item(150), { type: 'product', productId: 'meringue-butter', qty: 2 }], date: ymd(28) });
+    ok('two jars qualify for free shipping with a top-up', r.json?.total === 930, r.json);
+    r = await order({ items: [item(150), { type: 'product', productId: 'cookie-anpanman-anpanman', qty: 5 }] }, ADMIN);
+    ok('top-up cannot meet six-cookie minimum', r.status === 400 && /6 片起訂/.test(r.json?.error), r.json);
+    await bad('top-up cannot meet assorted box minimum', { items: [item(150), { type: 'canele-assorted', mode: '3x2', flavors: A3, qty: 2 }] }, /3 盒起訂/);
+    await bad('card below NT$30 suggests transfer', { ...only(29), total: 30, payment: 'ecpay' }, /NT\$30.*銀行轉帳/);
+    r = await order(only(29)); const small = r.json;
+    r = await call(`/orders/${small.orderNo}/pay`, { method: 'POST', body: { t: small.token, method: 'ecpay' } });
+    ok('switching to card below minimum leaves transfer intact', r.status === 400 && /銀行轉帳/.test(r.json.error) && (await readOrder(small))?.payment.method === 'transfer', r.json);
+    r = await order({ ...only(30), payment: 'ecpay' }); ok('NT$30 card checkout accepted', r.json?.next?.fields?.TotalAmount === '30', r.json);
+    await save({ active: false }); r = await call('/catalog');
+    ok('hidden top-up disappears', !r.json.products.some((p) => p.id === id));
+    await bad('hidden top-up cannot be ordered from a saved cart', only(150), /無法訂購/);
+    await save({ active: true }); r = await call('/catalog');
+    ok('top-up can be shown again', r.json.products.some((p) => p.id === id && p.price === 1));
+    await save({ soldOut: true });
+    await bad('sold-out top-up cannot be ordered', only(150), /無法訂購/);
+  } finally {
+    await putSettings({ maxOrdersPerDay: 0, freeShippingOver: 0 });
+    await call(`/admin/products/${id}`, { method: 'DELETE', user: ADMIN });
+  }
 }
 
 section('客製詢問（留言＋參考照片 → LINE 討論價格）');

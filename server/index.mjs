@@ -166,7 +166,7 @@ const cleanGroups = (list) => { const ids = new Set(); return (Array.isArray(lis
 const cookieGroups = (s) => { const g = cleanGroups(s.cookie?.groups); return g.length ? g : DEFAULT_SETTINGS.cookie.groups; };
 const IMG_URL = /^(https:\/\/[^\s"'<>]+|assets\/[\w./-]+)$/; // an uploaded photo (/img/…) or one of the site's own pictures
 // 自訂商品分類：店主在後台自己開的商品線（例如「馬林糖大包裝」）。裡面是簡單商品（照片、名稱、價格），前台各自有一頁（category.html?c=id）
-const BUILT_IN = ['canele', 'meringue', 'cookie'];
+const BUILT_IN = ['canele', 'meringue', 'cookie', 'topup'];
 const cleanCats = (list) => { const ids = new Set(); return (Array.isArray(list) ? list : []).slice(0, 12).map((c, i) => { const photo = str(c?.photo, 300); return {
   id: str(c?.id, 20).toLowerCase().replace(/[^a-z0-9-]/g, ''), name: str(c?.name, 16), unit: str(c?.unit, 4) || '個', temp: c?.temp === 'frozen' ? 'frozen' : 'ambient',
   intro: multiline(c?.intro, 200), photo: IMG_URL.test(photo) ? photo : '', sort: int(c?.sort, (i + 1) * 10) }; })
@@ -226,6 +226,7 @@ function cleanProduct(b, old, settings) {
   } else { delete p.series; delete p.textLabel; delete p.textMax; delete p.textOptional; }
   p.name = str(p.name, 40); if (!p.name) throw bad('請填商品名稱');
   p.price = int(p.price); if (!(p.price > 0)) throw bad(`「${p.name}」請填價格`);
+  if (p.category === 'topup' && p.price !== 1) throw bad('補差額每單位固定 NT$1');
   p.photo = str(p.photo, 300) || undefined;
   // 照片檔的指紋（12-02：同一個系列不能放一樣的照片，後台用來比對）；換了照片卻沒給新的指紋就清掉，免得比錯
   p.photoSrc = /^[0-9a-f]{64}$/.test(String(b.photoSrc ?? '')) ? b.photoSrc : p.photo === old.photo && /^[0-9a-f]{64}$/.test(String(old.photoSrc ?? '')) ? old.photoSrc : undefined;
@@ -400,13 +401,19 @@ function priceOrder(reqItems, products, settings, { admin = false } = {}) {
   if (!Array.isArray(reqItems) || !reqItems.length) throw bad('購物車是空的');
   if (reqItems.length > 40) throw bad('品項太多');
   const lines = [];
+  let topupQty = 0;
   for (const it of reqItems) {
-    const qty = int(it.qty);
-    if (!(qty >= 1 && qty <= 200)) throw bad('數量不正確');
+    const p = it?.type === 'product' ? byId.get(it.productId) : null;
+    const topup = p?.category === 'topup';
+    const qty = topup ? it.qty : int(it?.qty);
+    if (!Number.isInteger(qty) || qty < 1 || qty > (topup ? 99999 : 200)) throw bad('數量不正確');
     if (it.type === 'product') {
-      const p = byId.get(it.productId);
       if (!usable(p)) throw bad(`「${p?.name || '商品'}」目前無法訂購，請從購物車移除`);
-      if (p.category === 'cookie') {
+      if (topup) {
+        topupQty += qty;
+        if (topupQty > 99999) throw bad('補差額數量最多 99999 單位');
+        lines.push({ type: 'product', productId: p.id, name: p.name, unit: '單位', price: 1, qty, temp: 'none', line: 'topup', photo: p.photo });
+      } else if (p.category === 'cookie') {
         const se = seriesOf(settings).find((x) => x.id === p.series);
         if (!se) throw bad(`「${p.name}」目前無法訂購，請從購物車移除`);
         let text = '';
@@ -444,8 +451,10 @@ function priceOrder(reqItems, products, settings, { admin = false } = {}) {
   if (pieces && pieces < minPieces && !lines.some((l) => l.single)) throw bad(`造型餅乾 ${minPieces} 片起訂（目前 ${pieces} 片），可以跨系列搭配`);
   for (const l of lines) { delete l.single; l.subtotal = l.price * l.qty; }
   const subtotal = lines.reduce((a, l) => a + l.subtotal, 0);
-  const shipping = calcShipping(lines, subtotal, settings);
-  return { lines, subtotal, shipping, total: subtotal + shipping.fee };
+  const deliveryLines = lines.filter((l) => l.temp !== 'none');
+  const deliverySubtotal = deliveryLines.reduce((a, l) => a + l.subtotal, 0);
+  const shipping = calcShipping(deliveryLines, deliverySubtotal, settings);
+  return { lines, subtotal, shipping, needsDelivery: deliveryLines.length > 0, total: subtotal + shipping.fee };
 }
 
 async function checkDate(date, settings) {
@@ -496,6 +505,12 @@ const STATUS = {
   pending: '待付款', reported: '已匯款（待確認）', paid: '已付款', making: '製作中', shipped: '已出貨', done: '已完成', cancelled: '已取消',
 };
 const PAY_LABEL = { linepay: 'LINE Pay', ecpay: '信用卡', transfer: '銀行轉帳' };
+function checkPayment(method, total, pub) {
+  if (pub.payments[method] !== true) throw bad('這個付款方式目前不能用');
+  if (method === 'ecpay' && total < 30) throw bad('信用卡付款至少需 NT$30，請改用銀行轉帳。');
+}
+const isTopupOnly = (o) => !!o.lines?.length && o.lines.every((l) => l.temp === 'none');
+const orderDay = (o) => isTopupOnly(o) ? '無需配送' : dayOrNone(o.date);
 const orderRecipient = (o, status) => o.user?.sub || o.statusLineId || (status === 'shipped' ? o.shippingLineId : undefined);
 const shippingRecipient = (o) => orderRecipient(o, 'shipped');
 // Keep shipping-only opt-ins valid when adding permission for all order updates.
@@ -703,7 +718,7 @@ function payLine(o) {
 function statusText(o, mine) {
   if (!mine) return `📦 ${o.orderNo}
 目前狀態：${STATUS[o.status] || o.status}`; // not this LINE account's order: status only, no personal details
-  return [`📦 ${o.orderNo}`, `目前狀態：${STATUS[o.status] || o.status}`, payLine(o), `${'希望到貨'}：${twDay(o.date)}`, `合計：$${o.total}`, o.adminMessage ? `店家留言：${o.adminMessage}` : ''].filter(Boolean).join('\n');
+  return [`📦 ${o.orderNo}`, `目前狀態：${STATUS[o.status] || o.status}`, payLine(o), `希望到貨：${orderDay(o)}`, `合計：$${o.total}`, o.adminMessage ? `店家留言：${o.adminMessage}` : ''].filter(Boolean).join('\n');
 }
 async function subscribeToOrder(ev, no, code, shippingOnly) {
   const uid = ev.source?.userId;
@@ -782,7 +797,7 @@ const SEP = '━━━━━━━━━━━━';
 function orderSummaryText(o, { title = '🧾 新訂單' } = {}) {
   const $ = (n) => '$' + Number(n || 0).toLocaleString('en-US');
   const paid = o.payment?.status === 'paid' ? '已付款 ✓' : o.payment?.method === 'transfer' ? '待匯款' : '待付款';
-  const out = [`${title} ${o.orderNo}`, SEP, `📅 到貨　${/^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）'}`, `👤 收件　${o.contact?.name || ''}`, `📞 電話　${o.contact?.phone || ''}`, `💳 付款　${PAY_LABEL[o.payment?.method] || ''}・${paid}`, SEP];
+  const out = [`${title} ${o.orderNo}`, SEP, `📅 到貨　${orderDay(o)}`, `👤 收件　${o.contact?.name || ''}`, `📞 電話　${o.contact?.phone || ''}`, `💳 付款　${PAY_LABEL[o.payment?.method] || ''}・${paid}`, SEP];
   const lines = o.lines || [];
   const item = (l, name = l.name) => `　・${name} ×${l.qty}`;
   const extra = (t) => (t ? [`　　└ ${t}`] : []);
@@ -830,7 +845,7 @@ const telAction = (phone) => (String(phone || '').replace(/\D/g, '').length >= 8
 // 付款通知的卡片（markPaid、客人回報已轉帳用）
 const paidCard = (o, payment) => infoCard({ title: '💰 已付款', sub: o.orderNo, color: '#3f7d4e', button: { label: '打開後台看這筆', uri: adminLink(o.orderNo) },
     rows: [['金額', `$${Number(o.total || 0).toLocaleString('en-US')}`, { size: 'lg', color: '#3f7d4e' }], ['付款方式', PAY_LABEL[payment.method] || ''], ['客人', `${o.contact?.name || ''}${o.user?.name && o.user.name !== o.contact?.name ? `（LINE：${o.user.name}）` : ''}` || '（未填）'],
-      ['電話', o.contact?.phone || '', { color: '#7a4128', ...telAction(o.contact?.phone) }], ['到貨', /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）']] });
+      ['電話', o.contact?.phone || '', { color: '#7a4128', ...telAction(o.contact?.phone) }], ['到貨', orderDay(o)]] });
 const transferCard = (o, who, last5) => infoCard({ title: '🏦 客人回報已轉帳', sub: o.orderNo, color: '#b45309', button: { label: '確認收款（打開後台）', uri: adminLink(o.orderNo) },
           rows: [['金額', `$${Number(o.total || 0).toLocaleString('en-US')}`, { size: 'lg', color: '#b45309' }], ['帳號末五碼', last5, { size: 'lg' }], ['客人', who || '（未填）'], ['電話', o.contact?.phone || '', { color: '#7a4128', ...telAction(o.contact?.phone) }]],
           note: '請到網銀確認錢已入帳，再到後台按「確認已收到款項」。' });
@@ -848,7 +863,7 @@ const inquiryCard = (q) => infoCard({ title: '🎨 客製詢問', sub: q.no, col
 // 給客人的：付款成功、狀態更新、取消（按鈕連到他自己的訂單頁）
 const custButton = (o) => (o.token ? { label: '查看我的訂單', uri: orderPage(SITE_URL, o) } : undefined);
 const custPaidCard = (o) => infoCard({ title: '✅ 付款成功', sub: o.orderNo, color: '#3f7d4e', button: custButton(o),
-  rows: [['金額', money$(o.total), { color: '#3f7d4e' }], ['到貨日', dayOrNone(o.date)]], note: '我們已確認收到款項，會依預約日期為您製作 ♡' });
+  rows: [['金額', money$(o.total), { color: '#3f7d4e' }], ['到貨日', orderDay(o)]], note: isTopupOnly(o) ? '已收到您的補差額，謝謝您 ♡' : '我們已確認收到款項，會依預約日期為您製作 ♡' });
 const BUYER_STATUS = { pending: '您的訂單待付款', reported: '已收到匯款回報，待店家確認', paid: '已確認收到款項（付款成功）', making: '您的訂單製作中', shipped: '您的訂單已出貨', done: '您的訂單已完成', cancelled: '您的訂單已由店家取消' };
 const custStatusCard = (o, status, note, paymentConfirmed = false, paymentOnly = false) => {
   const shipped = status === 'shipped';
@@ -856,14 +871,14 @@ const custStatusCard = (o, status, note, paymentConfirmed = false, paymentOnly =
   return infoCard({ title: shipped && !paymentOnly ? '📦 N.T Cookie 出貨通知' : 'N.T Cookie 訂單通知', sub: paymentOnly ? BUYER_STATUS.paid : BUYER_STATUS[status], color: '#7a4128', button,
     rows: [['訂單編號', o.orderNo], paymentOnly ? ['目前狀態', STATUS[status]] : null,
       (paymentOnly || status === 'paid') && o.total != null ? ['訂單金額', money$(o.total)] : null,
-      paymentConfirmed && status !== 'paid' && !paymentOnly ? ['付款', '已確認收到款項'] : null, ['希望到貨日', dayOrNone(o.date)], note ? ['店家留言', note] : null],
+      paymentConfirmed && status !== 'paid' && !paymentOnly ? ['付款', '已確認收到款項'] : null, ['希望到貨日', orderDay(o)], note ? ['店家留言', note] : null],
     note: status === 'cancelled' ? '如有任何問題，請直接在這個聊天室留言。' : undefined });
 };
 const custCancelCard = (o, note) => infoCard({ title: '訂單已取消', sub: o.orderNo, color: '#8a6d62',
   rows: [note ? ['店家說明', note] : null], note: '很抱歉，這筆訂單已由店家取消。有任何問題，直接在這個聊天室留言就可以了 ♡' });
 // 聊天室查訂單的自動回覆：一筆一張卡（最多 3 張，左右滑）
 const lookupCard = (o, { mine, admin }) => (!o ? null : infoCard({ title: '📦 訂單查詢', sub: o.orderNo, color: '#7a4128',
-  rows: [['目前狀態', STATUS[o.status] || o.status, { color: '#7a4128' }], ...(mine || admin ? [['付款', payLine(o).replace(/^付款：/, '') || '—'], ['到貨日', dayOrNone(o.date)], ['合計', money$(o.total)],
+  rows: [['目前狀態', STATUS[o.status] || o.status, { color: '#7a4128' }], ...(mine || admin ? [['付款', payLine(o).replace(/^付款：/, '') || '—'], ['到貨日', orderDay(o)], ['合計', money$(o.total)],
     o.adminMessage ? ['店家留言', o.adminMessage] : null] : []), ...(admin ? [['客人', o.contact?.name || ''], ['電話', o.contact?.phone || '', { color: '#7a4128', ...telAction(o.contact?.phone) }]] : [])],
   button: admin ? { label: '打開後台看這筆', uri: adminLink(o.orderNo) } : mine && o.token ? custButton(o) : { label: '查看完整明細', uri: `${SITE_URL}orders.html` } }));
 // 每天的出貨提醒（給負責人）
@@ -890,7 +905,7 @@ function digestCard(today, target, onTime, late, titles = digestTitles(target, o
 function copyText(o) {
   const paid = o.payment?.status === 'paid' ? '已付款 ✓' : o.payment?.method === 'transfer' ? '待匯款' : '待付款';
   const SEPc = '━━━━━━━━━━━━';
-  const out = [`🧾 訂單 ${o.orderNo}`, SEPc, `📅 到貨　${/^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）'}`, `👤 收件　${o.contact?.name || ''}`, `📞 電話　${o.contact?.phone || ''}`, `💳 付款　${PAY_LABEL[o.payment?.method] || ''}・${paid}`, SEPc];
+  const out = [`🧾 訂單 ${o.orderNo}`, SEPc, `📅 到貨　${orderDay(o)}`, `👤 收件　${o.contact?.name || ''}`, `📞 電話　${o.contact?.phone || ''}`, `💳 付款　${PAY_LABEL[o.payment?.method] || ''}・${paid}`, SEPc];
   const lines = o.lines || []; const sum = (ls) => ls.reduce((a, l) => a + int(l.qty), 0);
   const cookies = lines.filter((l) => l.temp === 'cookie');
   if (cookies.length) {
@@ -907,7 +922,7 @@ function copyText(o) {
 }
 // 貼到筆記用的收件資料（12-02 店主自己筆記的寫法：日期、收件人、手機、地址，一項一行）
 const shipBlock = (o) => { const d = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? new Date(o.date + 'T00:00:00Z') : null;
-  return [d ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日一二三四五六'[d.getUTCDay()]}）` : '到貨日未定', '收件人', o.contact?.name || '', '手機', o.contact?.phone || '', ...(o.contact?.address ? ['地址', o.contact.address] : [])].join('\n'); };
+  return [d ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日一二三四五六'[d.getUTCDay()]}）` : isTopupOnly(o) ? '無需配送' : '到貨日未定', '收件人', o.contact?.name || '', '手機', o.contact?.phone || '', ...(o.contact?.address ? ['地址', o.contact.address] : [])].join('\n'); };
 // 同一張訂單的「格子」版（LINE Flex 卡片）：給店家的通知用。客人自己傳的那則照舊是文字（orderSummaryText）
 function orderFlex(o, { title = '新訂單' } = {}) {
   const $ = (n) => '$' + Number(n || 0).toLocaleString('en-US');
@@ -916,7 +931,7 @@ function orderFlex(o, { title = '新訂單' } = {}) {
   const row = (label, value, x = {}) => ({ type: 'box', layout: 'horizontal', spacing: 'md', contents: [T(label, { color: GRAY, flex: 2 }), T(value, { flex: 6, weight: 'bold', ...x })] });
   const paid = o.payment?.status === 'paid';
   const payText = `${PAY_LABEL[o.payment?.method] || ''}・${paid ? '已付款 ✓' : o.payment?.method === 'transfer' ? '待匯款' : '待付款'}`;
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? twDay(o.date) : '（未定）';
+  const date = orderDay(o);
   const sep = { type: 'separator', margin: 'lg', color: LINE };
   const itemRow = (name, qty, amount, sub) => ({ isItem: true, type: 'box', layout: 'vertical', margin: 'sm', contents: [
     { type: 'box', layout: 'horizontal', spacing: 'sm', contents: [T(name, { flex: 6, weight: 'bold' }), T(`×${qty}`, { flex: 2, align: 'end', color: INK, weight: 'bold' }), T($(amount), { flex: 4, align: 'end', color: INK, weight: 'bold' })] },
@@ -963,22 +978,23 @@ async function createOrder(event) {
   const user = viewer && !viewer.shopAdmin ? viewer : null; // the LINE member this order belongs to (none for guests / 店家密碼)
   const [settings, products] = await Promise.all([getSettings(), listProducts()]);
   const priced = priceOrder(b.items, products, settings, { admin: isAdminOf(settings, viewer) });
-  await checkDate(b.date, settings);
+  const date = priced.needsDelivery ? b.date : '';
+  if (priced.needsDelivery) await checkDate(date, settings);
   const contact = { name: str(b.contact?.name, 40), phone: str(b.contact?.phone, 20), address: str(b.contact?.address, 160) };
   if (!contact.name) throw bad('請填收件人姓名');
   if (!/^[0-9+\-() ]{8,20}$/.test(contact.phone)) throw bad('請填正確的手機號碼');
-  if (!contact.address) throw bad('請填收件地址');
+  if (priced.needsDelivery && !contact.address) throw bad('請填收件地址');
   const method = b.payment;
   const pub = publicSettings(settings, isAdminOf(settings, viewer));
   if (pub.pauseOrders) throw bad('目前暫停接單，敬請期待 ♡');
-  if (!pub.payments[method]) throw bad('這個付款方式目前不能用');
-  await takeDateSlot(b.date, settings);
+  checkPayment(method, priced.total, pub);
+  if (priced.needsDelivery) await takeDateSlot(date, settings);
   const orderNo = await nextOrderNo();
   const now = new Date().toISOString();
   const o = {
     pk: 'ORDER', sk: orderNo, orderNo, token: rand(18), createdAt: now, status: 'pending',
     lines: priced.lines, subtotal: priced.subtotal, shipping: priced.shipping, total: priced.total,
-    date: b.date, note: str(b.note, 500), contact,
+    date, note: str(b.note, 500), contact,
     payment: { method, status: 'unpaid', deadline: method === 'transfer' ? addDays(twDate(), int(settings.transferDays, 2)) : undefined },
     byShop: isAdminOf(settings, viewer) ? true : undefined, // 店家自己下的單（測試用），後台可以刪
     user: user ? { sub: user.sub, name: user.name, picture: user.picture } : undefined,
@@ -1501,7 +1517,7 @@ async function route(event) {
         const settings = await getSettings();
         const m = b.method || o.payment.method;
         const viewer = await getUser(event).catch(() => null);
-        if (!publicSettings(settings, isAdminOf(settings, viewer)).payments[m]) throw bad('這個付款方式目前不能用');
+        checkPayment(m, o.total, publicSettings(settings, isAdminOf(settings, viewer)));
         const payment = { ...o.payment, method: m, deadline: m === 'transfer' ? addDays(twDate(), int(settings.transferDays, 2)) : o.payment.deadline };
         const n = await setOrder(o.orderNo, { payment }, m !== o.payment.method ? `改用 ${PAY_LABEL[m]} 付款` : '重新付款');
         return json(200, { next: await startPayment(n, b.returnBase, b.inLine) });
@@ -1638,6 +1654,7 @@ async function route(event) {
         }
         if (b.adminNote !== undefined) fields.adminNote = str(b.adminNote, 1000);
         if (b.adminMessage !== undefined) { fields.adminMessage = str(b.adminMessage, 500); notes.push('更新給客人的訊息'); }
+        if (b.date && isTopupOnly(o)) throw bad('純補差額訂單無需配送日期');
         if (b.date && b.date !== o.date && /^\d{4}-\d{2}-\d{2}$/.test(b.date)) { fields.date = b.date; notes.push(`日期 ${o.date} → ${b.date}`); }
         const n = Object.keys(fields).length ? await setOrder(o.orderNo, fields, notes.join('；') || null, o) : o;
         if (fields.status || fields.date) {
@@ -1660,7 +1677,7 @@ async function route(event) {
           if (o.status !== 'cancelled') throw bad('要先把訂單改成「已取消」才能刪除');
           if (o.payment?.status === 'paid') throw bad('這筆訂單收過款，不能刪除（保留付款紀錄）');
         }
-        if (o.status !== 'cancelled') await releaseDateSlot(o.date);
+        if (o.date && o.status !== 'cancelled') await releaseDateSlot(o.date);
         await del('ORDER', o.orderNo);
         return json(200, { ok: true });
       }

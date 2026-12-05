@@ -23,9 +23,9 @@
     <h1 class="ckd-pill" style="--n:6" data-edit="custom.title" data-edit-label="客製頁最上面的標題">客製造型餅乾</h1>
   </header>
 </div>
-<main class="ck" id="app"><div class="spinner"></div></main>
-<script src="js/config.js?v=1205a"></script>
-<script src="js/app.js?v=1205a"></script>
+<main class="ck"><div id="topup"></div><div id="app"><div class="spinner"></div></div></main>
+<script src="js/config.js?v=1206t"></script>
+<script src="js/app.js?v=1206t"></script>
 <script src="js/shop.js?v=1123k"></script>
 <script>
 (function () {
@@ -45,18 +45,37 @@
     throw new Error('照片太大，請換一張');
   }
 
+  function showTopup(p) {
+    if (!p) return;
+    $('#topup').innerHTML = `<form class="panel" id="topup-form">
+      <div class="row"><img src="${esc(NTC.asset(p.photo || 'assets/topup.svg'))}" alt="" width="80" height="80">
+        <div><h2>1元補差額專區</h2><b>NT$1 / 單位</b></div></div>
+      <p>差多少補多少：請先在 <a href="${esc(NTC.chatUrl('您好，我想確認補差額的金額'))}">LINE</a> 跟店家確認金額，數量填差額（例如差 150 元就填 150）。<br><strong>未經確認請勿直接下單。</strong></p>
+      <label class="field"><span>補差額數量</span><input id="topup-qty" type="number" inputmode="numeric" min="1" max="${NTC.topupMax}" step="1" value="1" required></label>
+      <button type="submit" class="btn block" ${p.soldOut ? 'disabled' : ''}>${p.soldOut ? '目前售完' : '加入購物車'}</button></form>`;
+    $('#topup-form').onsubmit = (event) => {
+      event.preventDefault();
+      const qty = $('#topup-qty').valueAsNumber;
+      if (p.soldOut || !$('#topup-qty').reportValidity()) return;
+      if (NTC.cart.qtyOf(p.id) + qty > NTC.topupMax) return NTC.toast('購物車內的補差額最多 99999 單位');
+      NTC.cart.add({ type: 'product', productId: p.id, qty });
+      NTC.toast(`已加入補差額 ${NTC.money(qty)}`);
+    };
+  }
+
   async function start() {
-    const head = '';
+    const cat = await NTC.catalog();
+    showTopup(cat.products.find((p) => p.category === 'topup' && p.active));
     if (!(await NTC.loggedIn())) {
-      app.innerHTML = `${head}<section class="ck-empty"><p>先用 LINE 登入</p><p class="sub">客製的細節和報價會在 LINE 跟您討論，<br>所以要先用 LINE 登入（只會拿到您的 LINE 名稱）。</p>
+      app.innerHTML = `<section class="ck-empty"><p>先用 LINE 登入</p><p class="sub">客製的細節和報價會在 LINE 跟您討論，<br>所以要先用 LINE 登入（只會拿到您的 LINE 名稱）。</p>
         <button class="btn line block" id="login">用 LINE 登入</button></section>`;
       $('#login').onclick = () => NTC.login();
       return;
     }
-    const [cat, me] = await Promise.all([NTC.catalog(), NTC.api('/me', { asLine: true }).catch(() => null)]);
+    const me = await NTC.api('/me', { asLine: true }).catch(() => null);
     const S = cat.settings; const min = NTC.addDays(S.today, S.leadDays || 0);
     const c = me?.contact || {};
-    app.innerHTML = `${head}
+    app.innerHTML = `
       <section class="panel"><p class="note" style="margin:0" data-edit="custom.intro" data-edit-label="客製頁最上面的說明">每一組客製餅乾都是手繪的。告訴我們用途、日期、想要的圖案，附上參考照片，<b>我們會在 LINE 跟您討論細節並報價</b>，確認後才開始製作。</p></section>
       <section class="panel"><h2>用途</h2><div class="chips" id="purpose">${PURPOSES.map((p) => `<button type="button" class="chip${p === purpose ? ' on' : ''}" data-p="${p}">${p}</button>`).join('')}</div></section>
       <section class="panel"><h2>想要的圖案</h2>
@@ -105,6 +124,7 @@
   }
 
   function done(r, posted) {
+    $('#topup').hidden = true;
     window.scrollTo(0, 0);
     app.innerHTML = `<h2 class="ck-title" style="font-size:26px;margin-top:14px"><span>已收到 ♡</span></h2><div class="ck-pill">詢問編號 ${esc(r.no)}</div>
       <section class="ck-empty"><p>謝謝您！</p><p class="sub">${posted ? '這筆詢問已經傳到 LINE 聊天室。' : ''}店家看過圖案後，<br>會在 <b>LINE 聊天室</b> 跟您討論細節並報價。</p>

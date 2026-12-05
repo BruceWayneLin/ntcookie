@@ -272,8 +272,8 @@
 <div class="shopbar" id="shopbar" hidden></div>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <p class="note" id="ver" style="text-align:center;margin:0 0 24px;color:var(--muted)"></p>
-<script src="js/config.js?v=1205a"></script>
-<script src="js/app.js?v=1205a"></script>
+<script src="js/config.js?v=1206t"></script>
+<script src="js/app.js?v=1206t"></script>
 <script src="js/shop-tiles.js?v=1123k"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
@@ -446,7 +446,7 @@
     const counts = { open: orders.filter(isOpen).length, all: orders.length };
     Object.keys(statuses).forEach((k) => (counts[k] = orders.filter((o) => o.status === k).length));
     let list = filter === 'all' ? orders : filter === 'open' ? orders.filter(isOpen) : orders.filter((o) => o.status === filter);
-    if (sortBy === 'date') list = [...list].sort((a, b) => a.date.localeCompare(b.date) || a.orderNo.localeCompare(b.orderNo));
+    if (sortBy === 'date') list = [...list].sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.orderNo.localeCompare(b.orderNo));
     else if (filter === 'open') list = [...list.filter((o) => o.status === 'reported'), ...list.filter((o) => o.status !== 'reported')]; // transfers waiting to be confirmed come first
     const chip = (k, t) => `<button class="${filter === k ? 'on' : ''}" data-f="${k}">${t} ${counts[k] || 0}</button>`;
     paintTabs();
@@ -456,10 +456,10 @@
         <div class="statusbar"><button data-s="created" class="${sortBy === 'created' ? 'on' : ''}">依下單時間</button><button data-s="date" class="${sortBy === 'date' ? 'on' : ''}">依出貨日期</button></div></div>
       ${list.map((o) => `<button class="ord${o.status === 'reported' ? ' needs' : ''}" data-no="${esc(o.orderNo)}">
         <div class="top"><b>${esc(o.orderNo)}</b><span class="status-pill ${esc(o.status)}">${esc(o.statusLabel)}</span>${o.byShop ? '<span class="flag" style="background:#e2ecf7;color:#2d5785">店家測試單</span>' : ''}<span class="sp"></span><span class="amt">${money(o.total)}</span></div>
-        <div class="mid">📅 ${NTC.fmtDate(o.date)}　👤 ${esc(o.contact.name)}　${esc(PAY[o.payment.method] || '')}
+        <div class="mid">${o.date ? '📅 ' + NTC.fmtDate(o.date) : '無需配送'}　👤 ${esc(o.contact.name)}　${esc(PAY[o.payment.method] || '')}
           ${o.payment.status === 'paid' ? '<span class="flag ok">已收款</span>' : o.payment.last5 ? `<span class="flag">回報末五碼 ${esc(o.payment.last5)}</span>` : '<span class="flag">未付款</span>'}
           ${o.statusLineLinked === false ? `<span class="flag${o.shippingLineLinked ? '' : ' line-unlinked'}">${o.shippingLineLinked ? 'LINE 僅通知出貨' : '未連結 LINE・無法通知'}</span>` : ''}${o.lineUnconfirmed ? '<span class="flag">LINE 通知待確認</span>' : ''}<br>
-          ${esc(o.lines.map((l) => `${l.name}×${l.qty}`).join('、'))}${o.note ? `<br>💬 ${esc(o.note.slice(0, 60))}` : ''}</div>${o.status === 'reported' ? `<span class="todo">👉 客人說已匯款${o.payment.last5 ? `（末五碼 ${esc(o.payment.last5)}）` : ''}，核對後點進來按「確認已收到款項」</span>` : ''}</button>`).join('') || '<p class="empty note">沒有訂單</p>'}`;
+          ${esc(o.lines.map((l) => l.line === 'topup' ? `補差額 ${money(l.subtotal)}` : `${l.name}×${l.qty}`).join('、'))}${o.note ? `<br>💬 ${esc(o.note.slice(0, 60))}` : ''}</div>${o.status === 'reported' ? `<span class="todo">👉 客人說已匯款${o.payment.last5 ? `（末五碼 ${esc(o.payment.last5)}）` : ''}，核對後點進來按「確認已收到款項」</span>` : ''}</button>`).join('') || '<p class="empty note">沒有訂單</p>'}`;
     app.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; renderOrders(); }));
     app.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { sortBy = b.dataset.s; renderOrders(); }));
     app.querySelectorAll('.ord').forEach((b) => (b.onclick = () => openOrder(orders.find((o) => o.orderNo === b.dataset.no))));
@@ -473,10 +473,10 @@
       ${o.statusLineLinked === false ? '<div class="panel"><h2>尚未開啟完整 LINE 訂單通知</h2><p>請複製下方的客人連結傳給對方，客人可在訂單頁開啟通知。</p></div>' : ''}
       ${o.lineUnconfirmed ? '<div class="panel"><h2>LINE 通知待確認</h2><p>請查看下方紀錄，確認客人是否收到該次通知。</p></div>' : ''}
       <div class="panel" style="padding:12px">
-        ${o.lines.map((l, i) => `<div class="row oline" style="padding:6px 0;align-items:flex-start">${l.photo ? `<button type="button" class="o-th" data-big="${i}" aria-label="放大看 ${esc(l.name)}"><img src="${esc(asset(l.photo))}" alt="" loading="lazy"></button>` : ''}<div style="flex:1;min-width:0"><b>${esc(l.name)}</b> × ${l.qty}${l.detail ? `<div class="note">${esc(l.detail)}</div>` : ''}${(l.photos || []).length ? `<div class="o-ths">${l.photos.map((u) => `<img src="${esc(asset(u))}" alt="" loading="lazy">`).join('')}</div>` : ''}</div><b>${money(l.subtotal)}</b></div>`).join('')}
+        ${o.lines.map((l, i) => `<div class="row oline" style="padding:6px 0;align-items:flex-start">${l.photo ? `<button type="button" class="o-th" data-big="${i}" aria-label="放大看 ${esc(l.name)}"><img src="${esc(asset(l.photo))}" alt="" loading="lazy"></button>` : ''}<div style="flex:1;min-width:0"><b>${esc(l.name)}</b>${l.line === 'topup' ? '' : ` × ${l.qty}`}${l.detail ? `<div class="note">${esc(l.detail)}</div>` : ''}${(l.photos || []).length ? `<div class="o-ths">${l.photos.map((u) => `<img src="${esc(asset(u))}" alt="" loading="lazy">`).join('')}</div>` : ''}</div><b>${money(l.subtotal)}</b></div>`).join('')}
         <div class="row" style="border-top:1px dashed #ead7cc;margin-top:6px;padding-top:6px"><span>運費 ${esc(o.shipping.label)}</span><span class="sp"></span><span>${money(o.shipping.fee)}</span></div>
         <div class="row"><b>合計</b><span class="sp"></span><b style="color:var(--red);font-size:18px">${money(o.total)}</b></div></div>
-      <dl class="kv" style="margin-bottom:12px"><dt>日期</dt><dd>${NTC.fmtDate(o.date)} <input type="date" id="o-date" value="${esc(o.date)}" style="margin-left:6px;border:1px solid #e6d2c6;border-radius:8px;padding:2px 4px"></dd>
+      <dl class="kv" style="margin-bottom:12px"><dt>配送日期</dt><dd>${o.lines.every((l) => l.temp === 'none') ? '無需配送' : `${NTC.fmtDate(o.date)} <input type="date" id="o-date" value="${esc(o.date)}" style="margin-left:6px;border:1px solid #e6d2c6;border-radius:8px;padding:2px 4px">`}</dd>
         <dt>收件人</dt><dd>${esc(o.contact.name)}</dd><dt>手機</dt><dd><a href="tel:${esc(o.contact.phone)}">${esc(o.contact.phone)}</a></dd><dt>地址</dt><dd>${esc(o.contact.address)}</dd>
         <dt>客人備註</dt><dd style="white-space:pre-wrap;font-weight:500">${o.note ? esc(o.note) : '<span class="muted">（無）</span>'}</dd>
         <dt>付款</dt><dd>${esc(PAY[p.method] || '')}・${p.status === 'paid' ? `<span class="flag ok">已收款 ${new Date(p.paidAt).toLocaleString('zh-TW', { hour12: false })}</span>` : '<span class="flag">未收款</span>'}
@@ -495,7 +495,7 @@
       ${(() => {
         const digits = (v) => String(v || '').replace(/\D/g, '');
         const same = orders.filter((x) => x.orderNo !== o.orderNo && ((o.user && x.user && x.user.sub === o.user.sub) || (digits(o.contact.phone).length >= 8 && digits(x.contact.phone) === digits(o.contact.phone))));
-        return `<p style="font-weight:700;margin:14px 0 6px">這位客人的其他訂單（${same.length}）</p>${same.length ? same.map((x) => `<button class="ord" data-other="${esc(x.orderNo)}" style="padding:8px 12px;margin:0 0 6px"><div class="top"><b style="font-size:14px">${esc(x.orderNo)}</b><span class="status-pill ${esc(x.status)}">${esc(x.statusLabel)}</span><span class="sp"></span><span class="amt">${money(x.total)}</span></div><div class="mid" style="margin-top:2px">📅 ${NTC.fmtDate(x.date)}</div></button>`).join('') : '<p class="note" style="margin:0">沒有其他訂單</p>'}`;
+        return `<p style="font-weight:700;margin:14px 0 6px">這位客人的其他訂單（${same.length}）</p>${same.length ? same.map((x) => `<button class="ord" data-other="${esc(x.orderNo)}" style="padding:8px 12px;margin:0 0 6px"><div class="top"><b style="font-size:14px">${esc(x.orderNo)}</b><span class="status-pill ${esc(x.status)}">${esc(x.statusLabel)}</span><span class="sp"></span><span class="amt">${money(x.total)}</span></div><div class="mid" style="margin-top:2px">${x.date ? '📅 ' + NTC.fmtDate(x.date) : '無需配送'}</div></button>`).join('') : '<p class="note" style="margin:0">沒有其他訂單</p>'}`;
       })()}
       <p style="font-weight:700;margin:14px 0 6px">紀錄</p><div class="hist">${(o.history || []).map((h) => `${new Date(h.at).toLocaleString('zh-TW', { hour12: false })}　${esc(h.note)}${receipts[h.notification] ? `（${receipts[h.notification]}）` : ''}`).join('<br>')}</div>`);
     el.querySelectorAll('.o-th').forEach((b) => (b.onclick = () => { const l = o.lines[+b.dataset.big]; // 放大看這一項的照片
@@ -506,7 +506,7 @@
       NTC.loading(true, '儲存中…');
       try {
         const body = { status, adminMessage: el.querySelector('#o-msg').value, adminNote: el.querySelector('#o-note').value, ...extra };
-        const d = el.querySelector('#o-date').value; if (d && d !== o.date) body.date = d;
+        const d = el.querySelector('#o-date')?.value; if (d && d !== o.date) body.date = d;
         if (body.status === 'cancelled' && o.status !== 'cancelled' && !confirm(`確定取消 ${o.orderNo}？`)) { NTC.loading(false); return; }
         if (['paid', 'making', 'shipped', 'done'].includes(body.status) && body.status !== o.status && o.payment.status !== 'paid' && !body.markPaid) {
           if (!confirm(moneyCheck())) { NTC.loading(false); return; }
@@ -590,11 +590,11 @@
   // ================= 商品 =================
   const CATS = { canele: 'N.T Canelé 可麗露（單一口味禮盒價格）', meringue: '馬林糖一口酥' };
   const prodRow = (p) => `<div class="prod" data-id="${esc(p.id)}">
-        <span class="thumb"><img src="${esc(asset(p.photo || p.card))}" alt="" onload="this.classList.toggle('tall',this.naturalHeight>this.naturalWidth)"></span><div class="i"><b>${esc(p.name)}</b><span>${money(p.price)} / ${esc(p.unit || '')}${p.textLabel ? `・客人${p.textOptional ? '可填' : '要填'}：${esc(p.textLabel)}` : ''}</span></div>
+        <span class="thumb"${p.category === 'topup' ? '' : ' data-edit-product'}><img src="${esc(asset(p.photo || p.card))}" alt="" onload="this.classList.toggle('tall',this.naturalHeight>this.naturalWidth)"></span><div class="i"><b>${esc(p.name)}</b><span>${money(p.price)} / ${esc(p.unit || '')}${p.textLabel ? `・客人${p.textOptional ? '可填' : '要填'}：${esc(p.textLabel)}` : ''}</span></div>
         <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
           <label class="tg">上架<input type="checkbox" data-k="active" ${p.active ? 'checked' : ''}></label>
           <label class="tg red">售完<input type="checkbox" data-k="soldOut" ${p.soldOut ? 'checked' : ''}></label></div>
-        <button class="btn ghost small edit">編輯</button></div>`;
+        ${p.category === 'topup' ? '' : '<button class="btn ghost small edit">編輯</button>'}</div>`;
   // ================= 造型餅乾：像蝦皮的「我的商品」＋整頁「編輯商品」(11-20) =================
   // 一個系列＝蝦皮的一個商品；系列裡的每一片＝蝦皮的「選項」。系列裡至少一片「上架」，客人就看得到這個系列。
   const DEF_GROUPS = [{ id: 'character', name: '卡通・收涎' }, { id: 'birthday', name: '慶生・抓週' }];
@@ -1213,7 +1213,9 @@
       : banBlock(t.key, [t.name, ...t.sub].join(' '));
     return `<section class="panel" id="t-head"><div class="t-top"><h2>${esc(t.name)}<small>${kind}</small></h2><button type="button" class="btn ghost small" id="t-set">分類設定</button></div>
       <p class="t-state ${state[0]}">${state[1]}</p>${ban}${t.kind === 'canele' || t.kind === 'meringue' ? heroBlock('page-' + t.kind) : ''}</section>`; };
-  const customPanel = () => `${tileHead(tileOf('custom'))}<section class="panel"><h2>客製詢問</h2><p class="note" style="margin:0 0 10px">這一格沒有價格：客人在客製專區頁留下用途、圖案、日期和參考照片，會出現在最上面的「客製」分頁，你再用 LINE 跟客人討論、報價。</p><a class="btn ghost small" href="custom.html" target="_blank" rel="noopener">看客製專區頁 ›</a></section>`;
+  const customPanel = () => `${tileHead(tileOf('custom'))}
+    ${products.filter((p) => p.category === 'topup').map((p) => `<section class="panel"><h2>1元補差額專區</h2>${prodRow(p)}</section>`).join('')}
+    <section class="panel"><h2>客製詢問</h2><p class="note" style="margin:0 0 10px">客人在客製專區頁留下用途、圖案、日期和參考照片，會出現在最上面的「客製」分頁，你再用 LINE 跟客人討論、報價。</p><a class="btn ghost small" href="custom.html" target="_blank" rel="noopener">看客製專區頁 ›</a></section>`;
   // 分類設定：名稱、名稱下面的小字、在商店頁顯示、（其他商品）單位／怎麼寄／介紹、刪除
   function editTile(t) {
     if (!t) return;
@@ -1488,7 +1490,7 @@
       try { const r = await NTC.api(`/admin/products/${p.id}`, { method: 'PUT', body: { ...p, [i.dataset.k]: i.checked } }); Object.assign(p, r.product); NTC.toast(`${p.name}：${i.dataset.k === 'active' ? (p.active ? '已上架' : '已下架') : (p.soldOut ? '標示售完' : '恢復販售')}`); if (p.category === 'cookie') { const y = window.scrollY; renderProducts(); window.scrollTo(0, y); } }
       catch (e) { i.checked = !i.checked; NTC.toast(e.message); }
     }));
-    app.querySelectorAll('.edit, .prod[data-id] .thumb').forEach((b) => (b.onclick = () => editProduct(products.find((x) => x.id === b.closest('.prod').dataset.id)))); // 縮圖：一律到編輯
+    app.querySelectorAll('.edit, [data-edit-product]').forEach((b) => (b.onclick = () => editProduct(products.find((x) => x.id === b.closest('.prod').dataset.id)))); // 縮圖：一律到編輯
     app.querySelectorAll('.add').forEach((b) => (b.onclick = () => editProduct({ category: b.dataset.c, series: b.dataset.s, unit: b.dataset.c === 'canele' ? '盒' : b.dataset.c === 'cookie' ? '片' : catOf(b.dataset.c)?.unit || '罐', active: b.dataset.c !== 'cookie', soldOut: false, sort: 100, isNew: true })));
   }
   async function shrink(file, max = 900) {
