@@ -280,8 +280,8 @@
 <div class="shopbar" id="shopbar" hidden></div>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <p class="note" id="ver" style="text-align:center;margin:0 0 24px;color:var(--muted)"></p>
-<script src="js/config.js?v=1206f"></script>
-<script src="js/app.js?v=1206f"></script>
+<script src="js/config.js?v=1206g"></script>
+<script src="js/app.js?v=1206g"></script>
 <script src="js/shop-tiles.js?v=1123k"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
@@ -461,7 +461,7 @@
       try {
         const { detail: d, canRefund } = await NTC.api(url);
         const field = (label, v) => `<dt>${label}</dt><dd>${esc(v || '未提供')}</dd>`;
-        content.innerHTML = `<dl class="kv"><dt>綠界交易編號</dt><dd>${esc(d.tradeNo || '未提供')} ${d.tradeNo ? '<button class="chip" data-copy>複製</button>' : ''}</dd>
+        content.innerHTML = `<dl class="kv">${field('綠界交易編號', d.tradeNo)}
           ${field('特店交易編號', d.merchantTradeNo)}${field('卡號前六碼', d.card6)}${field('卡號末四碼', d.card4)}
           ${field('交易金額', d.tradeAmount && money(d.tradeAmount))}${field('授權碼', d.authCode)}${field('授權金額', d.authorized && money(d.authorized))}${field('綠界狀態', d.status)}
           ${field('累計退款', money(d.refunded))}${field('剩餘可退', d.available ? money(d.remaining) : '待綠界確認')}</dl>
@@ -472,8 +472,6 @@
           ${canRefund && (d.pending || o.payment.status === 'paid') ? `${d.pending ? '' : `<label class="field"><span>退款金額（元）</span><input inputmode="numeric" data-amount value="${d.remaining}" ${d.canRefund ? '' : 'disabled'}></label>`}
             <button class="btn small" data-refund ${d.canRefund || d.pending ? '' : 'disabled'}>${d.pending ? '查核上次退款' : '退款'}</button>` : ''}
           <button class="btn ghost small" data-reload>重新查詢</button><p class="err" role="status" data-error></p>`;
-        const copy = content.querySelector('[data-copy]');
-        if (copy) copy.onclick = async () => { try { await navigator.clipboard.writeText(d.tradeNo); NTC.toast('已複製綠界交易編號'); } catch { prompt('綠界交易編號', d.tradeNo); } };
         content.querySelector('[data-reload]').onclick = load;
         const refund = content.querySelector('[data-refund]');
         if (refund) refund.onclick = async () => {
@@ -571,14 +569,13 @@
     const { el, close } = NTC.sheet(`
       <h2>${esc(o.orderNo)} <span class="status-pill ${esc(o.status)}">${esc(o.statusLabel)}</span></h2>
       <p class="sub">下單 ${new Date(o.createdAt).toLocaleString('zh-TW', { hour12: false })}${o.user ? `・LINE：${esc(o.user.name)}` : o.statusLineLinked ? '・訪客已連結 LINE 訂單通知' : o.shippingLineLinked ? '・LINE 僅通知出貨' : '・未登入 LINE'}</p>
-      ${o.statusLineLinked === false ? '<div class="panel"><h2>尚未開啟完整 LINE 訂單通知</h2><p>請複製下方的客人連結傳給對方，客人可在訂單頁開啟通知。</p></div>' : ''}
+      ${o.statusLineLinked === false ? '<div class="panel"><h2>尚未開啟完整 LINE 訂單通知</h2><p>客人可在自己的訂單頁按「用 LINE 接收訂單通知」。</p></div>' : ''}
       ${o.lineUnconfirmed ? '<div class="panel"><h2>LINE 通知待確認</h2><p>請查看下方紀錄，確認客人是否收到該次通知。</p></div>' : ''}
       <div class="panel" style="padding:12px">
-        <button type="button" class="btn ghost small" id="o-copy-items">📋 複製品項</button>
+        <button type="button" class="btn small" id="o-copy">複製訂單</button>
         ${o.lines.map((l, i) => `<div class="row oline" style="padding:6px 0;align-items:flex-start">${l.photo ? `<button type="button" class="o-th" data-big="${i}" aria-label="放大看 ${esc(l.name)}"><img src="${esc(asset(l.photo))}" alt="" loading="lazy"></button>` : ''}<div style="flex:1;min-width:0"><b>${esc(l.name)}</b>${l.line === 'topup' ? '' : ` × ${l.qty}`}${l.detail ? `<div class="note">${esc(l.detail)}</div>` : ''}</div><b>${money(l.subtotal)}</b>${(l.photos || []).length ? `<div class="o-ths">${l.photos.map((u) => `<img src="${esc(asset(u))}" alt="" loading="lazy">`).join('')}</div>` : ''}</div>`).join('')}
         <div class="row" style="border-top:1px dashed #ead7cc;margin-top:6px;padding-top:6px"><span>運費 ${esc(o.shipping.label)}</span><span class="sp"></span><span>${money(o.shipping.fee)}</span></div>
         <div class="row"><b>合計</b><span class="sp"></span><b style="color:var(--red);font-size:18px">${money(o.total)}</b></div></div>
-      <button type="button" class="btn ghost small" id="o-copy-shipping">📋 複製收件資料</button>
       <dl class="kv order-kv" style="margin-bottom:12px"><dt>配送日期</dt><dd>${isTopupOnly ? '無需配送' : `${NTC.fmtDate(o.date)} <input type="date" id="o-date" value="${esc(o.date)}" style="margin-left:6px;border:1px solid #e6d2c6;border-radius:8px;padding:2px 4px">`}</dd>
         <dt>${isTopupOnly ? '姓名' : '收件人'}</dt><dd>${esc(o.contact.name)}</dd><dt>手機</dt><dd><a href="tel:${esc(o.contact.phone)}">${esc(o.contact.phone)}</a></dd>${o.contact.address ? `<dt>地址</dt><dd>${esc(o.contact.address)}</dd>` : ''}
         <dt>客人備註</dt><dd style="white-space:pre-wrap;font-weight:500">${o.note ? esc(o.note) : '<span class="muted">（無）</span>'}</dd>
@@ -592,8 +589,7 @@
       <label class="field"><span>給客人看的留言（顯示在客人的訂單頁）</span><input id="o-msg" value="${esc(o.adminMessage)}" maxlength="500" placeholder="例如：已出貨，黑貓單號 1234-5678-9012"></label>
       <label class="field"><span>內部備註（只有店家看得到）</span><textarea id="o-note" maxlength="1000">${esc(o.adminNote)}</textarea></label>
       <button class="btn block" id="o-save">儲存</button>
-      <div class="row" style="gap:8px;margin-top:10px"><a class="btn ghost small" style="flex:1" href="order.html?no=${esc(o.orderNo)}&t=${esc(o.token)}" target="_blank">客人看到的頁面</a>
-        <button class="btn ghost small" style="flex:1" id="o-copy">複製客人連結</button></div>
+      <a class="btn ghost block small" style="margin-top:10px" href="order.html?no=${esc(o.orderNo)}&t=${esc(o.token)}" target="_blank">客人看到的頁面</a>
       ${o.byShop ? '<button class="btn ghost block small" id="o-del" style="margin-top:10px;color:var(--red)">刪除這張測試單</button>'
         : canDeleteReal && o.status === 'cancelled' && !['paid','refunded'].includes(p.status) ? '<button class="btn ghost block small" id="o-del" style="margin-top:10px;color:var(--red)">刪除這筆訂單（只有最大管理員看得到）</button>' : ''}
       ${(() => {
@@ -627,10 +623,8 @@
         close(); renderOrders();
         if (statusNotification === 'unlinked' || statusNotification === 'unconfirmed') {
           const unlinked = statusNotification === 'unlinked';
-          const alert = NTC.sheet(`<h2>${unlinked ? '尚未發送 LINE 訂單通知' : 'LINE 尚未確認訂單通知'}</h2>
-            <p>訂單 ${esc(order.orderNo)} 已儲存為「${esc(order.statusLabel)}」。${unlinked ? '請將訂單連結傳給客人，請對方在訂單頁按「用 LINE 接收訂單通知」。' : '請確認客人是否收到通知，必要時直接聯絡客人。'}</p>
-            <button class="btn block" type="button" data-copy-order>複製客人連結</button>`);
-          alert.el.querySelector('[data-copy-order]').onclick = copyOrderLink;
+          NTC.sheet(`<h2>${unlinked ? '尚未發送 LINE 訂單通知' : 'LINE 尚未確認訂單通知'}</h2>
+            <p>訂單 ${esc(order.orderNo)} 已儲存為「${esc(order.statusLabel)}」。${unlinked ? '請客人在自己的訂單頁按「用 LINE 接收訂單通知」。' : '請確認客人是否收到通知，必要時直接聯絡客人。'}</p>`);
         } else NTC.toast(statusNotification === 'accepted' ? '已儲存，LINE 已受理訂單通知' : '已儲存');
       } catch (e) { NTC.toast(e.message, 3500); } finally { NTC.loading(false); }
     };
@@ -648,25 +642,23 @@
       return `這筆訂單還沒確認收款。\n\n請先到網銀確認已經收到：\n金額 ${money(o.total)}${o.payment.last5 ? `\n客人帳號末五碼 ${o.payment.last5}` : '\n（客人還沒回報末五碼）'}\n\n確定錢已經入帳了嗎？`;
     }
     const paid = el.querySelector('#o-paid'); if (paid) paid.onclick = () => { if (confirm(moneyCheck())) save({ markPaid: true }); };
-    async function copyOrderText(text, label) {
-      try { await navigator.clipboard.writeText(text); NTC.toast('已複製' + label); } catch (e) { prompt('複製' + label, text); }
-    }
-    el.querySelector('#o-copy-items').onclick = () => copyOrderText([
-      ...o.lines.map(l => (l.line === 'topup' ? `${l.name} ${money(l.subtotal)}` : `${l.name} × ${l.qty}`) + (l.detail ? '\n' + l.detail : '')),
-      `運費 ${o.shipping.label} ${money(o.shipping.fee)}`, `合計 ${money(o.total)}`
-    ].join('\n'), '品項');
-    el.querySelector('#o-copy-shipping').onclick = () => copyOrderText([
-      `配送日期 ${isTopupOnly || !o.date ? '無需配送' : NTC.fmtDate(o.date)}`,
-      `${isTopupOnly ? '姓名' : '收件人'} ${o.contact.name}`, `手機 ${o.contact.phone}`,
-      ...(o.contact.address ? [`地址 ${o.contact.address}`] : []),
-      ...(o.note ? [`客人備註 ${o.note}`] : []),
-      `付款 ${PAY[p.method] || ''}・${refundBadge(p) || (p.status === 'paid' ? '已收款' : '未收款')}`, ...(p.last5 ? [`客人回報末五碼 ${p.last5}`] : []), ...(p.info ? [p.info.kind === 'atm' ? `ATM ${p.info.bankCode}-${p.info.account}` : `超商代碼 ${p.info.code}`] : [])
-    ].join('\n'), '收件資料');
-    async function copyOrderLink() {
-      const url = new URL(`order.html?no=${o.orderNo}&t=${o.token}`, location.href).href;
-      try { await navigator.clipboard.writeText(url); NTC.toast('已複製，可以貼給客人'); } catch (e) { prompt('客人訂單連結', url); }
-    }
-    el.querySelector('#o-copy').onclick = copyOrderLink;
+    el.querySelector('#o-copy').onclick = async () => {
+      const note = [`訂單 ${o.orderNo}`, ''];
+      for (const line of o.lines) {
+        const quantity = line.line === 'topup' ? '' : ` × ${line.qty}${line.unit ? ' ' + line.unit : ''}`;
+        note.push(`${line.name}${quantity}　${money(line.subtotal)}`);
+        if (line.detail) note.push(line.detail);
+      }
+      const delivery = o.date ? `${o.date.slice(0, 4)}年${NTC.fmtDate(o.date)}` : '未定';
+      note.push('', isTopupOnly ? '無需配送' : `配送日期　${delivery}`,
+        `${isTopupOnly ? '姓名' : '收件人'}　${o.contact.name}`, `手機　${o.contact.phone}`);
+      if (o.contact.address) note.push(`地址　${o.contact.address}`);
+      const text = note.join('\n');
+      if (await NTC.copyText(text)) return NTC.toast('已複製訂單，可以貼到筆記');
+      const manual = NTC.sheet('<h2>複製訂單</h2><label class="field"><span>請長按下方文字，選擇「複製」</span><textarea readonly rows="12"></textarea></label>');
+      const field = manual.el.querySelector('textarea');
+      field.value = text; field.focus(); field.select(); field.setSelectionRange(0, text.length);
+    };
   }
 
   // ================= 客製詢問 =================

@@ -55,6 +55,14 @@
   NTC.$ = $;
   NTC.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   NTC.money = (n) => '$' + Number(n || 0).toLocaleString('en-US');
+  // 11-23 h: copy, with a fallback for in-app browsers that block the clipboard API
+  NTC.copyText = async (v) => {
+    try { await navigator.clipboard.writeText(v); return true; } catch (e) { /* fall through */ }
+    const ta = document.createElement('textarea'); ta.value = v; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:0;top:0;opacity:0;font-size:16px';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, v.length);
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* ignore */ }
+    ta.remove(); return ok;
+  };
   NTC.HOME = CFG.home || 'index.html';
   document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('a[href="index.html"]').forEach((a) => a.setAttribute('href', NTC.HOME)));
   NTC.asset = (u) => (!u ? '' : /^https?:|^data:/.test(u) ? u : (CFG.base || '') + u);

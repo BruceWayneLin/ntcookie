@@ -28,28 +28,20 @@
 <header class="topbar"><button class="circle-btn" id="back" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>我的訂單</h1><a class="circle-btn" href="cart.html" aria-label="購物車"><svg viewBox="0 0 24 24"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2L21 8H6.2"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg><span class="badge" data-cart-count></span></a></header>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <button type="button" class="nt-back" onclick="window.NTC && NTC.back ? NTC.back() : history.back()"><i aria-hidden="true"></i>返回上一頁</button>
-<script src="js/config.js?v=1206f"></script>
-<script src="js/app.js?v=1206f"></script>
+<script src="js/config.js?v=1206g"></script>
+<script src="js/app.js?v=1206g"></script>
 <script src="js/shop.js?v=1206d"></script>
 <script>
 (async function () {
   const { $, esc, money } = NTC;
   $('#back').onclick = NTC.back;
   const app = $('#app');
-  // 11-23 h: copy, with a fallback for in-app browsers that block the clipboard API
-  const copyText = async (v) => {
-    try { await navigator.clipboard.writeText(v); return true; } catch (e) { /* fall through */ }
-    const ta = document.createElement('textarea'); ta.value = v; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:0;top:0;opacity:0;font-size:16px';
-    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, v.length);
-    let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* ignore */ }
-    ta.remove(); return ok;
-  };
   const COPY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8.5" rx="1.6"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v6A1.5 1.5 0 0 0 4 10.5h.5"/></svg>';
   const copyNoBtn = (v) => `<button type="button" class="copy-no" data-copy="${esc(v)}" data-what="訂單編號" aria-label="複製訂單編號 ${esc(v)}">${COPY_ICON}複製</button>`;
   const wireCopy = (root) => root.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = async (e) => {
     e.preventDefault(); e.stopPropagation();
     const v = b.dataset.copy;
-    if (await copyText(v)) {
+    if (await NTC.copyText(v)) {
       NTC.toast(`已複製${b.dataset.what || ''}${b.dataset.what ? ' ' + v : ''}`);
       if (b.classList.contains('copy-no')) { b.classList.add('done'); b.lastChild.textContent = '已複製'; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('done'); b.lastChild.textContent = '複製'; }, 1600); }
     } else NTC.toast(`請長按選取：${v}`, 4000);
