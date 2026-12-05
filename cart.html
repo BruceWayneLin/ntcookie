@@ -116,7 +116,7 @@
       </details>` : ''}
       ${splitShipping ? '<p class="note checkout-shipping-note">冷凍與常溫甜點會分開寄送。</p>' : ''}
       ${pc.needsDelivery && S.freeShippingOver > 0 ? `<p class="note checkout-shipping-note">滿 ${orderMoney(S.freeShippingOver)} 免運${pc.lines.some((l) => l.line === 'topup') ? '（補差額不列入計算）' : ''}。</p>` : ''}
-      ${S.pauseOrders ? `<p class="checkout-paused-total">合計（含運） <strong>${orderMoney(pc.total)}</strong></p>` : ''}
+      ${S.pauseOrders ? `<p class="checkout-paused-total">${pc.needsDelivery ? '合計（含運）' : '合計'} <strong>${orderMoney(pc.total)}</strong></p>` : ''}
     </section>`;
 
     if (S.pauseOrders) {
@@ -168,7 +168,7 @@
           <p id="formErr" class="err checkout-error" tabindex="-1" role="alert" hidden></p>
         </section>
         <div class="checkout-dock">
-          <div class="checkout-total"><span>合計（含運）</span><strong>${orderMoney(pc.total)}</strong></div>
+          <div class="checkout-total"><span>${pc.needsDelivery ? '合計（含運）' : '合計'}</span><strong>${orderMoney(pc.total)}</strong></div>
           <button type="submit" class="checkout-primary" id="${pays.length ? 'submit' : 'chatOrder'}">${pays.length ? '確認下單' : '用 LINE 傳送'}</button>
         </div>
       </form>`;

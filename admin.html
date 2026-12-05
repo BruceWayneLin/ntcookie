@@ -564,6 +564,7 @@
   }
   function openOrder(o) {
     const p = o.payment;
+    const isTopupOnly = o.lines.length > 0 && o.lines.every((l) => l.temp === 'none');
     const receipts = { accepted: 'LINE 已受理', unlinked: '未連結 LINE', unconfirmed: 'LINE 待確認' };
     const { el, close } = NTC.sheet(`
       <h2>${esc(o.orderNo)} <span class="status-pill ${esc(o.status)}">${esc(o.statusLabel)}</span></h2>
@@ -574,8 +575,8 @@
         ${o.lines.map((l, i) => `<div class="row oline" style="padding:6px 0;align-items:flex-start">${l.photo ? `<button type="button" class="o-th" data-big="${i}" aria-label="放大看 ${esc(l.name)}"><img src="${esc(asset(l.photo))}" alt="" loading="lazy"></button>` : ''}<div style="flex:1;min-width:0"><b>${esc(l.name)}</b>${l.line === 'topup' ? '' : ` × ${l.qty}`}${l.detail ? `<div class="note">${esc(l.detail)}</div>` : ''}${(l.photos || []).length ? `<div class="o-ths">${l.photos.map((u) => `<img src="${esc(asset(u))}" alt="" loading="lazy">`).join('')}</div>` : ''}</div><b>${money(l.subtotal)}</b></div>`).join('')}
         <div class="row" style="border-top:1px dashed #ead7cc;margin-top:6px;padding-top:6px"><span>運費 ${esc(o.shipping.label)}</span><span class="sp"></span><span>${money(o.shipping.fee)}</span></div>
         <div class="row"><b>合計</b><span class="sp"></span><b style="color:var(--red);font-size:18px">${money(o.total)}</b></div></div>
-      <dl class="kv" style="margin-bottom:12px"><dt>配送日期</dt><dd>${o.lines.every((l) => l.temp === 'none') ? '無需配送' : `${NTC.fmtDate(o.date)} <input type="date" id="o-date" value="${esc(o.date)}" style="margin-left:6px;border:1px solid #e6d2c6;border-radius:8px;padding:2px 4px">`}</dd>
-        <dt>收件人</dt><dd>${esc(o.contact.name)}</dd><dt>手機</dt><dd><a href="tel:${esc(o.contact.phone)}">${esc(o.contact.phone)}</a></dd><dt>地址</dt><dd>${esc(o.contact.address)}</dd>
+      <dl class="kv" style="margin-bottom:12px"><dt>配送日期</dt><dd>${isTopupOnly ? '無需配送' : `${NTC.fmtDate(o.date)} <input type="date" id="o-date" value="${esc(o.date)}" style="margin-left:6px;border:1px solid #e6d2c6;border-radius:8px;padding:2px 4px">`}</dd>
+        <dt>${isTopupOnly ? '姓名' : '收件人'}</dt><dd>${esc(o.contact.name)}</dd><dt>手機</dt><dd><a href="tel:${esc(o.contact.phone)}">${esc(o.contact.phone)}</a></dd>${o.contact.address ? `<dt>地址</dt><dd>${esc(o.contact.address)}</dd>` : ''}
         <dt>客人備註</dt><dd style="white-space:pre-wrap;font-weight:500">${o.note ? esc(o.note) : '<span class="muted">（無）</span>'}</dd>
         <dt>付款</dt><dd>${esc(PAY[p.method] || '')}・${refundBadge(p) ? `<span class="flag">${refundBadge(p)}</span>` : p.status === 'paid' ? `<span class="flag ok">已收款 ${new Date(p.paidAt).toLocaleString('zh-TW', { hour12: false })}</span>` : '<span class="flag">未收款</span>'}
           ${p.last5 ? `<br>客人回報末五碼 <b>${esc(p.last5)}</b>` : ''}${p.info ? `<br>${p.info.kind === 'atm' ? `ATM ${esc(p.info.bankCode)}-${esc(p.info.account)}` : `超商代碼 ${esc(p.info.code)}`}` : ''}

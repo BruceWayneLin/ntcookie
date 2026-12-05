@@ -125,7 +125,7 @@
         ${o.lines.map((l) => `<div class="line-item">${l.photo ? `<img class="th" src="${esc(NTC.asset(l.photo))}" alt="" loading="lazy">` : ''}<div class="info"><div class="nm">${esc(l.name)} × ${l.qty}</div>${l.detail ? `<div class="dt">${esc(l.detail)}</div>` : ''}${(l.photos || []).length ? `<div class="ths">${l.photos.map((u) => `<img src="${esc(NTC.asset(u))}" alt="" loading="lazy">`).join('')}</div>` : ''}</div><div class="pr">${money(l.subtotal)}</div></div>`).join('')}
         <div class="totals" style="margin-top:6px">
           <div class="row"><span>商品小計</span><span class="sp"></span><span>${money(o.subtotal)}</span></div>
-          <div class="row"><span>運費（${needsDelivery ? esc(o.shipping.label) : '無需配送'}）</span><span class="sp"></span><span>${o.shipping.fee ? money(o.shipping.fee) : '免運'}</span></div>
+          ${needsDelivery ? `<div class="row"><span>運費（${esc(o.shipping.label)}）</span><span class="sp"></span><span>${o.shipping.fee ? money(o.shipping.fee) : '免運'}</span></div>` : ''}
           <div class="row"><b>合計</b><span class="sp"></span><span class="grand">${money(o.total)}</span></div></div>
       </section>
       <section class="panel"><h2>${needsDelivery ? '收件' : '聯絡資料'}</h2>
