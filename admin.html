@@ -660,7 +660,7 @@
       `${isTopupOnly ? '姓名' : '收件人'} ${o.contact.name}`, `手機 ${o.contact.phone}`,
       ...(o.contact.address ? [`地址 ${o.contact.address}`] : []),
       ...(o.note ? [`客人備註 ${o.note}`] : []),
-      `付款 ${PAY[p.method] || ''}・${p.status === 'paid' ? '已收款' : '未收款'}`
+      `付款 ${PAY[p.method] || ''}・${refundBadge(p) || (p.status === 'paid' ? '已收款' : '未收款')}`, ...(p.last5 ? [`客人回報末五碼 ${p.last5}`] : []), ...(p.info ? [p.info.kind === 'atm' ? `ATM ${p.info.bankCode}-${p.info.account}` : `超商代碼 ${p.info.code}`] : [])
     ].join('\n'), '收件資料');
     async function copyOrderLink() {
       const url = new URL(`order.html?no=${o.orderNo}&t=${o.token}`, location.href).href;
