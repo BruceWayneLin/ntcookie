@@ -135,7 +135,9 @@
     padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff8f0; border-top: 1px solid #e7cdb6; box-shadow: 0 -4px 14px rgba(120, 70, 40, .14); }
   .savebar span { flex: 1; font: 700 14px/1.3 var(--sans); color: #9a4f08; }
   /* 訂單裡每一項的照片：一眼看出是哪一片；點一下放大 (11-24) */
-  .oline { gap: 10px; }
+  .oline { gap: 0 10px; flex-wrap: wrap; }
+  .oline, .oline .note, .oline :not(img), dl.kv.order-kv, dl.kv.order-kv :not(img) { -webkit-user-select: text; user-select: text; }
+  .oline > .o-ths { flex-basis: 100%; }
   .o-th { flex: none; width: 68px; height: 68px; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: #f3e4db; cursor: zoom-in; }
   .o-th img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .o-ths { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; } .o-ths img { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: #f3e4db; }
@@ -278,8 +280,8 @@
 <div class="shopbar" id="shopbar" hidden></div>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <p class="note" id="ver" style="text-align:center;margin:0 0 24px;color:var(--muted)"></p>
-<script src="js/config.js?v=1206d"></script>
-<script src="js/app.js?v=1206b"></script>
+<script src="js/config.js?v=1206e"></script>
+<script src="js/app.js?v=1206e"></script>
 <script src="js/shop-tiles.js?v=1123k"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
@@ -572,10 +574,12 @@
       ${o.statusLineLinked === false ? '<div class="panel"><h2>尚未開啟完整 LINE 訂單通知</h2><p>請複製下方的客人連結傳給對方，客人可在訂單頁開啟通知。</p></div>' : ''}
       ${o.lineUnconfirmed ? '<div class="panel"><h2>LINE 通知待確認</h2><p>請查看下方紀錄，確認客人是否收到該次通知。</p></div>' : ''}
       <div class="panel" style="padding:12px">
-        ${o.lines.map((l, i) => `<div class="row oline" style="padding:6px 0;align-items:flex-start">${l.photo ? `<button type="button" class="o-th" data-big="${i}" aria-label="放大看 ${esc(l.name)}"><img src="${esc(asset(l.photo))}" alt="" loading="lazy"></button>` : ''}<div style="flex:1;min-width:0"><b>${esc(l.name)}</b>${l.line === 'topup' ? '' : ` × ${l.qty}`}${l.detail ? `<div class="note">${esc(l.detail)}</div>` : ''}${(l.photos || []).length ? `<div class="o-ths">${l.photos.map((u) => `<img src="${esc(asset(u))}" alt="" loading="lazy">`).join('')}</div>` : ''}</div><b>${money(l.subtotal)}</b></div>`).join('')}
+        <button type="button" class="btn ghost small" id="o-copy-items">📋 複製品項</button>
+        ${o.lines.map((l, i) => `<div class="row oline" style="padding:6px 0;align-items:flex-start">${l.photo ? `<button type="button" class="o-th" data-big="${i}" aria-label="放大看 ${esc(l.name)}"><img src="${esc(asset(l.photo))}" alt="" loading="lazy"></button>` : ''}<div style="flex:1;min-width:0"><b>${esc(l.name)}</b>${l.line === 'topup' ? '' : ` × ${l.qty}`}${l.detail ? `<div class="note">${esc(l.detail)}</div>` : ''}</div><b>${money(l.subtotal)}</b>${(l.photos || []).length ? `<div class="o-ths">${l.photos.map((u) => `<img src="${esc(asset(u))}" alt="" loading="lazy">`).join('')}</div>` : ''}</div>`).join('')}
         <div class="row" style="border-top:1px dashed #ead7cc;margin-top:6px;padding-top:6px"><span>運費 ${esc(o.shipping.label)}</span><span class="sp"></span><span>${money(o.shipping.fee)}</span></div>
         <div class="row"><b>合計</b><span class="sp"></span><b style="color:var(--red);font-size:18px">${money(o.total)}</b></div></div>
-      <dl class="kv" style="margin-bottom:12px"><dt>配送日期</dt><dd>${isTopupOnly ? '無需配送' : `${NTC.fmtDate(o.date)} <input type="date" id="o-date" value="${esc(o.date)}" style="margin-left:6px;border:1px solid #e6d2c6;border-radius:8px;padding:2px 4px">`}</dd>
+      <button type="button" class="btn ghost small" id="o-copy-shipping">📋 複製收件資料</button>
+      <dl class="kv order-kv" style="margin-bottom:12px"><dt>配送日期</dt><dd>${isTopupOnly ? '無需配送' : `${NTC.fmtDate(o.date)} <input type="date" id="o-date" value="${esc(o.date)}" style="margin-left:6px;border:1px solid #e6d2c6;border-radius:8px;padding:2px 4px">`}</dd>
         <dt>${isTopupOnly ? '姓名' : '收件人'}</dt><dd>${esc(o.contact.name)}</dd><dt>手機</dt><dd><a href="tel:${esc(o.contact.phone)}">${esc(o.contact.phone)}</a></dd>${o.contact.address ? `<dt>地址</dt><dd>${esc(o.contact.address)}</dd>` : ''}
         <dt>客人備註</dt><dd style="white-space:pre-wrap;font-weight:500">${o.note ? esc(o.note) : '<span class="muted">（無）</span>'}</dd>
         <dt>付款</dt><dd>${esc(PAY[p.method] || '')}・${refundBadge(p) ? `<span class="flag">${refundBadge(p)}</span>` : p.status === 'paid' ? `<span class="flag ok">已收款 ${new Date(p.paidAt).toLocaleString('zh-TW', { hour12: false })}</span>` : '<span class="flag">未收款</span>'}
@@ -644,6 +648,20 @@
       return `這筆訂單還沒確認收款。\n\n請先到網銀確認已經收到：\n金額 ${money(o.total)}${o.payment.last5 ? `\n客人帳號末五碼 ${o.payment.last5}` : '\n（客人還沒回報末五碼）'}\n\n確定錢已經入帳了嗎？`;
     }
     const paid = el.querySelector('#o-paid'); if (paid) paid.onclick = () => { if (confirm(moneyCheck())) save({ markPaid: true }); };
+    async function copyOrderText(text, label) {
+      try { await navigator.clipboard.writeText(text); NTC.toast('已複製' + label); } catch (e) { prompt('複製' + label, text); }
+    }
+    el.querySelector('#o-copy-items').onclick = () => copyOrderText([
+      ...o.lines.map(l => (l.line === 'topup' ? `${l.name} ${money(l.subtotal)}` : `${l.name} × ${l.qty}`) + (l.detail ? '\n' + l.detail : '')),
+      `運費 ${o.shipping.label} ${money(o.shipping.fee)}`, `合計 ${money(o.total)}`
+    ].join('\n'), '品項');
+    el.querySelector('#o-copy-shipping').onclick = () => copyOrderText([
+      `配送日期 ${isTopupOnly || !o.date ? '無需配送' : NTC.fmtDate(o.date)}`,
+      `${isTopupOnly ? '姓名' : '收件人'} ${o.contact.name}`, `手機 ${o.contact.phone}`,
+      ...(o.contact.address ? [`地址 ${o.contact.address}`] : []),
+      ...(o.note ? [`客人備註 ${o.note}`] : []),
+      `付款 ${PAY[p.method] || ''}・${p.status === 'paid' ? '已收款' : '未收款'}`
+    ].join('\n'), '收件資料');
     async function copyOrderLink() {
       const url = new URL(`order.html?no=${o.orderNo}&t=${o.token}`, location.href).href;
       try { await navigator.clipboard.writeText(url); NTC.toast('已複製，可以貼給客人'); } catch (e) { prompt('客人訂單連結', url); }
