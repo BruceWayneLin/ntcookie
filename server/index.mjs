@@ -71,7 +71,7 @@ async function lockSettings() {
   throw new HttpError(503, '系統忙碌中，請再按一次');
 }
 const unlockSettings = (id) => ddb.send(new DeleteCommand({ TableName: TABLE, Key: { pk: 'LOCK', sk: 'settings' }, ConditionExpression: '#i = :i', ExpressionAttributeNames: { '#i': 'id' }, ExpressionAttributeValues: { ':i': id } })).catch(() => {});
-const SETTINGS_WRITES = /^\/admin\/(settings|cookie-series|cookie-trash|categories|tiles|site|banners|requests)(\/|$)/;
+const SETTINGS_WRITES = /^\/admin\/(settings|cookie-series|cookie-trash|categories|tiles|site|banners|requests|events)(\/|$)/;
 const putRaw = (item) => ddb.send(new PutCommand({ TableName: TABLE, Item: item }));
 // every settings save also keeps the admins' rich menu in step (see syncAdminMenus)
 const put = async (item) => { const r = await putRaw(item); if (item.pk === 'SETTINGS') await syncAdminMenus(item).catch(() => {}); return r; };
@@ -179,6 +179,35 @@ const cleanPacks = (p) => Object.fromEntries(['jar', 'bag'].map((k) => { const x
 // 商店頁每個分類那張橫幅（店主自己換的圖）：key＝canele、meringue、custom（客製）、g-<造型餅乾風格 id>。沒有的就用網站原本的圖
 const cleanBanners = (b) => Object.fromEntries(Object.entries(b && typeof b === 'object' && !Array.isArray(b) ? b : {})
   .filter(([k, v]) => /^[a-z0-9-]{1,26}$/.test(k) && typeof v === 'string' && v.length <= 300 && IMG_URL.test(v)).slice(0, 40));
+// 節慶活動（12-06）：店主排好一年的活動（情人節、父親節、聖誕節…）。打開＋今天在活動期間內＝網站換成那個主題、換上活動橫幅、指定商品打折。
+// 同一天有兩個活動都開著：排在前面的那個算數。pct＝打幾折的百分比（90＝9 折），0＝不打折。日期都是台灣日期，起訖兩天都算。
+const EVENT_THEMES = ['lunar-new-year', 'valentine', 'white-day', 'mothers-day', 'dragon-boat', 'fathers-day', 'mid-autumn', 'halloween', 'christmas', 'new-year', 'anniversary', 'sale'];
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const cleanEvents = (list) => { const ids = new Set(); return (Array.isArray(list) ? list : []).slice(0, 30).map((e) => {
+  const pct = int(e?.pct); const scope = e?.scope === 'some' ? 'some' : 'all';
+  return {
+    id: str(e?.id, 24).toLowerCase().replace(/[^a-z0-9-]/g, ''), name: str(e?.name, 16), theme: EVENT_THEMES.includes(e?.theme) ? e.theme : 'sale',
+    enabled: !!e?.enabled, start: YMD.test(e?.start) ? e.start : '', end: YMD.test(e?.end) ? e.end : '',
+    pct: pct >= 10 && pct <= 99 ? pct : 0, scope,
+    cats: scope === 'some' ? [...new Set((Array.isArray(e?.cats) ? e.cats : []).map((c) => str(c, 20)).filter(Boolean))].slice(0, 40) : [],
+    productIds: scope === 'some' ? [...new Set((Array.isArray(e?.productIds) ? e.productIds : []).map((c) => str(c, 40)).filter(Boolean))].slice(0, 300) : [],
+    note: str(e?.note, 60), banners: cleanBanners(e?.banners),
+  }; }).filter((e) => e.id && e.name && !ids.has(e.id) && ids.add(e.id)); };
+const checkEvents = (list) => { for (const e of list) {
+  if (!e.start || !e.end) throw bad(`「${e.name}」請填活動期間`);
+  if (e.end < e.start) throw bad(`「${e.name}」結束日不能早於開始日`);
+  if (e.scope === 'some' && e.pct && !e.cats.length && !e.productIds.length) throw bad(`「${e.name}」請選要打折的分類或商品`);
+} return list; };
+// 今天（台灣日期）正在進行的活動，沒有就 null
+const activeEvent = (s, today = twDate()) => cleanEvents(s?.events).find((e) => e.enabled && e.start && e.end && e.start <= today && today <= e.end) || null;
+// 這個分類／商品在活動裡有沒有打折（補差額永遠不打折）
+const eventCovers = (ev, category, productId) => !!(ev && ev.pct && category !== 'topup' && (ev.scope === 'all' || ev.cats.includes(category) || (productId && ev.productIds.includes(productId))));
+const eventPrice = (price, ev) => Math.max(1, Math.round(int(price) * ev.pct / 100));
+// 給客人看的商品：活動期間的價錢已經是折後價，listPrice＝原價（頁面畫刪除線用）
+const eventProduct = (p, ev) => { if (!eventCovers(ev, p.category, p.id)) return p;
+  const q = { ...p, listPrice: int(p.price), price: eventPrice(p.price, ev) };
+  if (p.cardPrice != null && p.cardPrice !== '') { q.cardListPrice = int(p.cardPrice); q.cardPrice = eventPrice(p.cardPrice, ev); }
+  return q; };
 // 商店頁的每一格分類（11-23 j）：店主排的順序、隱藏、內建分類的名稱、名稱下面的小字。key＝canele、meringue、custom、g-<造型餅乾分類 id>、c-<其他商品分類 id>
 const TILE_KEY = /^(canele|meringue|custom|g-[a-z0-9-]{1,20}|c-[a-z0-9-]{1,20})$/;
 const cleanTile = (t) => { const o = {};
@@ -244,6 +273,8 @@ const ecpayReady = () => !!(env.ECPAY_MERCHANT_ID && env.ECPAY_HASH_KEY && env.E
 
 const isAdminOf = (s, u) => !!(u && (u.shopAdmin || OWNER_IDS.has(u.sub) || (s.admins || []).some((a) => a.sub === u.sub)));
 function publicSettings(s, admin = false, products = null) {
+  const ev = activeEvent(s);
+  const caneleEv = eventCovers(ev, 'canele') && s.canele?.assortedPrice != null;
   const bankReady = !!(s.bank?.account);
   const open = !s.testMode || admin; // while testing, only admins can pay online
   return {
@@ -258,11 +289,12 @@ function publicSettings(s, admin = false, products = null) {
       ecpay: !!(open && s.payments?.ecpay && ecpayReady()),
       transfer: !!(open && s.payments?.transfer && bankReady),
     },
-    canele: s.canele, notice: s.notice, shopNotes: cleanNotes(s.shopNotes), today: twDate(),
+    canele: caneleEv ? { ...s.canele, assortedPrice: eventPrice(s.canele.assortedPrice, ev), assortedListPrice: int(s.canele.assortedPrice) } : s.canele, notice: s.notice, shopNotes: cleanNotes(s.shopNotes), today: twDate(),
     cookie: { minPieces: s.cookie.minPieces, shipping: s.cookie.shipping, groups: cookieGroups(s), series: products ? visibleSeries(s, products, admin) : [] },
     categories: catsOf(s), // 店主自己開的商品分類
     packs: cleanPacks(s.packs), // 馬林糖兩種包裝在頁面上的名稱
-    banners: cleanBanners(s.banners), // 商店頁的橫幅（店主換過的那幾張）
+    banners: { ...cleanBanners(s.banners), ...(ev ? ev.banners : {}) }, // 商店頁的橫幅（店主換過的那幾張；活動期間換成活動橫幅）
+    event: ev ? { id: ev.id, name: ev.name, theme: ev.theme, pct: ev.pct, start: ev.start, end: ev.end, note: ev.note } : null, // 正在進行的節慶活動：網站主題、折扣
     tiles: cleanTiles(s.tiles), // 商店頁每一格分類的順序、隱藏、名稱（11-23 j）
     site: Object.fromEntries(Object.entries(cleanSite(s.site)).map(([k, x]) => [k, x.v])), // 店主在網頁上改過的字、圖、連結（11-23 k）
     preview: admin ? { closed: !!s.pauseOrders, testMode: !!s.testMode } : undefined, // 店家登入時：客人實際看到的狀態
@@ -402,6 +434,7 @@ function priceOrder(reqItems, products, settings, { admin = false } = {}) {
   if (reqItems.length > 40) throw bad('品項太多');
   const lines = [];
   let topupQty = 0;
+  const ev = activeEvent(settings);
   for (const it of reqItems) {
     const p = it?.type === 'product' ? byId.get(it.productId) : null;
     const topup = p?.category === 'topup';
@@ -449,12 +482,16 @@ function priceOrder(reqItems, products, settings, { admin = false } = {}) {
   const pieces = lines.filter((l) => l.temp === 'cookie').reduce((a, l) => a + l.qty, 0);
   const minPieces = int(settings.cookie?.minPieces, 1);
   if (pieces && pieces < minPieces && !lines.some((l) => l.single)) throw bad(`造型餅乾 ${minPieces} 片起訂（目前 ${pieces} 片），可以跨系列搭配`);
-  for (const l of lines) { delete l.single; l.subtotal = l.price * l.qty; }
+  for (const l of lines) { // 節慶活動打折：記下原價，訂單上看得到
+    const cat = l.type === 'canele-assorted' ? 'canele' : byId.get(l.productId)?.category;
+    if (eventCovers(ev, cat, l.productId)) { l.listPrice = l.price; l.price = eventPrice(l.price, ev); }
+    delete l.single; l.subtotal = l.price * l.qty; }
   const subtotal = lines.reduce((a, l) => a + l.subtotal, 0);
   const deliveryLines = lines.filter((l) => l.temp !== 'none');
   const deliverySubtotal = deliveryLines.reduce((a, l) => a + l.subtotal, 0);
   const shipping = calcShipping(deliveryLines, deliverySubtotal, settings);
-  return { lines, subtotal, shipping, needsDelivery: deliveryLines.length > 0, total: subtotal + shipping.fee };
+  const event = ev && lines.some((l) => l.listPrice) ? { id: ev.id, name: ev.name, pct: ev.pct } : undefined;
+  return { lines, subtotal, shipping, needsDelivery: deliveryLines.length > 0, total: subtotal + shipping.fee, event };
 }
 
 async function checkDate(date, settings) {
@@ -1002,7 +1039,7 @@ async function createOrder(event) {
   const now = new Date().toISOString();
   const o = {
     pk: 'ORDER', sk: orderNo, orderNo, token: rand(18), createdAt: now, status: 'pending',
-    lines: priced.lines, subtotal: priced.subtotal, shipping: priced.shipping, total: priced.total,
+    lines: priced.lines, subtotal: priced.subtotal, shipping: priced.shipping, total: priced.total, event: priced.event,
     date, note: str(b.note, 500), contact,
     payment: { method, status: 'unpaid', deadline: method === 'transfer' ? addDays(twDate(), int(settings.transferDays, 2)) : undefined },
     byShop: isAdminOf(settings, viewer) ? true : undefined, // 店家自己下的單（測試用），後台可以刪
@@ -1770,10 +1807,10 @@ async function route(event) {
     if (method === 'POST' && path === '/line/webhook') return await lineWebhook(event);
     if (method === 'GET' && path === '/catalog') {
       const [settings, products, viewer] = await Promise.all([getSettings(), listProducts(), getUser(event).catch(() => null)]);
-      const admin = isAdminOf(settings, viewer); const seriesIds = new Set(seriesOf(settings).map((x) => x.id)); const cats = catIds(settings);
+      const admin = isAdminOf(settings, viewer); const ev = activeEvent(settings); const seriesIds = new Set(seriesOf(settings).map((x) => x.id)); const cats = catIds(settings);
       return json(200, {
         // customers: only 上架 products; admins also get 未上架 cookies (cookie preview marks them)
-        products: products.filter((p) => (p.active || (admin && p.category === 'cookie')) && (p.category !== 'cookie' || seriesIds.has(p.series)) && cats.has(p.category)),
+        products: products.filter((p) => (p.active || (admin && p.category === 'cookie')) && (p.category !== 'cookie' || seriesIds.has(p.series)) && cats.has(p.category)).map((p) => eventProduct(p, ev)),
         settings: publicSettings(settings, admin, products),
         fullDates: await fullDates(settings),
       }, { 'cache-control': 'no-cache' });
@@ -2097,6 +2134,13 @@ async function route(event) {
         const next = { ...settings, tiles: cleanTiles(tiles), pk: 'SETTINGS', sk: 'main' };
         await put(next);
         return json(200, { settings: adminView(next) });
+      }
+      // 節慶活動（12-06）：整份活動清單一次存（順序＝同一天重疊時的優先順序）
+      if (method === 'PUT' && seg[1] === 'events' && !seg[2]) {
+        const events = checkEvents(cleanEvents(parseBody(event).events));
+        const next = { ...settings, events, pk: 'SETTINGS', sk: 'main' };
+        await put(next);
+        return json(200, { settings: adminView(next), active: activeEvent(next)?.id || null });
       }
       // 商店頁上一個分類的橫幅換成店主自己的圖；photo 空的＝用回網站原本的圖。一次改一張
       if (method === 'PUT' && seg[1] === 'banners' && seg[2]) {
