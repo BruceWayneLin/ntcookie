@@ -2,6 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
+<script src="js/event-theme.js?v=1206h"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -23,6 +24,7 @@
 .tf-ymd input[data-ymd="y"] { flex-grow: 1.7; }
 .tf-ymd span { flex: none; padding-right: 4px; color: var(--ink2); font: 700 15px/1 var(--sans); }
 .tf-ymd input::placeholder { color: #c9b5a9; }</style>
+<link rel="stylesheet" href="css/themes.css?v=1206h">
 </head>
 <body class="ckd-body">
 <main class="ckd" id="page">
@@ -38,9 +40,9 @@
 </main>
 <div class="ckd-bar" id="bar" hidden></div>
 <p class="sr-only" id="cookie-selection-status" role="status"></p>
-<script src="js/config.js?v=1206f"></script>
-<script src="js/app.js?v=1206f"></script>
-<script src="js/shop.js?v=1206d"></script>
+<script src="js/config.js?v=1206h"></script>
+<script src="js/app.js?v=1206h"></script>
+<script src="js/shop.js?v=1206h"></script>
 <script>
 (function () {
   const { $, esc, money, asset } = NTC;
@@ -184,7 +186,7 @@
         ? `<button type="button" class="ph" data-src="${esc(asset(p.photo))}" aria-label="放大${esc(p.name)}的照片">${photo}<span class="zoom-hint" aria-hidden="true"></span></button>`
         : `<div class="ph no-photo">${photo}</div>`;
       return `<div class="ckd-card${p.soldOut ? ' so' : ''}" data-id="${esc(p.id)}">
-        ${photoControl}${reference ? '<small class="cookie-reference">造型示意圖</small>' : ''}<div class="nm">${esc(p.name)}</div><div class="pr">${money(p.price)}</div><div class="st"></div></div>`;
+        ${photoControl}${reference ? '<small class="cookie-reference">造型示意圖</small>' : ''}<div class="nm">${esc(p.name)}</div><div class="pr">${NTC.priceHtml(p.price, p.listPrice)}</div><div class="st"></div></div>`;
     }).join('') || '<p class="ckd-note">這個系列還沒有餅乾，敬請期待</p>'}</div>`;
   }
   function wireCards(root, ps, barPs) {
@@ -206,11 +208,11 @@
   function renderGroup(list, g, tabs = []) {
     groupPs = cat.products.filter((p) => list.some((x) => x.id === p.series));
     app.innerHTML = `${tabsHtml(tabs, g)}${minimumRule()}<div class="ckd-acc-list">${list.map((x) => {
-      const ps = cat.products.filter((p) => p.series === x.id); const lo = ps.length ? Math.min(...ps.map((p) => p.price)) : 0;
+      const ps = cat.products.filter((p) => p.series === x.id); const lowest = ps.reduce((best, p) => !best || p.price < best.price ? p : best, null);
       return `<section class="ckd-acc" data-sid="${esc(x.id)}">
         <button type="button" class="ckd-acc-head" aria-expanded="false">
           ${x.photo ? `<span class="ph"><img src="${esc(asset(x.photo))}" alt=""></span>` : ''}
-          <span class="t"><b style="--n:${[...x.name].length}">${esc(x.name)}</b><small>${ps.length} 款・單片 ${money(lo)} 起${x.single ? '・1 片可訂' : ''}${x.active ? '' : '・<em>未上架</em>'}</small></span>
+          <span class="t"><b style="--n:${[...x.name].length}">${esc(x.name)}</b><small>${ps.length} 款・單片 ${NTC.priceHtml(lowest?.price, lowest?.listPrice)} 起${x.single ? '・1 片可訂' : ''}${x.active ? '' : '・<em>未上架</em>'}</small></span>
           <span class="cnt" hidden></span><span class="chev" aria-hidden="true"></span></button>
         <div class="ckd-acc-body" hidden></div></section>`;
     }).join('')}</div>${shippingNote()}<a class="ckd-custom" href="custom.html${g === 'birthday' ? '?for=慶生' : ''}">想要其他圖案？<b>客製詢問 ›</b></a>${backBtn}`;
@@ -253,6 +255,7 @@
     const chosen = ps.filter((p) => (pick[p.id] || 0) > 0);
     app.querySelectorAll('.ckd-acc').forEach((sec) => { const k = cat.products.filter((p) => p.series === sec.dataset.sid).reduce((a, p) => a + (pick[p.id] || 0), 0); const c = sec.querySelector('.cnt'); c.hidden = !k; c.textContent = k ? `已選 ${k}` : ''; });
     const n = chosen.reduce((a, p) => a + pick[p.id], 0); const sum = chosen.reduce((a, p) => a + pick[p.id] * p.price, 0);
+    const original = chosen.some(p => p.listPrice != null) ? chosen.reduce((a, p) => a + pick[p.id] * (p.listPrice ?? p.price), 0) : null;
     const items = NTC.cart.items(); const inCart = items.reduce((a, i) => a + i.qty, 0);
     const cartPieces = cartCookiePieces(items);
     const min = waived(items, chosen) ? 1 : minPieces();
@@ -266,18 +269,18 @@
     const selectionStatus = $('#cookie-selection-status');
     const announcement = n ? `本次已選 ${n} 片。${minimumText}` : '';
     if (selectionStatus.textContent !== announcement) selectionStatus.textContent = announcement;
-    const cartSum = inCart ? NTC.priceCart(items, cat).subtotal : 0;
+    const cart = inCart ? NTC.priceCart(items, cat) : null;
     const CART = '<svg viewBox="0 0 48 44"><path d="M3 5h7l6 24h22l5-17H13"/><circle cx="19" cy="37" r="3.3"/><circle cx="35" cy="37" r="3.3"/></svg>';
     const listPage = !!app.querySelector('.ckd-acc');
     if (!n && !inCart && listPage) { bar.hidden = true; document.body.classList.remove('ckd-has-bar'); return; } // series list with nothing picked: no floating button over the text
     bar.hidden = false; document.body.classList.add('ckd-has-bar');
     if (n) { // picked something on this page → add it
-      bar.innerHTML = `<div class="ckd-chip"><span data-cookie-selection>本次已選 <b>${n}</b> 片・${money(sum)}</span>${inCart ? `<a href="cart.html">購物車 ${inCart} 件 ›</a>` : ''}</div>
+      bar.innerHTML = `<div class="ckd-chip"><span data-cookie-selection>本次已選 <b>${n}</b> 片・${NTC.priceHtml(sum, original)}</span>${inCart ? `<a href="cart.html">購物車 ${inCart} 件 ›</a>` : ''}</div>
         ${minimumHint}
         <button type="button" class="ckd-add" id="add" aria-label="加入購物車"><img src="assets/cookies/ui/add.webp" alt="加入購物車"></button>`;
       $('#add').onclick = () => add(chosen);
     } else if (inCart) { // nothing picked, cart has items → a real button to the cart
-      bar.innerHTML = `${minimumHint}<a class="ckd-go" href="cart.html">${CART}<span>前往購物車結帳</span><small>${inCart} 件・${money(cartSum)}</small></a>`;
+      bar.innerHTML = `${minimumHint}<a class="ckd-go" href="cart.html">${CART}<span>前往購物車結帳</span><small>${inCart} 件・${NTC.priceHtml(cart.subtotal, cart.originalSubtotal)}</small></a>`;
     } else {
       bar.innerHTML = `<button type="button" class="ckd-add off" id="add" aria-label="加入購物車"><img src="assets/cookies/ui/add.webp" alt="加入購物車"></button>`;
       $('#add').onclick = () => NTC.toast('請先點 ＋ 選擇想要的餅乾');

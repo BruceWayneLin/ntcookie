@@ -55,6 +55,19 @@
   NTC.$ = $;
   NTC.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   NTC.money = (n) => '$' + Number(n || 0).toLocaleString('en-US');
+  NTC.discountText = pct => (pct % 10 === 0 ? pct / 10 : pct) + ' 折';
+  NTC.priceHtml = (price, listPrice, qty = 1, prefix = '') => {
+    const amount = value => prefix + NTC.money(value * qty);
+    return (listPrice == null ? '' : `<del class="list-price"><span class="sr-only">原價</span>${amount(listPrice)}</del><span class="sr-only">活動價</span>`) + amount(price);
+  };
+  NTC.originalSubtotal = lines => lines?.some(l => l.listPrice != null)
+    ? lines.reduce((sum, l) => sum + (l.listPrice ?? l.price) * l.qty, 0) : undefined;
+  NTC.orderOffer = order => {
+    if (order.event) return `<span class="event-offer">${NTC.esc(order.event.name)} ${NTC.discountText(Number(order.event.pct))} 優惠</span>`;
+    const original = order.originalSubtotal ?? NTC.originalSubtotal(order.lines);
+    const savings = original == null ? 0 : original - order.subtotal;
+    return savings > 0 ? `<span class="event-offer">活動優惠・已省 ${NTC.money(savings)}</span>` : '';
+  };
   // 11-23 h: copy, with a fallback for in-app browsers that block the clipboard API
   NTC.copyText = async (v) => {
     try { await navigator.clipboard.writeText(v); return true; } catch (e) { /* fall through */ }
@@ -191,7 +204,7 @@
     if (NTC_CONFIG_LIFF()) h['x-ntc-diag'] = NTC.diag();
     const adm = NTC.adminToken();
     if (NTC.isDev()) { h['x-dev-key'] = sess.get('ntc-devkey'); h['x-dev-user'] = encodeURIComponent(sess.get('ntc-devuser')); }
-    else if (adm && NTC.preferAdmin && !asLine) h.authorization = 'Bearer ' + adm;
+    else if (adm && (NTC.preferAdmin || (path === '/catalog' && window.NTCEventTheme?.previewTheme)) && !asLine) h.authorization = 'Bearer ' + adm;
     else { const t = await NTC.idToken().catch(() => null); if (t) h.authorization = 'Bearer ' + t; else if (adm) h.authorization = 'Bearer ' + adm; }
     // A phone's network often drops an idle connection without telling anyone: the request goes out and no answer ever comes.
     // Reading (GET): give up on that connection after 8 s and ask once more on a new one. Writing: stop after 45 s and say so (never sent twice).
@@ -215,8 +228,11 @@
     return data;
   };
   let catP = null;
-  NTC.catalog = () => (catP ||= NTC.api('/catalog').then((c) => { c.byId = Object.fromEntries(c.products.map((p) => [p.id, p])); return c; })
-    .catch((e) => { catP = null; throw e; })); // a failed load is not remembered: the next call asks again
+  NTC.catalog = () => (catP ||= NTC.api('/catalog').then(c => {
+    c.byId = Object.fromEntries(c.products.map(p => [p.id, p]));
+    window.NTCEventTheme?.render(c);
+    return c;
+  }).catch(e => { catP = null; throw e; })); // a failed load is not remembered: the next call asks again
 
   // ---------------- cart (kept in this browser)
   const CK = 'ntc-cart-v1';
@@ -279,7 +295,7 @@
       } else if (p?.category === 'cookie') {
         const se = (s.cookie?.series || []).find((x) => x.id === p.series);
         lines.push({
-          idx, it, ok: !p.soldOut && !!se, temp: 'cookie', single: !!(se && se.single), photo: p.photo || '', price: p.price, unit: p.unit || '片', min: 1,
+          idx, it, ok: !p.soldOut && !!se, temp: 'cookie', single: !!(se && se.single), photo: p.photo || '', price: p.price, listPrice: p.listPrice, unit: p.unit || '片', min: 1,
           name: p.name, detail: (se ? se.name : '') + (p.textLabel && (it.text || !p.textOptional) ? `｜${p.textLabel}：${it.text || '（未填）'}` : ''),
           error: !se ? '這個系列目前沒有開放訂購，請移除' : p.soldOut ? '這片目前售完，請移除' : p.textLabel && !p.textOptional && !it.text ? `請移除後重新加入，並填寫${p.textLabel}` : '',
         });
@@ -287,7 +303,7 @@
         const ok = p && !p.soldOut;
         const isC = p && p.category === 'canele';
         lines.push({
-          idx, it, ok, temp: isC || (p && (s.categories || []).find((k) => k.id === p.category)?.temp === 'frozen') ? 'frozen' : 'ambient', photo: p ? (p.photo || p.card) : '', price: p ? p.price : 0, // 店主自己開的分類可以選冷凍
+          idx, it, ok, temp: isC || (p && (s.categories || []).find((k) => k.id === p.category)?.temp === 'frozen') ? 'frozen' : 'ambient', photo: p ? (p.photo || p.card) : '', price: p ? p.price : 0, listPrice: p?.listPrice, // 店主自己開的分類可以選冷凍
           line: p && !['canele', 'meringue'].includes(p.category) ? p.category : undefined,
           name: p ? (isC ? `${p.name}・單一口味禮盒` : p.name) : '已下架的商品',
           detail: isC ? '每盒 6 顆・皆為相同口味' : '', unit: p ? (p.unit || (isC ? '盒' : '個')) : '',
@@ -299,7 +315,7 @@
         const fl = (it.flavors || []).map((id) => cat.byId[id]);
         const ok = !!mode && fl.every((p) => p && !p.soldOut) && fl.length === mode.flavors;
         lines.push({
-          idx, it, ok, temp: 'frozen', photo: fl[0] ? fl[0].photo : '', price: s.canele.assortedPrice, unit: '盒',
+          idx, it, ok, temp: 'frozen', photo: fl[0] ? fl[0].photo : '', price: s.canele.assortedPrice, listPrice: s.canele.assortedListPrice, unit: '盒',
           name: mode ? `綜合口味禮盒（任選 ${mode.flavors} 種）` : '綜合口味禮盒',
           detail: fl.map((p) => (p ? p.name : '已下架口味')).join('、') + (mode ? `｜每種 ${mode.each} 顆` : ''),
           min: mode ? mode.minBoxes : 1,
@@ -314,7 +330,7 @@
     const deliveryLines = lines.filter((l) => l.temp !== 'none');
     const deliverySubtotal = deliveryLines.reduce((a, l) => a + l.subtotal, 0);
     const shipping = NTC.shipping(deliveryLines.filter((l) => l.ok), deliverySubtotal, s);
-    return { lines, subtotal, shipping, needsDelivery: deliveryLines.length > 0, total: subtotal + shipping.fee, count: lines.reduce((a, l) => a + l.qty, 0), valid: lines.length > 0 && lines.every((l) => !l.error) };
+    return { lines, subtotal, originalSubtotal: NTC.originalSubtotal(lines), shipping, needsDelivery: deliveryLines.length > 0, total: subtotal + shipping.fee, count: lines.reduce((a, l) => a + l.qty, 0), valid: lines.length > 0 && lines.every((l) => !l.error) };
   };
 
   const CART_SVG = '<svg viewBox="0 0 24 24"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2L21 8H6.2"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg>';
@@ -330,7 +346,7 @@
       if (n) {
         try {
           const cat = await NTC.catalog(); const pc = NTC.priceCart(items, cat);
-          bar.querySelector('.sum').innerHTML = `${NTC.money(pc.subtotal)}<small>${pc.count} 件商品${pc.needsDelivery && NTC.date.get() ? '・' + NTC.date.get().slice(5).replace('-', '/') + ' 到貨' : ''}</small>`;
+          bar.querySelector('.sum').innerHTML = `${NTC.priceHtml(pc.subtotal, pc.originalSubtotal)}<small>${pc.count} 件商品${pc.needsDelivery && NTC.date.get() ? '・' + NTC.date.get().slice(5).replace('-', '/') + ' 到貨' : ''}</small>`;
         } catch (e) { /* offline: keep the count only */ }
       }
     }
@@ -494,7 +510,7 @@
     add('custom', { kind: 'custom', href: 'custom.html', collection: 'cookie', live: true });
     for (const c of S.categories || []) { const mine = products.filter((p) => p.category === c.id && p.active);
       add(`c-${c.id}`, { kind: 'line', id: c.id, name: c.name, sub: [], href: `category.html?c=${encodeURIComponent(c.id)}`, collection: c.temp === 'frozen' ? 'frozen' : 'gift',
-        live: mine.length > 0, banner: c.photo || '', cover: (mine.find((p) => p.photo) || {}).photo || '' }); }
+        live: mine.length > 0, banner: banners[`c-${c.id}`] || c.photo || '', cover: (mine.find((p) => p.photo) || {}).photo || '' }); }
     const rank = (t) => (t.sort != null ? t.sort : NTC.TILE_ORDER.includes(t.key) ? (NTC.TILE_ORDER.indexOf(t.key) + 1) * 10 : 100000 + t.i);
     return out.sort((a, b) => rank(a) - rank(b) || a.i - b.i);
   };
@@ -537,6 +553,7 @@
   };
   const siteBoot = () => {
     const tagged = () => document.querySelector('[data-edit], [data-edit-img], [data-edit-href], [data-edit-ban]');
+    if (window.NTCEventTheme?.storefront && !window.__liffGo) NTC.catalog().catch(() => {});
     if (tagged()) { NTC.applySite(); NTC.catalog().then((c) => NTC.applySite((c.settings && c.settings.site) || {})).catch(() => {}); }
     // 編輯模式：後台「網站」打開 ?edit=1；換頁也一直開著，按「完成」才關（只有店家帳號存得了）
     try {

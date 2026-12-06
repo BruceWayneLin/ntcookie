@@ -1,0 +1,54 @@
+.event-intro .note { margin: 0 0 14px; }
+.event-add, .event-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.event-add, .event-pair:has([data-preview]) { grid-template-columns: minmax(0, 1fr) auto; }
+.event-add label, .event-fields label:not(.btn) { display: grid; gap: 5px; color: var(--ink2); font: 650 14px/1.5 var(--sans); }
+.event-add select, .event-fields :is(input:not([type=checkbox], [type=file]), select) {
+  width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; color: var(--ink);
+  background: white; border: 1px solid #d5bdb0; border-radius: 9px; font: 16px/1.4 var(--sans);
+}
+.event-card > summary { display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none; }
+.event-card > summary::-webkit-details-marker { display: none; }
+.event-card > summary::after { content: '⌄'; color: var(--ink2); }
+.event-card[open] > summary::after { transform: rotate(180deg); }
+.event-card summary strong { display: block; font: 900 19px/1.4 var(--serif); overflow-wrap: anywhere; }
+.event-card summary small { font-size: 13px; color: var(--ink2); }
+.event-priority { display: block; }
+.event-swatch { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 1px solid #0002; background: linear-gradient(135deg, var(--brown) 50%, var(--trim) 50% 62%, var(--pill) 62%); }
+.event-status { margin-left: auto; padding: 3px 8px; border-radius: 12px; background: #f3e8dc; color: #694832; font-size: 12px; white-space: nowrap; }
+.event-status[data-active=true] { background: #e1efdf; color: #365d39; }
+.event-fields { display: grid; gap: 13px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.event-fields label.event-toggle, .event-checks label { display: flex; align-items: center; gap: 7px; min-height: 36px; }
+.event-toggle input, .event-checks input { accent-color: var(--brown); width: 18px; height: 18px; flex: none; }
+.event-toggle input {
+  appearance: none; position: relative; width: 38px; height: 23px; margin: 0 2px 0 0;
+  border: 1px solid #937b6e; border-radius: 99px; background: #ece2dc;
+}
+.event-toggle input::before {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px;
+  border-radius: 50%; background: white; box-shadow: 0 1px 3px #0004;
+}
+.event-toggle input:checked { background: var(--brown); border-color: var(--brown); }
+.event-toggle input:checked::before { left: 17px; }
+@media (forced-colors: active) { .event-toggle input { appearance: auto; } .event-toggle input::before { display: none; } }
+.event-pair output { align-self: center; padding-top: 18px; color: var(--ink2); font-size: 14px; }
+.event-scope fieldset { margin: 0 0 8px; border: 1px solid var(--line); border-radius: 9px; }
+.event-scope summary, .event-banners summary { padding-block: 8px; cursor: pointer; font-weight: 700; }
+.event-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 3px 8px; }
+.event-fields .event-checks label { display: flex; }
+.event-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
+.event-photo img { width: 90px; height: 48px; border-radius: 6px; object-fit: cover; }
+.event-upload { position: relative; overflow: hidden; }
+.event-upload input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.event-upload:focus-within { outline: 3px solid var(--brown); }
+.event-actions, .event-save { display: flex; align-items: center; gap: 8px; }
+.event-actions { border-top: 1px solid var(--line); padding-top: 8px; }
+.event-actions button { border: 0; background: transparent; color: var(--brown); padding: 7px; font: 650 14px var(--sans); cursor: pointer; }
+.event-actions button:disabled { color: #847971; cursor: default; }
+.event-actions [data-delete] { margin-left: auto; color: var(--red); }
+.event-save { position: sticky; bottom: 0; z-index: 2; justify-content: flex-end; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-size: 14px; }
+.event-empty { padding: 22px 10px; text-align: center; color: var(--ink2); }
+@media (max-width: 420px) {
+  #tabs { gap: 3px; padding-inline: 6px; }
+  #tabs button { letter-spacing: 0; }
+  .event-pair { gap: 7px; }
+}
