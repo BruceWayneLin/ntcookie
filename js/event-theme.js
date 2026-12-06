@@ -55,12 +55,11 @@
     layer.setAttribute('aria-hidden', 'true');
     layer.dataset.intensity = d.intensity;
     layer.style.setProperty('--count', d.decorations.length);
-    layer.style.setProperty('--rows', Math.max(1, Math.ceil(d.decorations.length / 2)));
     layer.innerHTML = d.decorations.map((id, i) => {
       const drawing = wideMoustache && id === 'moustache'
         ? '<svg viewBox="1 21 62 26" preserveAspectRatio="none" focusable="false"><use href="assets/holiday-motifs.svg#moustache" width="64" height="64"></use></svg>'
         : icon(id);
-      return '<i class="holiday-motif" data-motif="' + id + '" style="--n:' + i + ';--row:' + Math.floor(i / 2) + '">' + drawing + '</i>';
+      return '<i class="holiday-motif" data-motif="' + id + '" style="--n:' + i + '">' + drawing + '</i>';
     }).join('');
     const falling = d.decorations.filter(id => ['snow', 'petals', 'confetti', 'stars'].includes(id));
     if (falling.length) {
@@ -77,7 +76,8 @@
   function ribbonLabel(ev) {
     return ev.design.ribbonText || (ev.name + (ev.pct ? '・' + NTC.discountText(ev.pct) : ''));
   }
-  let headerObserver;
+  let placementObserver;
+  let stopWatchingScroll;
   // The owner can rename the brand, and each toolbar has different controls.
   // Fit the two overlays into the gaps left by the actual label and buttons.
   function fitHeader(header, title, hasMoustache) {
@@ -143,13 +143,77 @@
       set('art-height', Math.max(0, bottom - top));
     };
     fit();
-    headerObserver = new ResizeObserver(fit);
-    [header, title, back, action, kicker].filter(Boolean).forEach(el => headerObserver.observe(el));
+    placementObserver = new ResizeObserver(fit);
+    [header, title, back, action, kicker].filter(Boolean).forEach(el => placementObserver.observe(el));
+    if (header.matches('.topbar')) {
+      // The toolbar sticks while product thumbnails and order details pass underneath.
+      const scrolled = () => header.classList.toggle('holiday-stuck', window.scrollY > 0);
+      scrolled();
+      window.addEventListener('scroll', scrolled, { passive: true });
+      stopWatchingScroll = () => window.removeEventListener('scroll', scrolled);
+    }
+  }
+  // A fixed checkout bar can cross a divider as the customer scrolls or
+  // changes quantities. Show the band again as soon as it clears checkout.
+  function watchCart(band, bar) {
+    const fit = () => {
+      const a = band.getBoundingClientRect();
+      const b = bar.getBoundingClientRect();
+      const covered = a.height > 0 && b.height > 0 && a.bottom > b.top && a.top < b.bottom
+        && a.right > b.left && a.left < b.right && getComputedStyle(bar).visibility === 'visible';
+      band.classList.toggle('holiday-under-cart', covered);
+    };
+    const resize = new ResizeObserver(fit);
+    [bar, band, document.body].forEach(el => resize.observe(el));
+    fit();
+    window.addEventListener('scroll', fit, { passive: true });
+    window.addEventListener('resize', fit);
+    bar.addEventListener('transitionend', fit);
+    return () => {
+      resize.disconnect();
+      window.removeEventListener('scroll', fit);
+      window.removeEventListener('resize', fit);
+      bar.removeEventListener('transitionend', fit);
+    };
+  }
+  // These pages open with a full-bleed photograph, sometimes supplied by the
+  // owner. Anchor the mobile artwork to a sibling outside that photograph.
+  function photoPageDivider(host) {
+    const band = document.createElement('div');
+    band.className = 'holiday-divider';
+    band.dataset.seasonLayer = '';
+    if (host.matches('.home')) {
+      const gap = host.querySelector('.home-search + .gap');
+      const place = () => {
+        const target = gap.getBoundingClientRect().height >= 24 ? gap : host;
+        if (band.parentElement !== target) target.append(band);
+      };
+      place();
+      placementObserver = new ResizeObserver(place);
+      placementObserver.observe(gap);
+    } else if (host.closest('.cm')) {
+      const grid = document.querySelector('.cm-grid');
+      const place = () => {
+        const spareCell = grid.lastElementChild?.matches('.cm-card:nth-child(odd)');
+        const target = spareCell ? grid.parentElement : host;
+        if (band.parentElement !== target) target.append(band);
+      };
+      place();
+      placementObserver = new MutationObserver(place);
+      placementObserver.observe(grid, { childList: true });
+    } else {
+      host.append(band);
+    }
+    const bar = document.querySelector('.cm-bar, .ckd-bar, .cartbar');
+    if (bar) stopWatchingScroll = watchCart(band, bar);
+    return band;
   }
   function render({ settings }) {
     if (!storefront) return;
     const root = document.documentElement;
-    headerObserver?.disconnect();
+    placementObserver?.disconnect();
+    stopWatchingScroll?.();
+    stopWatchingScroll = undefined;
     document.querySelectorAll('[data-season-layer]').forEach(el => el.remove());
     const preview = settings.preview && previewTheme;
     const ev = preview ? { theme: preview, name: names[preview] + '主題預覽' } : settings.event;
@@ -169,14 +233,15 @@
     art.classList.add('holiday-edges');
     append(document.body, art);
 
-    const home = document.querySelector('.home > .blk');
-    const header = !document.querySelector('.event-page') && (home || document.querySelector('.store-header, .meringue-toolbar, .cm-head, .ckd-head, .topbar'));
-    if (header) {
-      header.classList.add('holiday-anchor');
+    const photoPage = document.querySelector('.home, .product-footer, main.ckd, .ckd-body > main.ck');
+    const header = !document.querySelector('.event-page') && document.querySelector('.store-header, .topbar');
+    const thumb = photoPage?.matches('.home') && design.posterSpots.includes('home') && design.posters[0];
+    if ((photoPage || header) && (design.decorations.length || design.ribbon || thumb)) {
+      const host = photoPage ? photoPageDivider(photoPage) : header;
+      if (header) header.classList.add('holiday-anchor');
       const stamp = artwork(ev, true);
-      stamp.classList.add('holiday-header-art');
-      append(header, stamp);
-      const thumb = home && design.posterSpots.includes('home') && design.posters[0];
+      stamp.classList.add(photoPage ? 'holiday-divider-art' : 'holiday-header-art');
+      append(host, stamp);
       if (design.ribbon || thumb) {
         const entry = document.createElement('div');
         entry.className = 'holiday-entry holiday-narrow';
@@ -208,9 +273,9 @@
         const wide = entry.cloneNode(true);
         wide.className = 'holiday-entry holiday-wide';
         append(document.body, wide);
-        append(header, entry);
+        append(host, entry);
       }
-      const title = header.querySelector('.store-brand, .meringue-brand, :scope.topbar > h1');
+      const title = header?.querySelector('.store-brand, :scope.topbar > h1');
       if (title) fitHeader(header, title, design.decorations.includes('moustache'));
     }
     // 包含上傳到 /img/ 的海報；後續才開啟的商品視窗也沿用同一張原圖。
