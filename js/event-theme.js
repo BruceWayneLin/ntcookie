@@ -42,7 +42,31 @@
   function icon(id) {
     return Object.hasOwn(motifs, id) ? '<svg aria-hidden="true" focusable="false" viewBox="0 0 64 64"><use href="assets/holiday-motifs.svg#' + id + '"></use></svg>' : '';
   }
-  function artwork(ev, wideMoustache = false) {
+  // Tight viewBoxes include every stroke. The nested symbol always retains
+  // its original 64 × 64 coordinate system, including the curled tips.
+  const frames = {
+    tree: [9,1,46,60], moustache: [1.1,21.5,61.8,25], lanterns: [9,0,46,64],
+    hearts: [3,9,60,50], candy: [0,7,64,50], carnation: [10,2,46,60],
+    zongzi: [6,5,54,53], moon: [6,4,53,57], pumpkins: [4,3,56,56],
+    fireworks: [4,2,54,62], balloons: [8,3,47,59], tags: [6,1.9,54,57.2],
+    snow: [7,3,50,58], lights: [1,8,63,45], garland: [4,7,55,47],
+    bells: [12,3,41,50], gifts: [6,7,52,50], petals: [9,8,48,46],
+    tie: [20,5,24,57], firecrackers: [6,2,49,59], dragonboat: [3,7,61,52],
+    rabbit: [5,0,51,60], bats: [2,15,61,36], confetti: [6,6,52,50],
+    stars: [5,6,55,53], ribbon: [4,10,56,48],
+  };
+  function stamp(id) {
+    const frame = frames[id] || [0,0,64,64];
+    const el = document.createElement('i');
+    el.className = 'holiday-motif';
+    el.dataset.motif = id;
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<svg focusable="false" viewBox="' + frame.join(' ') + '" width="' + frame[2] +
+      '" height="' + frame[3] + '"><use href="assets/holiday-motifs.svg#' + id + '" width="64" height="64"></use></svg>';
+    el.style.setProperty('--ratio', frame[2] / frame[3]);
+    return el;
+  }
+  function artwork(ev) {
     const d = designOf(ev);
     // Re-checking a decoration appends its id. Keep the theme's signature first.
     const signature = d.decorations.indexOf(defaults[ev.theme]?.[0]);
@@ -55,9 +79,7 @@
     layer.dataset.intensity = d.intensity;
     layer.style.setProperty('--count', d.decorations.length);
     layer.innerHTML = d.decorations.map((id, i) => {
-      const drawing = wideMoustache && id === 'moustache'
-        ? '<svg viewBox="1 21 62 26" preserveAspectRatio="none" focusable="false"><use href="assets/holiday-motifs.svg#moustache" width="64" height="64"></use></svg>'
-        : icon(id);
+      const drawing = icon(id);
       return '<i class="holiday-motif" data-motif="' + id + '" style="--n:' + i + '">' + drawing + '</i>';
     }).join('');
     if (!storefront && d.decorations.length) layer.append(weather(ev.theme, d));
@@ -97,238 +119,323 @@
   function ribbonLabel(ev) {
     return ev.design.ribbonText || (ev.name + (ev.pct ? '・' + NTC.discountText(ev.pct) : ''));
   }
-  let placementObserver;
-  let stopWatchingScroll;
-  // The owner can rename the brand, and each toolbar has different controls.
-  // Fit the two overlays into the gaps left by the actual label and buttons.
-  function fitHeader(header, title, hasMoustache) {
-    const back = title.previousElementSibling;
-    const action = title.nextElementSibling;
-    const entry = header.querySelector('.holiday-narrow');
-    const kicker = header.matches('.store-header') && document.querySelector('.store-kicker');
-    const fit = () => {
-      const frame = header.getBoundingClientRect();
-      const label = title.getBoundingClientRect();
-      const start = back.getBoundingClientRect().right - frame.left + 3;
-      const end = action.getBoundingClientRect().left - frame.left - 3;
-      const before = { left: start, right: label.left - frame.left - 3 };
-      const after = { left: label.right - frame.left + 3, right: end };
-      const middle = (left, right) => (left + right) / 2;
-      const set = (key, value) => header.style.setProperty('--' + key, value + 'px');
-      let badge = after, art = before;
-      if (after.right - after.left < 48 && before.right - before.left > after.right - after.left) {
-        badge = before; art = after;
-      }
-      const above = badge.right - badge.left < 42;
-      const badgeHeight = above ? Math.max(0, label.top - frame.top - 2) : Math.min(44, frame.height);
-      set('entry-x', above ? middle(start, end) : middle(badge.left, badge.right));
-      set('entry-y', above ? badgeHeight / 2 : frame.height / 2);
-      set('entry-width', above ? end - start : badge.right - badge.left);
-      set('entry-height', badgeHeight);
-      header.classList.toggle('holiday-tight', above);
-      // A wrapped custom brand can fill even the top margin. Use the space
-      // before the intro's kicker when it has room for a legible link.
-      if (entry && kicker) {
-        let host = header;
-        if (above) {
-          const text = document.createRange();
-          text.selectNodeContents(kicker);
-          const rule = parseFloat(getComputedStyle(kicker, '::before').width) || 0;
-          const gap = parseFloat(getComputedStyle(kicker).columnGap) || 0;
-          const intro = kicker.parentElement.getBoundingClientRect();
-          const width = text.getBoundingClientRect().left - intro.left - rule - gap - 3;
-          if (width >= 40) {
-            host = kicker.parentElement;
-            entry.style.setProperty('--intro-width', width + 'px');
-            const height = kicker.getBoundingClientRect().bottom - intro.top + 2;
-            entry.style.setProperty('--intro-height', height + 'px');
-            // A two-line brand leaves a shallow but wide seam above the
-            // kicker. Use it when the side of the kicker cannot fit the tie.
-            const side = frame.right - text.getBoundingClientRect().right - rule - gap - 4;
-            const seam = side < 140;
-            const top = seam ? label.bottom - frame.top + 1 : frame.height;
-            set('kicker-art-top', top);
-            set('kicker-art-right', seam ? frame.width - end : 2);
-            set('kicker-end-space', seam ? Math.min(168, end - Math.max(start, intro.left - frame.left + width + 2)) : side);
-            set('kicker-height', seam ? Math.max(0, kicker.getBoundingClientRect().top - frame.top - top - 1) : height);
-          }
-        }
-        if (host !== entry.parentElement) host.append(entry);
-      }
+  let stopPlacement;
 
-      let top = 2, bottom = frame.height - 2;
-      if (hasMoustache || art.right - art.left < 36) {
-        art = { left: start, right: end };
-        if (!above && entry) {
-          if (badge === after) art.right = badge.left - 2;
-          else art.left = badge.right + 2;
-        }
-        top = label.bottom - frame.top + 2;
-      }
-      set('art-x', art.left);
-      set('art-width', Math.max(0, art.right - art.left));
-      set('art-y', top);
-      set('art-height', Math.max(0, bottom - top));
-    };
-    fit();
-    placementObserver = new ResizeObserver(fit);
-    [header, title, back, action, kicker].filter(Boolean).forEach(el => placementObserver.observe(el));
-    if (header.matches('.topbar')) {
-      // The toolbar sticks while product thumbnails and order details pass underneath.
-      const scrolled = () => header.classList.toggle('holiday-stuck', window.scrollY > 0);
-      scrolled();
-      window.addEventListener('scroll', scrolled, { passive: true });
-      stopWatchingScroll = () => window.removeEventListener('scroll', scrolled);
-    }
-  }
-  // Narrow photo-led pages have no outer gutter. Coordinates are fractions
-  // of the original, uncropped house artwork (left, top, right, bottom).
-  // Uploaded banners never inherit a house illustration's clear areas.
-  const photoZones = [
+  // Only the original, uncropped house artwork has known empty background.
+  // An uploaded replacement is protected across its entire image box.
+  const houseBackgrounds = [
     ['.home img[src="assets/v2/03-homepage/home-hero.webp"]:not([data-edit-own])', [
-      [.14, .71, .495, .99], [.015, .012, .52, .20], [.006, .02, .075, .39],
+      [.14, .715, .47, 1], [.015, .012, .52, .20], [.006, .02, .075, .39],
     ]],
-    // If the owner replaces the opening photo, the original ingredients
-    // banner also has two empty paper corners above its printed headline.
-    ['.home:not(:has(img[src="assets/v2/03-homepage/home-hero.webp"]:not([data-edit-own]))) img[src="assets/v2/03-homepage/home-ingredients.webp"]:not([data-edit-own])', [
-      [.012, .011, .29, .205], [.715, .011, .989, .205], [.008, .006, .397, .075],
+    ['.home img[src="assets/v2/03-homepage/home-ingredients.webp"]:not([data-edit-own])', [
+      [0, 0, .292, .209], [.714, 0, 1, .209],
+      [.125, 0, .29, .258], [.713, 0, .875, .258],
+      [0, 0, .399, .082], [.605, 0, 1, .074],
+      [0, 0, .351, .092], [.646, 0, 1, .092],
+      [0, 0, .058, .43], [.942, 0, 1, .43],
     ]],
     ['.cm-head:not(.own):not(:has(img))', [
       [.16, .025, .244, .49], [.76, .025, .855, .49], [.19, .38, .81, .50],
       [.009, .49, .125, .985], [.878, .49, .992, .985],
     ]],
+    ['.ckd-head', [[.29, .911, .709, .997]]],
     ['.meringue-art:not(.own):has(> img[src="assets/v2/02-meringue/jar-and-bag-banner.jpg"])', [
       [.008, .018, .227, .222], [.085, .829, .449, .96],
     ]],
-    ['.ckd-head', [[.29, .911, .709, .997]]],
   ];
-  // Subtract an obstruction from each candidate background rectangle. Keep
-  // horizontal and vertical alternatives so a wide moustache can use a seam.
-  function clearOf(zones, obstacle) {
-    const { left, top, right, bottom } = obstacle;
-    return zones.flatMap(z => {
-      if (left >= z.right || right <= z.left || top >= z.bottom || bottom <= z.top) return [z];
-      const parts = [];
-      if (left > z.left) parts.push({ ...z, right: left });
-      if (right < z.right) parts.push({ ...z, left: right });
-      if (top > z.top) parts.push({ ...z, bottom: top });
-      if (bottom < z.bottom) parts.push({ ...z, top: bottom });
-      return parts;
-    });
+  // Cut only the inspected paper out of a protected house image. A badge
+  // may straddle that paper and the plain margin immediately beside it.
+  function outside(rect, hole) {
+    const left = Math.max(rect.left, hole.left), right = Math.min(rect.right, hole.right);
+    const top = Math.max(rect.top, hole.top), bottom = Math.min(rect.bottom, hole.bottom);
+    if (right <= left || bottom <= top) return [rect];
+    return [{ ...rect, bottom: top }, { ...rect, top: bottom },
+      { left: rect.left, right: left, top, bottom }, { left: right, right: rect.right, top, bottom }]
+      .filter(r => r.right > r.left && r.bottom > r.top);
   }
-  function photoPockets() {
+  const protectedItems = [
+    'img,picture,svg,video,canvas,[data-edit-ban],.cm-head,.ckd-head,.seg:not(.grid-rows),.ckd-banner .hr,.ckd-banner .sp',
+    'button,a,input,select,textarea,label,summary,[role="button"],[aria-current="page"]',
+    'h1,h2,h3,h4,h5,h6,.pr,.sum,.cat-pr,.sr-pr,[class*="price"],.store-kicker',
+    '.pcard,.cm-card,.ckd-card,.store-collections > li,.cat-grid > li,.cartbar,.cm-bar,.ckd-bar,.ck-bar',
+  ].join(',');
+  function firstScreen(replacedIcon) {
+    const width = document.documentElement.clientWidth;
+    const height = Math.min(document.documentElement.clientHeight, document.documentElement.scrollHeight);
+    const viewport = { left: 0, top: 0, right: width, bottom: height };
+    const obstacles = [];
     const pockets = [];
-    const documentBox = r => ({ left: r.left, right: r.right, top: r.top + scrollY, bottom: r.bottom + scrollY });
-    const add = (el, fractions, obstacles = []) => {
-      const r = el.getBoundingClientRect();
-      if (!r.width || !r.height || r.top + scrollY >= innerHeight || r.bottom + scrollY <= 0) return;
-      for (const [left, top, right, bottom] of fractions) {
-        const bounds = {
-          left: r.left + left * r.width, right: r.left + right * r.width,
-          top: Math.max(0, scrollY + r.top + top * r.height),
-          bottom: Math.min(innerHeight, scrollY + r.top + bottom * r.height),
-        };
-        pockets.push(...obstacles.reduce(clearOf, [bounds]));
-      }
-    };
-    for (const [selector, rects] of photoZones) {
+    const bounds = r => ({ left: r.left, top: r.top + scrollY, right: r.right, bottom: r.bottom + scrollY });
+    const clearPaper = new Map();
+    for (const [selector, fractions] of houseBackgrounds) {
       const el = document.querySelector(selector);
-      if (el) add(el, rects);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      const zones = fractions.map(([l,t,h,b]) => ({ left: r.left + r.width*l, right: r.left + r.width*h,
+        top: r.top + scrollY + r.height*t, bottom: r.top + scrollY + r.height*b }));
+      clearPaper.set(el, zones);
+      if (el.matches('.meringue-art')) clearPaper.set(el.querySelector('img'), zones);
+      pockets.push(...zones.map(z => ({ ...z, top: Math.max(z.top, 0), bottom: Math.min(z.bottom, height) })));
     }
-    const plain = '.home .gap, .cm-strip, .cm-grid, .product-footer, .ckd-banner .tx, .ckd-minimum-rule, .ckd-grid, .ck-pill, .ck-empty, main.ck .panel:first-child, #topup-status, .meringue-toolbar';
-    for (const el of document.querySelectorAll(plain)) {
-      const obstacles = [];
-      const avoid = node => {
-        const r = node.getBoundingClientRect();
-        if (r.width && r.height) obstacles.push(documentBox(r));
-      };
-      // Each card is protected as a unit, including its photo and controls.
-      if (el.matches('.cm-grid, .ckd-grid')) {
-        for (const card of el.children) avoid(card);
-      } else {
-        el.querySelectorAll('a,button,h1,h2,h3,img,input,select,textarea,label,.hr,.sp').forEach(avoid);
-        const range = document.createRange();
-        const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-        while (text.nextNode()) {
-          if (!text.currentNode.textContent.trim()) continue;
-          range.selectNodeContents(text.currentNode);
-          obstacles.push(...Array.from(range.getClientRects(), documentBox));
-        }
-        // The source image extends above its clipped wrapper on the jar page.
-        if (el.matches('.meringue-toolbar')) avoid(el.nextElementSibling.querySelector('img'));
+    const block = (r, owner) => {
+      if (!r.width || !r.height || r.top + scrollY >= height || r.bottom + scrollY <= 0) return;
+      let protectedArea = [bounds(r)];
+      for (const zone of clearPaper.get(owner) || []) protectedArea = protectedArea.flatMap(part => outside(part, zone));
+      obstacles.push(...protectedArea);
+    };
+    const skip = '[data-season-layer],.sr-only,[hidden],script,style,dialog:not([open])';
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (node === replacedIcon) return NodeFilter.FILTER_REJECT;
+        if (node.nodeType === 1 && (node.matches(skip) || node.parentElement?.closest('details:not([open]) > :not(summary)'))) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    const range = document.createRange();
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.nodeType === 1) {
+        // The meringue grid uses a plain paper texture. Its product cards
+        // remain separate obstacles, including every interactive edge.
+        const gridWithArt = node.matches('.seg.grid-rows') && !getComputedStyle(node).backgroundImage.endsWith('/page-meringue-mid.webp")');
+        if ((gridWithArt || node.matches(protectedItems)) && getComputedStyle(node).visibility === 'visible') block(node.getBoundingClientRect(), node);
+      } else if (node.textContent.trim() && node.parentElement.namespaceURI !== 'http://www.w3.org/2000/svg') {
+        range.selectNodeContents(node);
+        for (const r of range.getClientRects()) block(r, node.parentElement);
       }
-      add(el, [[0,0,1,1]], obstacles);
     }
-    const search = document.querySelector('.home-search');
-    if (search) {
-      // Even a fully custom home has plain background to the left of the
-      // search glyph. Keep the input, placeholder and button unobstructed.
-      const form = search.getBoundingClientRect();
-      pockets.push({ left: search.parentElement.getBoundingClientRect().left, right: search.querySelector('svg').getBoundingClientRect().left,
-        top: form.top + scrollY, bottom: form.bottom + scrollY });
+    // The desktop gutter sits beyond even the widest checkout panel.
+    const gutter = (width - 760) / 2;
+    if (gutter >= 56) {
+      pockets.unshift({ left: Math.max(8, gutter - 230), right: gutter - 8, top: 24, bottom: height },
+        { left: width - gutter + 8, right: width - 8, top: 24, bottom: height });
     }
-    const bars = document.querySelectorAll('.cm-bar, .ckd-bar, .cartbar');
-    return [...bars].reduce((zones, bar) => clearOf(zones, bar.getBoundingClientRect()), pockets);
+    return { viewport, pockets, obstacles };
   }
-  function fitPhotoPage(host, art, entry) {
-    const large = art.firstElementChild?.dataset.motif === 'moustache';
-    const narrow = matchMedia('(max-width: 960px)');
-    const place = (pockets, el, minWidth, width, height) => {
-      let best, bestScore = 0;
-      for (const zone of pockets) {
-        const w = Math.min(width, zone.right - zone.left - 2);
-        const h = Math.min(height, zone.bottom - zone.top - 2);
-        const score = w >= minWidth && h > 0 ? (w / width) * (h / height) : 0;
-        if (score > bestScore) {
-          const x = (zone.left + zone.right - w) / 2;
-          const y = (zone.top + zone.bottom - h) / 2;
-          best = { left: x, top: y, right: x + w, bottom: y + h };
-          bestScore = score;
+
+  // At fixed intrinsic dimensions, a free rectangle can always slide up
+  // until it touches either the zone edge or the bottom of an obstacle.
+  function findRoom(zones, obstacles, w, h, horizontalGap = 1) {
+    const pad = 1;
+    for (const z of zones) {
+      if (z.right - z.left < w + 2 * horizontalGap || z.bottom - z.top < h + 2 * pad) continue;
+      const walls = obstacles.filter(o => o.right > z.left && o.left < z.right &&
+        o.bottom > z.top && o.top < z.bottom).sort((a,b) => a.left - b.left);
+      const rows = new Set([z.top, ...walls.map(o => o.bottom).filter(y => y > z.top)]);
+      for (const top of [...rows].sort((a,b) => a - b)) {
+        if (top + pad * 2 + h > z.bottom) break;
+        let x = z.left;
+        for (const o of walls) {
+          if (o.top >= top + h + 2 * pad || o.bottom <= top) continue;
+          if (o.left - x >= w + 2 * horizontalGap) break;
+          x = Math.max(x, o.right);
         }
-        if (score === 1) break;
+        if (x + w + 2 * horizontalGap <= z.right) return { left: x + horizontalGap, top: top + pad, right: x + horizontalGap + w, bottom: top + pad + h };
       }
-      el.hidden = !best;
-      if (!best) return pockets;
-      Object.assign(el.style, { left: best.left + 'px', top: best.top + 'px',
-        width: (best.right - best.left) + 'px', height: (best.bottom - best.top) + 'px' });
-      return clearOf(pockets, best);
-    };
-    const bar = document.querySelector('.cm-bar, .ckd-bar, .cartbar');
+    }
+  }
+  function entryBadge(ev, design, signature, thumb) {
+    const badge = document.createElement('div');
+    badge.className = 'holiday-entry';
+    if (signature) badge.append(stamp(signature));
+    const label = document.createElement('div');
+    label.className = 'holiday-caption';
+    if (thumb) {
+      const poster = document.createElement('a');
+      poster.href = thumb.link || 'event.html';
+      const img = new Image();
+      img.src = NTC.asset(thumb.image);
+      img.alt = thumb.title || ev.name + '海報';
+      poster.append(img);
+      if (!design.ribbon) {
+        const caption = document.createElement('span');
+        caption.textContent = img.alt + ' ›';
+        poster.append(caption);
+      }
+      label.append(poster);
+    }
+    if (design.ribbon) {
+      const current = !!document.querySelector('.event-page');
+      const link = document.createElement(current ? 'span' : 'a');
+      link.className = 'event-ribbon';
+      if (!current) link.href = 'event.html';
+      const name = ribbonLabel({ ...ev, design });
+      link.title = name;
+      link.textContent = name;
+      if (!current) link.setAttribute('aria-label', name + '・查看活動');
+      label.append(link);
+    }
+    if (label.childElementCount) badge.append(label);
+    return badge;
+  }
+  function placeCompactBadge(badge, zones, obstacles, viewport) {
+    const art = badge.querySelector('.holiday-motif');
+    if (!art) return;
+    badge.dataset.shape = 'paired';
+    const size = art.getBoundingClientRect();
+    const labels = [...badge.querySelectorAll('.holiday-caption > *')].reverse();
+    // The cream corners of the ingredients illustration meet the plain gaps
+    // at different heights. Keep the label and thumbnail beside the art,
+    // allowing the unpainted space between them to follow the paper edge.
+    for (const zone of zones) {
+      const drawing = findRoom([zone], obstacles, size.width, size.height)
+        || (art.dataset.motif === 'moustache' && findRoom([zone], obstacles, size.width, size.height, 0));
+      if (!drawing) continue;
+      const occupied = [drawing];
+      for (const label of labels) {
+        const r = label.getBoundingClientRect();
+        const nearby = {
+          left: Math.max(0, drawing.left - r.width - 8), top: Math.max(0, drawing.top - r.height - 8),
+          right: Math.min(viewport.right, drawing.right + r.width + 8),
+          bottom: Math.min(viewport.bottom, drawing.bottom + r.height + 8),
+        };
+        const room = findRoom([nearby], obstacles.concat(occupied), r.width, r.height);
+        if (!room) break;
+        occupied.push(room);
+        label.style.setProperty('--label-x', room.left - drawing.left + 'px');
+        label.style.setProperty('--label-y', room.top - drawing.top + 'px');
+      }
+      if (occupied.length === labels.length + 1) {
+        obstacles.push(...occupied.slice(1));
+        return drawing;
+      }
+    }
+  }
+  // The home search glyph is ornamental. A signature can take its place
+  // without changing the field, placeholder, submit button or banner boxes.
+  function searchBadge(badge, glyph) {
+    if (!glyph || !badge.querySelector('.holiday-motif')) return;
+    badge.dataset.shape = 'search';
+    const { viewport, obstacles } = firstScreen(glyph);
+    const form = glyph.parentElement.getBoundingClientRect();
+    const field = glyph.parentElement.querySelector('input').getBoundingClientRect();
+    const left = { left: 0, right: field.left, top: Math.max(0, form.top + scrollY - 12),
+      bottom: Math.min(viewport.bottom, form.bottom + scrollY + 12) };
+    const r = badge.getBoundingClientRect();
+    const room = findRoom([left], obstacles, r.width, r.height);
+    if (!room) return;
+    const poster = badge.querySelector('a:has(img)');
+    let posterRoom;
+    if (poster) {
+      if (poster.querySelector('span')) return;
+      const size = poster.getBoundingClientRect();
+      const right = { ...left, left: glyph.parentElement.querySelector('button').getBoundingClientRect().right, right: viewport.right };
+      const spot = findRoom([right, viewport], obstacles.concat(room), size.width, size.height);
+      if (!spot) return;
+      poster.style.setProperty('--label-x', spot.left - room.left + 'px');
+      poster.style.setProperty('--label-y', spot.top - room.top + 'px');
+      posterRoom = spot;
+    }
+    return { room, posterRoom };
+  }
+  function placeLinks(badge, zones, obstacles) {
+    const label = badge.querySelector('.event-ribbon');
+    const poster = badge.querySelector('a:has(img)');
+    if (!label || !poster) return;
+    badge.dataset.shape = 'links';
+    const r = label.getBoundingClientRect();
+    const origin = findRoom(zones, obstacles, r.width, r.height);
+    if (!origin) return;
+    const photo = poster.getBoundingClientRect();
+    const next = findRoom(zones, obstacles.concat(origin), photo.width, photo.height);
+    if (!next) return;
+    poster.style.setProperty('--label-x', next.left - origin.left + 'px');
+    poster.style.setProperty('--label-y', next.top - origin.top + 'px');
+    obstacles.push(next);
+    return origin;
+  }
+  function placeArt(badge, accents) {
     let frame;
-    const fit = () => {
+    const glyph = document.querySelector('.home-search > svg');
+    const layers = [badge, ...accents];
+    function fit() {
       frame = 0;
-      if (!narrow.matches) return;
-      let pockets = photoPockets();
-      if (art.childElementCount) {
-        const extras = art.childElementCount - 1;
-        pockets = place(pockets, art, large ? 124 : 20, (large ? 132 : 42) + Math.min(3, extras) * 16, 42);
+      if (glyph) glyph.removeAttribute('data-holiday-glyph');
+      const { viewport, pockets, obstacles } = firstScreen();
+      const place = (el, rect) => {
+        el.hidden = !rect;
+        if (rect) {
+          el.style.left = rect.left + 'px';
+          el.style.top = rect.top + 'px';
+          obstacles.push(rect);
+        }
+      };
+      badge.hidden = false;
+      const zones = [...pockets, viewport];
+      let room;
+      for (const shape of ['row','stack','compact','seal','ticket']) {
+        badge.dataset.shape = shape;
+        const { width, height } = badge.getBoundingClientRect();
+        room = findRoom(zones, obstacles, width, height);
+        if (room) break;
       }
-      if (entry) place(pockets, entry, entry.childElementCount > 1 ? 59 : 36, entry.childElementCount > 1 ? 96 : 65, 40);
+      if (!room) room = placeCompactBadge(badge, zones, obstacles, viewport);
+      if (!room && glyph) {
+        const search = searchBadge(badge, glyph);
+        if (search) {
+          room = search.room;
+          glyph.setAttribute('data-holiday-glyph', '');
+          if (search.posterRoom) obstacles.push(search.posterRoom);
+        }
+      }
+      if (!room && badge.querySelector('.holiday-caption')) {
+        // Keep event navigation available even when a custom design leaves
+        // no empty rectangle large enough for a signature.
+        for (const shape of ['label','vertical-label']) {
+          badge.dataset.shape = shape;
+          const { width, height } = badge.getBoundingClientRect();
+          room = findRoom(zones, obstacles, width, height);
+          if (room) break;
+        }
+      }
+      if (!room) room = placeLinks(badge, zones, obstacles);
+      place(badge, room);
+      // Optional stamps use verified artwork backgrounds and outer gutters.
+      for (const [i, el] of accents.entries()) {
+        el.hidden = false;
+        const { width, height } = el.getBoundingClientRect();
+        const gutter = (viewport.right - 760) / 2;
+        const side = i % 2 === 0 ? viewport.right - gutter : 0;
+        const edge = { left: side + gutter * .35, right: side + gutter - 8,
+          top: viewport.bottom * (.22 + (i % 5) * .13), bottom: viewport.bottom };
+        const candidates = gutter >= 120 ? [edge, ...pockets] : pockets;
+        place(el, findRoom(candidates, obstacles, width, height));
+      }
       onScroll();
-    };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(fit); };
-    const onScroll = () => {
-      const blocked = bar?.getBoundingClientRect();
-      for (const el of [art, entry].filter(Boolean)) {
-        const r = el.getBoundingClientRect();
-        el.style.visibility = blocked?.height && r.bottom > blocked.top && r.top < blocked.bottom ? 'hidden' : '';
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(fit);
+    }
+    function onScroll() {
+      const stuck = scrollY ? Array.from(document.querySelectorAll('.topbar,.ck-top,.cm-bar,.cartbar,.ckd-bar,.ck-bar'), el => el.getBoundingClientRect()) : [];
+      for (const el of layers) {
+        const paint = ['paired','links','search'].includes(el.dataset.shape) ? [el, ...el.querySelectorAll('.holiday-caption > *')] : [el];
+        const covered = paint.some(part => {
+          const r = part.getBoundingClientRect();
+          return stuck.some(b => r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom);
+        });
+        el.style.visibility = covered ? 'hidden' : '';
       }
-    };
-    const observer = new MutationObserver(schedule);
-    observer.observe(host, { subtree: true, childList: true, characterData: true, attributes: true,
+    }
+    const observer = new MutationObserver(records => {
+      if (records.some(r => !r.target.parentElement?.closest('[data-season-layer]') && !r.target.closest?.('[data-season-layer]'))) schedule();
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true,
       attributeFilter: ['class','hidden','src','data-edit-own','open','style'] });
     const resize = new ResizeObserver(schedule);
-    resize.observe(host);
-    if (bar) resize.observe(bar);
+    resize.observe(document.body);
     document.addEventListener('load', schedule, true);
+    document.fonts?.addEventListener('loadingdone', schedule);
     window.addEventListener('resize', schedule);
     window.addEventListener('scroll', onScroll, { passive: true });
     fit();
     return () => {
+      if (glyph) glyph.removeAttribute('data-holiday-glyph');
       observer.disconnect();
       resize.disconnect();
       cancelAnimationFrame(frame);
       document.removeEventListener('load', schedule, true);
+      document.fonts?.removeEventListener('loadingdone', schedule);
       window.removeEventListener('resize', schedule);
       window.removeEventListener('scroll', onScroll);
     };
@@ -336,9 +443,8 @@
   function render({ settings }) {
     if (!storefront) return;
     const root = document.documentElement;
-    placementObserver?.disconnect();
-    stopWatchingScroll?.();
-    stopWatchingScroll = undefined;
+    stopPlacement?.();
+    stopPlacement = undefined;
     document.querySelectorAll('[data-season-layer]').forEach(el => el.remove());
     const preview = settings.preview && previewTheme;
     const ev = preview ? { theme: preview, name: names[preview] + '主題預覽' } : settings.event;
@@ -354,61 +460,24 @@
       el.dataset.seasonLayer = '';
       host.append(el);
     };
-    const art = artwork(ev);
-    art.classList.add('holiday-edges');
-    append(document.body, art);
-
     if (design.decorations.length) append(document.body, weather(ev.theme, design));
-    const photoPage = document.querySelector('.home, main.cm, main.dz, main.bags-page, main.ckd, .ckd-body > main.ck');
-    const header = document.querySelector('.store-header, .topbar');
-    const thumb = photoPage?.matches('.home') && design.posterSpots.includes('home') && design.posters[0];
-    if ((photoPage || header) && (design.decorations.length || design.ribbon || thumb)) {
-      const host = photoPage ? document.createElement('div') : header;
-      if (photoPage) {
-        host.className = 'holiday-photo';
-        append(document.body, host);
-      }
-      if (header) header.classList.add('holiday-anchor');
-      const stamp = artwork(ev, true);
-      stamp.classList.add(photoPage ? 'holiday-photo-art' : 'holiday-header-art');
-      append(host, stamp);
-      let entry;
-      if ((design.ribbon || thumb) && !document.querySelector('.event-page')) {
-        entry = document.createElement('div');
-        entry.className = 'holiday-entry holiday-narrow';
-        if (thumb) {
-          const photoLink = document.createElement('a');
-          photoLink.href = thumb.link || 'event.html';
-          const img = new Image();
-          img.src = NTC.asset(thumb.image);
-          img.alt = thumb.title || ev.name + '海報';
-          photoLink.append(img);
-          if (!design.ribbon) {
-            const caption = document.createElement('span');
-            caption.textContent = img.alt + ' ›';
-            photoLink.append(caption);
-          }
-          entry.append(photoLink);
-        }
-        if (design.ribbon) {
-          const link = document.createElement('a');
-          link.className = 'event-ribbon';
-          link.href = 'event.html';
-          const caption = document.createElement('span');
-          caption.textContent = ribbonLabel({ ...ev, design }) + ' ›';
-          link.append(caption);
-          link.setAttribute('aria-label', link.textContent + '・查看活動');
-          link.title = link.textContent;
-          entry.append(link);
-        }
-        const wide = entry.cloneNode(true);
-        wide.className = 'holiday-entry holiday-wide';
-        append(document.body, wide);
-        append(host, entry);
-      }
-      const title = header?.querySelector('.store-brand, :scope.topbar > h1');
-      if (photoPage) stopWatchingScroll = fitPhotoPage(photoPage, stamp, entry);
-      if (title) fitHeader(header, title, stamp.firstElementChild?.dataset.motif === 'moustache');
+    const thumb = document.querySelector('.home') && design.posterSpots.includes('home') && design.posters[0];
+    if (design.decorations.length || design.ribbon || thumb) {
+      const overlay = document.createElement('div');
+      overlay.className = 'holiday-overlay';
+      overlay.dataset.intensity = design.intensity;
+      append(document.body, overlay);
+      const primary = (defaults[ev.theme] || defaults.sale)[0];
+      const signature = design.ribbon || thumb || design.decorations.includes(primary) ? primary : design.decorations[0];
+      const badge = entryBadge(ev, design, signature, thumb);
+      overlay.append(badge);
+      const accents = design.decorations.filter(id => id !== signature).map(id => {
+        const el = stamp(id);
+        el.classList.add('holiday-accent');
+        overlay.append(el);
+        return el;
+      });
+      stopPlacement = placeArt(badge, accents);
     }
     // 包含上傳到 /img/ 的海報；後續才開啟的商品視窗也沿用同一張原圖。
     if (design.posters.length) {
