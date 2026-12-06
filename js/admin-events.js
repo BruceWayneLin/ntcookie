@@ -279,6 +279,8 @@
         return;
       }
       if (input.name === 'bannerKey') return bannerControls(card, ev);
+      // iPhone Safari 的日期、下拉選單有時只送 change、不送 input：一樣當成有改（12-07 店主改結束日期存不了）
+      if (fields.has(input.name) || input.dataset.pick) return form.oninput(e);
       const poster = input.name === 'poster';
       if ((!poster && input.name !== 'photo') || !input.files.length) return;
       const key = card.querySelector('[name="bannerKey"]').value;

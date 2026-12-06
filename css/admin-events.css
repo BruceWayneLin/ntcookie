@@ -64,3 +64,7 @@
   #tabs button { letter-spacing: 0; }
   .event-pair { gap: 7px; }
 }
+/* iPhone 的日期欄位有自己的最小寬度，會撐出格子（12-07 結束日期跑版）：一律跟著格子寬 */
+.event-fields input[type="date"] { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; text-align: left; }
+.event-fields input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+.event-pair > label { min-width: 0; }
