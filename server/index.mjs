@@ -186,13 +186,18 @@ const YMD = /^\d{4}-\d{2}-\d{2}$/;
 // 活動的外觀（12-07）：裝飾、橫條、海報放哪裡、主色。店主每個活動自己選，沒選的用主題預設
 const EVENT_DECOR = ['tree', 'snow', 'lights', 'garland', 'bells', 'gifts', 'hearts', 'petals', 'candy', 'carnation', 'moustache', 'tie', 'lanterns', 'firecrackers', 'zongzi', 'dragonboat', 'moon', 'rabbit', 'pumpkins', 'bats', 'fireworks', 'confetti', 'stars', 'balloons', 'tags', 'ribbon'];
 const POSTER_SPOTS = ['page', 'home', 'category'];
+// 每個節日沒特別選過裝飾時用的預設（跟 js/event-theme.js 的 defaults 一樣）；店主勾掉全部＝存成 []，就真的不要裝飾
+const THEME_DECOR = { 'lunar-new-year': ['lanterns', 'firecrackers', 'stars'], valentine: ['hearts', 'petals', 'ribbon'], 'white-day': ['candy', 'ribbon', 'hearts'],
+  'mothers-day': ['carnation', 'petals', 'ribbon'], 'dragon-boat': ['zongzi', 'dragonboat'], 'fathers-day': ['moustache', 'tie'], 'mid-autumn': ['moon', 'rabbit', 'stars'],
+  halloween: ['pumpkins', 'bats', 'stars'], christmas: ['tree', 'snow', 'lights', 'garland'], 'new-year': ['fireworks', 'stars', 'confetti'],
+  anniversary: ['balloons', 'confetti', 'gifts'], sale: ['tags', 'ribbon'] };
 const PAGE_LINK = /^(?![a-z][a-z0-9+.-]*:|\/\/|\/)[a-z0-9-]+\.html(\?[a-z0-9=&_-]{0,80})?$/i; // 只能連到自己網站的頁面
-const cleanDesign = (d, legacyPoster) => { d = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+const cleanDesign = (d, legacyPoster, theme) => { d = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
   const posters = (Array.isArray(d.posters) ? d.posters : []).map((x) => ({ image: str(x?.image, 300), title: str(x?.title, 30), link: PAGE_LINK.test(str(x?.link, 120)) ? str(x.link, 120) : '' }))
     .filter((x) => IMG_URL.test(x.image)).slice(0, 6);
   if (!posters.length && legacyPoster) posters.push({ image: legacyPoster, title: '', link: '' });
   return {
-    decorations: [...new Set((Array.isArray(d.decorations) ? d.decorations : []).filter((x) => EVENT_DECOR.includes(x)))].slice(0, 12),
+    decorations: [...new Set((Array.isArray(d.decorations) ? d.decorations : THEME_DECOR[theme] || THEME_DECOR.sale).filter((x) => EVENT_DECOR.includes(x)))].slice(0, 12),
     intensity: d.intensity === 'light' ? 'light' : 'normal',
     ribbon: d.ribbon !== false, ribbonText: str(d.ribbonText, 60),
     posters, posterSpots: [...new Set((Array.isArray(d.posterSpots) ? d.posterSpots : ['page', 'category']).filter((x) => POSTER_SPOTS.includes(x)))],
@@ -210,7 +215,7 @@ const cleanEvents = (list) => { const ids = new Set(); return (Array.isArray(lis
     poster: typeof e?.poster === 'string' && e.poster.length <= 300 && IMG_URL.test(e.poster) ? e.poster : '', // 活動海報（整張照原圖顯示，不裁切）
     prices: Object.fromEntries(Object.entries(e?.prices && typeof e.prices === 'object' && !Array.isArray(e.prices) ? e.prices : {})
       .map(([k, v]) => [str(k, 40), int(v)]).filter(([k, v]) => k && v > 0 && v <= 999999).slice(0, 300)), // 指定商品的活動價（例：850 → 780），比折數優先
-    design: cleanDesign(e?.design, typeof e?.poster === 'string' && e.poster.length <= 300 && IMG_URL.test(e.poster) ? e.poster : ''),
+    design: cleanDesign(e?.design, typeof e?.poster === 'string' && e.poster.length <= 300 && IMG_URL.test(e.poster) ? e.poster : '', EVENT_THEMES.includes(e?.theme) ? e.theme : 'sale'),
   }; }).filter((e) => e.id && e.name && !ids.has(e.id) && ids.add(e.id)); };
 const checkEvents = (list) => { for (const e of list) {
   if (!e.start || !e.end) throw bad(`「${e.name}」請填活動期間`);

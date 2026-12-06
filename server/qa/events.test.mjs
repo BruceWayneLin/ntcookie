@@ -101,7 +101,12 @@ try {
     posters: [{ image: 'assets/banner.webp', title: '六入', link: 'category.html?c=xmas' }, { image: 'assets/banner.png', title: '', link: '' }], posterSpots: ['page'], accent: '#b3262a' }), dz);
   r = await api('PUT', '/admin/events', { events: [{ id: 'xmas', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(0), poster: 'assets/banner.webp' }] }, ADMIN);
   c = await api('GET', '/catalog'); const dl = c.json.settings.event?.design;
-  ok('legacy poster → posters[0], default spots page+category, ribbon on', dl?.posters[0]?.image === 'assets/banner.webp' && dl.posterSpots.join() === 'page,category' && dl.ribbon === true && c.json.settings.event.poster === 'assets/banner.webp', dl);
+  r = await api('PUT', '/admin/events', { events: [{ id: 'xmas', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(0), design: { decorations: [] } }] }, ADMIN);
+  c = await api('GET', '/catalog');
+  ok('owner unticking every decoration stays empty', c.json.settings.event?.design.decorations.length === 0, c.json.settings.event?.design);
+  r = await api('PUT', '/admin/events', { events: [{ id: 'xmas', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(0), poster: 'assets/banner.webp' }] }, ADMIN);
+  c = await api('GET', '/catalog');
+  ok('legacy poster → posters[0], default spots page+category, ribbon on, christmas default decorations', dl?.decorations.join() === 'tree,snow,lights,garland' && dl?.posters[0]?.image === 'assets/banner.webp' && dl.posterSpots.join() === 'page,category' && dl.ribbon === true && c.json.settings.event.poster === 'assets/banner.webp', dl);
 
   // off or out of range → nothing
   r = await api('PUT', '/admin/events', { events: [{ id: 'mom', name: '母親節', theme: 'mothers-day', enabled: false, start: ymd(0), end: ymd(0), pct: 85 }, { id: 'later', name: '父親節', theme: 'fathers-day', enabled: true, start: ymd(2), end: ymd(4), pct: 80 }] }, ADMIN);
