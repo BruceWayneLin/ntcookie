@@ -212,7 +212,7 @@ const eventPrice = (price, ev, productId) => fixedOf(ev, productId, price) || Ma
 // 給客人看的商品：活動期間的價錢已經是折後價，listPrice＝原價（頁面畫刪除線用）
 const eventProduct = (p, ev) => { if (!eventCovers(ev, p.category, p.id, p.price)) return p;
   const q = { ...p, listPrice: int(p.price), price: eventPrice(p.price, ev, p.id) };
-  if (p.cardPrice != null && p.cardPrice !== '') { q.cardListPrice = int(p.cardPrice); q.cardPrice = eventPrice(p.cardPrice, ev, p.id); }
+  if (p.cardPrice != null && p.cardPrice !== '' && eventCovers(ev, p.category, p.id, p.cardPrice)) { q.cardListPrice = int(p.cardPrice); q.cardPrice = eventPrice(p.cardPrice, ev, p.id); }
   return q; };
 // 商店頁的每一格分類（11-23 j）：店主排的順序、隱藏、內建分類的名稱、名稱下面的小字。key＝canele、meringue、custom、g-<造型餅乾分類 id>、c-<其他商品分類 id>
 const TILE_KEY = /^(canele|meringue|custom|g-[a-z0-9-]{1,20}|c-[a-z0-9-]{1,20})$/;
@@ -1495,16 +1495,25 @@ async function putImage(b) {
   const m = /^data:(image\/(webp|jpeg|png));base64,(.+)$/.exec(b.dataUrl || '');
   if (!m) throw bad('圖片格式不支援');
   const data = m[3];
-  if (data.length > 380000) throw bad('圖片太大（請小於 280 KB）');
-  const id = rand(12);
-  await put({ pk: 'IMG', sk: id, type: m[1], data, createdAt: new Date().toISOString() });
+  if (data.length > IMG_MAX) throw bad('圖片太大（請小於 2 MB）');
+  const id = rand(12); const at = new Date().toISOString();
+  // 一筆資料最多 400 KB：大的圖（像店主的活動海報原圖）切成幾段存，第一段記總共幾段（12-06）
+  const chunks = []; for (let i = 0; i < data.length; i += IMG_CHUNK) chunks.push(data.slice(i, i + IMG_CHUNK));
+  for (let i = chunks.length - 1; i >= 1; i--) await putRaw({ pk: 'IMG', sk: `${id}#${i}`, data: chunks[i], createdAt: at }); // 後面幾段先存，第一段最後存：存到一半失敗也不會有缺段的圖
+  await put({ pk: 'IMG', sk: id, type: m[1], data: chunks[0], parts: chunks.length > 1 ? chunks.length : undefined, createdAt: at });
   return `${API_URL}/img/${id}`;
 }
+const IMG_CHUNK = 350000, IMG_MAX = 2800000;
 async function getImage(id) {
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return text(404, 'not found');
   const it = await get('IMG', id);
   if (!it) return text(404, 'not found');
-  return { statusCode: 200, headers: { 'content-type': it.type, 'cache-control': 'public, max-age=31536000, immutable' }, body: it.data, isBase64Encoded: true };
+  let body = it.data;
+  if (it.parts > 1) { const rest = await Promise.all(Array.from({ length: it.parts - 1 }, (_, i) => get('IMG', `${id}#${i + 1}`)));
+    if (rest.some((x) => !x)) return text(404, 'not found'); body += rest.map((x) => x.data).join(''); }
+  return { statusCode: 200, headers: { 'content-type': it.type, 'cache-control': 'public, max-age=31536000, immutable' }, body, isBase64Encoded: true };
 }
+const delImage = async (id) => { const it = await get('IMG', id); for (let i = 1; i < (it?.parts || 1); i++) await del('IMG', `${id}#${i}`); await del('IMG', id); };
 
 // ---------------------------------------------------------------- 聯絡我們表單（11-30）：客人留言 → 存起來、LINE 通知店家、寄一封信到店家信箱（CONTACT_EMAIL，用 Amazon SES）
 async function sendContactMail({ name, reply, message, at }) {
@@ -2065,7 +2074,7 @@ async function route(event) {
       if (seg[1] === 'inquiries' && seg[2] && ['PATCH', 'DELETE'].includes(method)) {
         const q = await get('INQUIRY', seg[2]);
         if (!q) throw new HttpError(404, '找不到這筆客製詢問');
-        if (method === 'DELETE') { for (const u of q.photos || []) { const id = String(u).split('/img/')[1]; if (id) await del('IMG', id); } await del('INQUIRY', q.no); return json(200, { ok: true }); }
+        if (method === 'DELETE') { for (const u of q.photos || []) { const id = String(u).split('/img/')[1]; if (id) await delImage(id); } await del('INQUIRY', q.no); return json(200, { ok: true }); }
         const b = parseBody(event); const at = new Date().toISOString();
         if (b.status !== undefined) {
           if (!INQ_STATUS[b.status]) throw bad('狀態不正確');

@@ -79,6 +79,19 @@ try {
   r = await api('PUT', '/admin/events', { events: [{ id: 'xmas', name: '聖誕節', enabled: true, start: ymd(0), end: ymd(1), scope: 'some', prices: { 'no-such-product': 5 } }] }, ADMIN);
   ok('fixed price for a missing product → 400', r.status === 400 && /不存在/.test(r.json.error), r);
 
+  // the owner's 338 KB poster uploads whole (split across items) and comes back byte-identical
+  const fs = await import('node:fs');
+  const raw = fs.readFileSync(new URL('../../assets/events/xmas-2026-canele.jpg', import.meta.url));
+  r = await api('POST', '/admin/images', { dataUrl: 'data:image/jpeg;base64,' + raw.toString('base64') }, ADMIN);
+  const imgId = r.json?.url?.split('/img/')[1];
+  const back = imgId && await handler({ requestContext: { http: { method: 'GET', sourceIp: '127.0.0.8' } }, rawPath: '/img/' + imgId, rawQueryString: '', headers: {} });
+  ok('big poster upload round-trips byte-identical', r.status === 200 && back?.statusCode === 200 && Buffer.from(back.body, 'base64').equals(raw), [r.status, r.json?.error, back?.statusCode]);
+  if (imgId) { await db.send(new (await import('@aws-sdk/lib-dynamodb')).DeleteCommand({ TableName, Key: { pk: 'IMG', sk: imgId } })); for (let i = 1; i < 3; i++) await db.send(new (await import('@aws-sdk/lib-dynamodb')).DeleteCommand({ TableName, Key: { pk: 'IMG', sk: `${imgId}#${i}` } })); }
+  // theme-only event: theme on, nothing discounted
+  r = await api('PUT', '/admin/events', { events: [{ id: 'val', name: '情人節', theme: 'valentine', enabled: true, start: ymd(0), end: ymd(0), pct: 0 }] }, ADMIN);
+  c = await api('GET', '/catalog');
+  ok('theme-only event: theme on, no listPrice anywhere', c.json.settings.event?.theme === 'valentine' && !c.json.products.some((p) => p.listPrice != null || p.cardListPrice != null) && c.json.settings.canele.assortedListPrice == null, c.json.settings.event);
+
   // off or out of range → nothing
   r = await api('PUT', '/admin/events', { events: [{ id: 'mom', name: '母親節', theme: 'mothers-day', enabled: false, start: ymd(0), end: ymd(0), pct: 85 }, { id: 'later', name: '父親節', theme: 'fathers-day', enabled: true, start: ymd(2), end: ymd(4), pct: 80 }] }, ADMIN);
   c = await api('GET', '/catalog');

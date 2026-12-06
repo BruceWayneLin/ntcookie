@@ -57,7 +57,9 @@
     };
     if (preview) part('strong', names[preview] + '主題預覽');
     if (!event) return;
-    part('strong', event.pct ? event.name : event.name + '限定優惠');
+    // 只換主題、沒有任何商品打折的活動：只寫活動名稱，不寫「優惠」
+    const discounted = !!event.pct || (products || []).some(p => p.listPrice != null) || settings.canele?.assortedListPrice != null;
+    part('strong', event.pct || !discounted ? event.name : event.name + '限定優惠');
     if (event.note) part('span', event.note);
     if (event.pct) {
       // 公開目錄沒有 scope，以實際回傳的商品與綜合禮盒原價判斷。

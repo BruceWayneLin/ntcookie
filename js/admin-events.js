@@ -192,7 +192,7 @@
             <p class="note">商品若也有折數，會以這裡的活動價為準。</p>
             <label>新增商品<select name="priceProduct"></select></label><div class="event-price-rows"></div></details>
           <details class="event-poster"><summary>活動海報</summary>
-            <p class="note">海報會完整顯示在首頁和商店。可上傳 285 KB 以下的 JPG、PNG 或 WebP 原圖。</p>
+            <p class="note">海報會完整顯示在首頁和商店。可上傳 2 MB 以下的 JPG、PNG 或 WebP 原圖（不會裁切或壓縮）。</p>
             <div class="event-poster-controls"></div></details>
           <details class="event-banners"><summary>活動橫幅</summary><label>橫幅位置<select name="bannerKey">${options([...keys], Object.keys(ev.banners)[0])}</select></label><div class="event-photo"></div></details>
           <div class="event-actions"><button type="button" data-move="-1">↑ 上移</button><button type="button" data-move="1">↓ 下移</button><button type="button" data-delete>刪除活動</button></div>
