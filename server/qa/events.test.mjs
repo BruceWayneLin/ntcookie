@@ -92,6 +92,17 @@ try {
   c = await api('GET', '/catalog');
   ok('theme-only event: theme on, no listPrice anywhere', c.json.settings.event?.theme === 'valentine' && !c.json.products.some((p) => p.listPrice != null || p.cardListPrice != null) && c.json.settings.canele.assortedListPrice == null, c.json.settings.event);
 
+  // design: decorations, posters, spots, accent; bad values dropped; legacy poster becomes posters[0]
+  r = await api('PUT', '/admin/events', { events: [{ id: 'xmas', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(0), pct: 0, poster: 'assets/banner.webp',
+    design: { decorations: ['tree', 'snow', 'evil', 'tree'], intensity: 'light', ribbon: false, ribbonText: '聖誕快樂', posterSpots: ['page', 'nowhere'], accent: '#B3262A',
+      posters: [{ image: 'assets/banner.webp', title: '六入', link: 'category.html?c=xmas' }, { image: 'javascript:alert(1)' }, { image: 'assets/banner.png', link: 'https://evil.example/x.html' }] } }] }, ADMIN);
+  c = await api('GET', '/catalog'); const dz = c.json.settings.event?.design;
+  ok('design cleaned and exposed', r.status === 200 && JSON.stringify(dz) === JSON.stringify({ decorations: ['tree', 'snow'], intensity: 'light', ribbon: false, ribbonText: '聖誕快樂',
+    posters: [{ image: 'assets/banner.webp', title: '六入', link: 'category.html?c=xmas' }, { image: 'assets/banner.png', title: '', link: '' }], posterSpots: ['page'], accent: '#b3262a' }), dz);
+  r = await api('PUT', '/admin/events', { events: [{ id: 'xmas', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(0), poster: 'assets/banner.webp' }] }, ADMIN);
+  c = await api('GET', '/catalog'); const dl = c.json.settings.event?.design;
+  ok('legacy poster → posters[0], default spots page+category, ribbon on', dl?.posters[0]?.image === 'assets/banner.webp' && dl.posterSpots.join() === 'page,category' && dl.ribbon === true && c.json.settings.event.poster === 'assets/banner.webp', dl);
+
   // off or out of range → nothing
   r = await api('PUT', '/admin/events', { events: [{ id: 'mom', name: '母親節', theme: 'mothers-day', enabled: false, start: ymd(0), end: ymd(0), pct: 85 }, { id: 'later', name: '父親節', theme: 'fathers-day', enabled: true, start: ymd(2), end: ymd(4), pct: 80 }] }, ADMIN);
   c = await api('GET', '/catalog');

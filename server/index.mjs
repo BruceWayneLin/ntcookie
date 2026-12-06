@@ -183,6 +183,21 @@ const cleanBanners = (b) => Object.fromEntries(Object.entries(b && typeof b === 
 // 同一天有兩個活動都開著：排在前面的那個算數。pct＝打幾折的百分比（90＝9 折），0＝不打折。日期都是台灣日期，起訖兩天都算。
 const EVENT_THEMES = ['lunar-new-year', 'valentine', 'white-day', 'mothers-day', 'dragon-boat', 'fathers-day', 'mid-autumn', 'halloween', 'christmas', 'new-year', 'anniversary', 'sale'];
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
+// 活動的外觀（12-07）：裝飾、橫條、海報放哪裡、主色。店主每個活動自己選，沒選的用主題預設
+const EVENT_DECOR = ['tree', 'snow', 'lights', 'garland', 'hearts', 'petals', 'lanterns', 'moon', 'pumpkins', 'confetti', 'stars', 'ribbon'];
+const POSTER_SPOTS = ['page', 'home', 'category'];
+const PAGE_LINK = /^(?![a-z][a-z0-9+.-]*:|\/\/|\/)[a-z0-9-]+\.html(\?[a-z0-9=&_-]{0,80})?$/i; // 只能連到自己網站的頁面
+const cleanDesign = (d, legacyPoster) => { d = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+  const posters = (Array.isArray(d.posters) ? d.posters : []).map((x) => ({ image: str(x?.image, 300), title: str(x?.title, 30), link: PAGE_LINK.test(str(x?.link, 120)) ? str(x.link, 120) : '' }))
+    .filter((x) => IMG_URL.test(x.image)).slice(0, 6);
+  if (!posters.length && legacyPoster) posters.push({ image: legacyPoster, title: '', link: '' });
+  return {
+    decorations: [...new Set((Array.isArray(d.decorations) ? d.decorations : []).filter((x) => EVENT_DECOR.includes(x)))].slice(0, 8),
+    intensity: d.intensity === 'light' ? 'light' : 'normal',
+    ribbon: d.ribbon !== false, ribbonText: str(d.ribbonText, 60),
+    posters, posterSpots: [...new Set((Array.isArray(d.posterSpots) ? d.posterSpots : ['page', 'category']).filter((x) => POSTER_SPOTS.includes(x)))],
+    accent: /^#[0-9a-f]{6}$/i.test(d.accent || '') ? d.accent.toLowerCase() : '',
+  }; };
 const cleanEvents = (list) => { const ids = new Set(); return (Array.isArray(list) ? list : []).slice(0, 30).map((e) => {
   const pct = int(e?.pct); const scope = e?.scope === 'some' ? 'some' : 'all';
   return {
@@ -195,6 +210,7 @@ const cleanEvents = (list) => { const ids = new Set(); return (Array.isArray(lis
     poster: typeof e?.poster === 'string' && e.poster.length <= 300 && IMG_URL.test(e.poster) ? e.poster : '', // 活動海報（整張照原圖顯示，不裁切）
     prices: Object.fromEntries(Object.entries(e?.prices && typeof e.prices === 'object' && !Array.isArray(e.prices) ? e.prices : {})
       .map(([k, v]) => [str(k, 40), int(v)]).filter(([k, v]) => k && v > 0 && v <= 999999).slice(0, 300)), // 指定商品的活動價（例：850 → 780），比折數優先
+    design: cleanDesign(e?.design, typeof e?.poster === 'string' && e.poster.length <= 300 && IMG_URL.test(e.poster) ? e.poster : ''),
   }; }).filter((e) => e.id && e.name && !ids.has(e.id) && ids.add(e.id)); };
 const checkEvents = (list) => { for (const e of list) {
   if (!e.start || !e.end) throw bad(`「${e.name}」請填活動期間`);
@@ -300,7 +316,7 @@ function publicSettings(s, admin = false, products = null) {
     categories: catsOf(s), // 店主自己開的商品分類
     packs: cleanPacks(s.packs), // 馬林糖兩種包裝在頁面上的名稱
     banners: { ...cleanBanners(s.banners), ...(ev ? ev.banners : {}) }, // 商店頁的橫幅（店主換過的那幾張；活動期間換成活動橫幅）
-    event: ev ? { id: ev.id, name: ev.name, theme: ev.theme, pct: ev.pct, start: ev.start, end: ev.end, note: ev.note, poster: ev.poster || '' } : null, // 正在進行的節慶活動：網站主題、折扣
+    event: ev ? { id: ev.id, name: ev.name, theme: ev.theme, pct: ev.pct, start: ev.start, end: ev.end, note: ev.note, poster: ev.design.posters[0]?.image || ev.poster || '', design: ev.design } : null, // 正在進行的節慶活動：網站主題、折扣
     tiles: cleanTiles(s.tiles), // 商店頁每一格分類的順序、隱藏、名稱（11-23 j）
     site: Object.fromEntries(Object.entries(cleanSite(s.site)).map(([k, x]) => [k, x.v])), // 店主在網頁上改過的字、圖、連結（11-23 k）
     preview: admin ? { closed: !!s.pauseOrders, testMode: !!s.testMode } : undefined, // 店家登入時：客人實際看到的狀態
