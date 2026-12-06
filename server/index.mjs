@@ -184,7 +184,7 @@ const cleanBanners = (b) => Object.fromEntries(Object.entries(b && typeof b === 
 const EVENT_THEMES = ['lunar-new-year', 'valentine', 'white-day', 'mothers-day', 'dragon-boat', 'fathers-day', 'mid-autumn', 'halloween', 'christmas', 'new-year', 'anniversary', 'sale'];
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 // 活動的外觀（12-07）：裝飾、橫條、海報放哪裡、主色。店主每個活動自己選，沒選的用主題預設
-const EVENT_DECOR = ['tree', 'snow', 'lights', 'garland', 'hearts', 'petals', 'lanterns', 'moon', 'pumpkins', 'confetti', 'stars', 'ribbon'];
+const EVENT_DECOR = ['tree', 'snow', 'lights', 'garland', 'bells', 'gifts', 'hearts', 'petals', 'candy', 'carnation', 'moustache', 'tie', 'lanterns', 'firecrackers', 'zongzi', 'dragonboat', 'moon', 'rabbit', 'pumpkins', 'bats', 'fireworks', 'confetti', 'stars', 'balloons', 'tags', 'ribbon'];
 const POSTER_SPOTS = ['page', 'home', 'category'];
 const PAGE_LINK = /^(?![a-z][a-z0-9+.-]*:|\/\/|\/)[a-z0-9-]+\.html(\?[a-z0-9=&_-]{0,80})?$/i; // 只能連到自己網站的頁面
 const cleanDesign = (d, legacyPoster) => { d = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
@@ -192,7 +192,7 @@ const cleanDesign = (d, legacyPoster) => { d = d && typeof d === 'object' && !Ar
     .filter((x) => IMG_URL.test(x.image)).slice(0, 6);
   if (!posters.length && legacyPoster) posters.push({ image: legacyPoster, title: '', link: '' });
   return {
-    decorations: [...new Set((Array.isArray(d.decorations) ? d.decorations : []).filter((x) => EVENT_DECOR.includes(x)))].slice(0, 8),
+    decorations: [...new Set((Array.isArray(d.decorations) ? d.decorations : []).filter((x) => EVENT_DECOR.includes(x)))].slice(0, 12),
     intensity: d.intensity === 'light' ? 'light' : 'normal',
     ribbon: d.ribbon !== false, ribbonText: str(d.ribbonText, 60),
     posters, posterSpots: [...new Set((Array.isArray(d.posterSpots) ? d.posterSpots : ['page', 'category']).filter((x) => POSTER_SPOTS.includes(x)))],
