@@ -18,7 +18,17 @@
     },
   };
 
+  const originalPrice = p => p.listPrice ?? (p.cardPrice === p.price ? p.cardListPrice : null);
+  const productPrice = (p, qty = 1) => NTC.priceHtml(p.price, originalPrice(p), qty, p.category === 'topup' ? 'NT' : '');
+
+  const priceLabel = p => {
+    const original = originalPrice(p);
+    const prefix = p.category === 'topup' ? 'NT' : '';
+    return (original == null ? '' : `原價 ${prefix}${money(original)}，活動價 `) + prefix + money(p.price);
+  };
+
   function bakedOk(p, kind) {
+    if (originalPrice(p) != null) return false;
     if (!p.card || p.cardName !== p.name) return false;
     if (p.cardPrice != null && p.cardPrice !== p.price) return false;
     if (kind && p.cardKind && p.cardKind !== kind) return false;
@@ -30,14 +40,14 @@
     const inner = bakedOk(p, kind)
       ? `<img class="baked" src="${esc(asset(p.card))}" alt="" loading="lazy">`
       : cat === 'canele'
-        ? `<div class="dyn"><div class="ph" style="height:${U(h - 59)}"><img src="${esc(asset(p.photo))}" alt="" loading="lazy"></div>
+        ? `<div class="dyn"><div class="ph" style="height:${U(h - 59)}"><img src="${esc(asset(p.photo || p.card))}" alt="" loading="lazy"></div>
              <div class="nm" style="top:${U(h - 52)};height:${U(44)};font-size:${U(30)}">${p.icon ? `<img src="${esc(asset(p.icon))}" alt="">` : ''}${esc(p.name)}</div></div>`
-        : `<div class="dyn"><div class="ph" style="height:${U(kind === 'small' ? 298 : 313)}"><img src="${esc(asset(p.photo))}" alt="" loading="lazy"></div>
+        : `<div class="dyn"><div class="ph${!p.photo && p.card ? ' from-card' : ''}" style="height:${U(kind === 'small' ? 298 : 313)}"><img src="${esc(asset(p.photo || p.card))}" alt="" loading="lazy"></div>
              <div class="nm" style="top:${U(kind === 'small' ? 318 : 334)};height:${U(48)};font-size:${U(labelSize)}">${esc(p.name)}${p.icon ? `<img src="${esc(asset(p.icon))}" alt="">` : ''}</div>
-             <div class="pr" style="top:${U(kind === 'small' ? 378 : 394)};height:${U(54)};font-size:${U(38)}">${money(p.price)}<small>/ ${esc(p.unit || '罐')}</small><i></i></div></div>`;
+             <div class="pr" style="top:${U(kind === 'small' ? 378 : 394)};height:${U(54)};font-size:${U(38)}">${productPrice(p)}<small>/ ${esc(p.unit || '罐')}</small><i></i></div></div>`;
     const so = p.soldOut ? '<div class="so"><span>售完</span></div>' : '';
-    const label = `${p.name}${cat === 'canele' ? ' 單一口味禮盒' : ''} ${money(p.price)}／${p.unit || ''}${p.soldOut ? '（售完）' : ''}`;
-    return `<button type="button" class="pcard" data-id="${esc(p.id)}" aria-label="${esc(label)}" style="width:${U(w)};height:${U(h)}">${inner}${so}<span class="qty-badge" hidden></span></button>`;
+    const label = `${p.name}${cat === 'canele' ? ' 單一口味禮盒' : ''} ${priceLabel(p)}／${p.unit || ''}${p.soldOut ? '（售完）' : ''}`;
+    return `<button type="button" class="pcard" data-id="${esc(p.id)}" aria-label="${esc(label)}" style="width:${U(w)};height:${U(h)}">${inner}${cat === 'canele' && originalPrice(p) != null ? `<span class="grid-offer">${productPrice(p)}</span>` : ''}${so}<span class="qty-badge" hidden></span></button>`;
   }
 
   NTC.renderGrid = (el, cat, products) => {
@@ -71,15 +81,13 @@
 
   function added(msg) { NTC.toast(msg); NTC.refreshCart(); }
 
-  const productMoney = (p, amount) => (p.category === 'topup' ? 'NT' : '') + money(amount);
-
   // Plain catalog cards used by the category and custom-order pages.
   NTC.renderProductList = (grid, products) => {
     grid.innerHTML = products.map((p) => `<li><button type="button" class="cat-card${p.soldOut ? ' sold' : ''}" data-id="${esc(p.id)}"
-      aria-label="${esc(`${p.name} ${productMoney(p, p.price)}／${p.unit}${p.soldOut ? '（售完）' : ''}`)}">
+      aria-label="${esc(`${p.name} ${priceLabel(p)}／${p.unit}${p.soldOut ? '（售完）' : ''}`)}">
       <span class="cat-ph">${p.photo ? `<img src="${esc(asset(p.photo))}" alt="" loading="lazy">` : ''}</span>
       <span class="cat-nm">${esc(p.name)}</span>
-      <span class="cat-pr">${productMoney(p, p.price)}<small> / ${esc(p.unit)}</small></span>
+      <span class="cat-pr">${productPrice(p)}<small> / ${esc(p.unit)}</small></span>
       ${p.soldOut ? '<span class="cat-so"><span>售完</span></span>' : ''}<span class="cat-qty" hidden></span></button></li>`).join('');
     const cards = grid.querySelectorAll('.cat-card');
     cards.forEach((card, i) => card.addEventListener('click', () => {
@@ -102,7 +110,7 @@
     const topup = p.category === 'topup';
     const { el, close } = NTC.sheet(`
       <div class="hero"><img src="${esc(asset(p.photo || p.card))}" alt="">
-        <div><h2>${esc(p.name)}</h2><div class="price">${productMoney(p, p.price)} <small>/ ${esc(p.unit || '罐')}</small></div>${p.desc ? `<p class="sub" style="margin:8px 0 0">${esc(p.desc)}</p>` : ''}</div></div>
+        <div><h2>${esc(p.name)}</h2><div class="price">${productPrice(p)} <small>/ ${esc(p.unit || '罐')}</small></div>${p.desc ? `<p class="sub" style="margin:8px 0 0">${esc(p.desc)}</p>` : ''}</div></div>
       <form${topup ? ' novalidate' : ''}>
         ${topup ? `<p class="sub" id="topup-note">請先在 <a href="${esc(NTC.chatUrl('您好，我想確認補差額的金額'))}">LINE</a> 跟店家確認金額，再填入要補的差額。<strong>未經確認請勿直接下單。</strong></p>
           <div class="field">
@@ -114,7 +122,7 @@
         <button type="submit" class="btn block add">加入購物車<span class="tt"></span></button>
       </form>`);
     const tt = el.querySelector('.tt');
-    const showTotal = (qty) => { tt.textContent = qty ? '・' + productMoney(p, qty * p.price) : ''; };
+    const showTotal = (qty) => { tt.innerHTML = qty ? '・' + productPrice(p, qty) : ''; };
     const input = el.querySelector('input');
     const error = el.querySelector('#topup-error');
     function validateAmount() {
@@ -154,13 +162,13 @@
     const { el, close } = NTC.sheet(`
       <div class="hero"><img src="${esc(asset(p.photo || p.card))}" alt="">
         <div><h2>${esc(p.name)}</h2><p class="sub" style="margin:2px 0 8px">單一口味禮盒・每盒 6 顆・皆為相同口味<br>❄️ 冷凍宅配寄送</p>
-        <div class="price">${money(p.price)} <small>/ 盒</small></div></div></div>
+        <div class="price">${productPrice(p)} <small>/ 盒</small></div></div></div>
       <div class="row" style="margin:6px 0 16px"><span style="font-weight:700">盒數</span><span class="note">（${min} 盒起訂）</span><span class="sp"></span><div class="qty"></div></div>
       <button class="btn block add">加入購物車・<span class="tt"></span></button>
       <button class="btn block ghost mix" style="margin-top:10px">想要多種口味？改選綜合口味禮盒 ›</button>`);
     const tt = el.querySelector('.tt');
-    const st = NTC.stepper(el.querySelector('.qty'), { value: min, min, onChange: (v) => (tt.textContent = money(v * p.price)) });
-    tt.textContent = money(st.value * p.price);
+    const st = NTC.stepper(el.querySelector('.qty'), { value: min, min, onChange: (v) => (tt.innerHTML = productPrice(p, v)) });
+    tt.innerHTML = productPrice(p, st.value);
     el.querySelector('.add').onclick = () => { NTC.cart.add({ type: 'product', productId: p.id, qty: st.value }); close(); added(`已加入 ${p.name} 禮盒 ×${st.value}`); };
     el.querySelector('.mix').onclick = () => { close(); setTimeout(() => NTC.openAssorted([p.id]), 270); };
   };
@@ -168,7 +176,7 @@
   NTC.openCanelePicker = async () => {
     const cat = await NTC.catalog(); const fl = cat.products.filter((p) => p.category === 'canele');
     const { el, close } = NTC.sheet(`<h2>單一口味禮盒</h2><p class="sub">每盒 6 顆・皆為相同口味。請選一種口味：</p>
-      <div class="chips">${fl.map((p) => `<button class="chip" data-id="${esc(p.id)}" ${p.soldOut ? 'disabled' : ''}>${p.icon ? `<img src="${esc(asset(p.icon))}" alt="">` : ''}${esc(p.name)} <b>${money(p.price)}</b>${p.soldOut ? '（售完）' : ''}</button>`).join('')}</div>`);
+      <div class="chips">${fl.map((p) => `<button class="chip" data-id="${esc(p.id)}" ${p.soldOut ? 'disabled' : ''}>${p.icon ? `<img src="${esc(asset(p.icon))}" alt="">` : ''}${esc(p.name)} <b>${productPrice(p)}</b>${p.soldOut ? '（售完）' : ''}</button>`).join('')}</div>`);
     el.querySelectorAll('.chip').forEach((c) => (c.onclick = () => { close(); setTimeout(() => NTC.openCaneleSingle(fl.find((p) => p.id === c.dataset.id)), 270); }));
   };
 
@@ -178,7 +186,7 @@
     const fl = cat.products.filter((p) => p.category === 'canele');
     let mode = s.modes[0]; let chosen = pre.filter((id) => fl.some((p) => p.id === id && !p.soldOut));
     const { el, close } = NTC.sheet(`
-      <h2>綜合口味禮盒 <span class="price" style="font-size:20px">${money(s.assortedPrice)} <small>/ 盒</small></span></h2>
+      <h2>綜合口味禮盒 <span class="price" style="font-size:20px">${NTC.priceHtml(s.assortedPrice, s.assortedListPrice)} <small>/ 盒</small></span></h2>
       <p class="sub">手工製作，每種口味最低製作量為 6 顆，因此綜合禮盒設有最低訂購盒數。❄️ 冷凍宅配寄送。</p>
       <div class="modes">${s.modes.map((m) => `<button type="button" class="opt" data-m="${m.id}"><span class="dot"></span><span class="t">任選 ${m.flavors} 種<small>每種口味 ${m.each} 顆，共 ${m.flavors * m.each} 顆・${m.minBoxes} 盒起訂</small></span></button>`).join('')}</div>
       <div class="row" style="margin:6px 0 8px"><b>選口味</b><span class="sp"></span><span class="note cnt"></span></div>
@@ -196,7 +204,7 @@
       });
       el.querySelector('.cnt').textContent = `已選 ${chosen.length} / ${mode.flavors}`;
       el.querySelector('.minnote').textContent = `（${mode.minBoxes} 盒起訂）`;
-      tt.textContent = money(st.value * s.assortedPrice);
+      tt.innerHTML = NTC.priceHtml(s.assortedPrice, s.assortedListPrice, st.value);
       el.querySelector('.add').disabled = chosen.length !== mode.flavors;
     };
     el.querySelectorAll('.opt').forEach((o) => (o.onclick = () => { // each set starts at its own minimum (3 → 6 → back to 3)

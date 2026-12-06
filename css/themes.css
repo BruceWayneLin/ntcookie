@@ -1,0 +1,85 @@
+/* 同一份色票用於前台與後台的小樣。 */
+html[data-event="lunar-new-year"], .event-swatch[data-event="lunar-new-year"] {
+  --bg: #fcf2e5; --pill: #f4d8b9; --brown: #922f29; --red: #9a3425; --trim: #c69b51;
+}
+html[data-event="valentine"], .event-swatch[data-event="valentine"] {
+  --bg: #fff1f3; --pill: #f5d7df; --brown: #843950; --red: #983653; --trim: #ce889c;
+}
+html[data-event="white-day"], .event-swatch[data-event="white-day"] {
+  --bg: #eff7fa; --pill: #d7e9ee; --brown: #395d72; --red: #79405f; --trim: #96b6c7;
+}
+html[data-event="mothers-day"], .event-swatch[data-event="mothers-day"] {
+  --bg: #fff3eb; --pill: #f7dbcf; --brown: #904a42; --red: #953e45; --trim: #d59a86;
+}
+html[data-event="dragon-boat"], .event-swatch[data-event="dragon-boat"] {
+  --bg: #f1f5e9; --pill: #dbe7cb; --brown: #435d37; --red: #805019; --trim: #9cae6d;
+}
+html[data-event="fathers-day"], .event-swatch[data-event="fathers-day"] {
+  --bg: #eff3f6; --pill: #d9e3ec; --brown: #3a516b; --red: #84482f; --trim: #a69679;
+}
+html[data-event="mid-autumn"], .event-swatch[data-event="mid-autumn"] {
+  --bg: #fbf4e2; --pill: #f1e2ba; --brown: #725128; --red: #8b412e; --trim: #c4a15c;
+}
+html[data-event="halloween"], .event-swatch[data-event="halloween"] {
+  --bg: #fbf0e5; --pill: #f4dcc6; --brown: #593d58; --red: #94471d; --trim: #c58c54;
+}
+html[data-event="christmas"], .event-swatch[data-event="christmas"] {
+  --bg: #f1f6ee; --pill: #d8e6d8; --brown: #305b48; --red: #933c40; --trim: #b7a06d;
+}
+html[data-event="new-year"], .event-swatch[data-event="new-year"] {
+  --bg: #f2f1f8; --pill: #e1dfed; --brown: #484568; --red: #85455b; --trim: #b5a074;
+}
+html[data-event="anniversary"], .event-swatch[data-event="anniversary"] {
+  --bg: #faf3eb; --pill: #efdfd1; --brown: #694752; --red: #85412f; --trim: #bb9263;
+}
+html[data-event="sale"], .event-swatch[data-event="sale"] {
+  --bg: #fff2e9; --pill: #f4dcca; --brown: #88482f; --red: #9b382c; --trim: #d19973;
+}
+
+html[data-event] {
+  --bg2: color-mix(in srgb, var(--bg) 55%, white);
+  --card: color-mix(in srgb, var(--bg) 27%, white);
+  --ink: color-mix(in srgb, var(--brown) 55%, #211b17);
+  --ink2: color-mix(in srgb, var(--brown) 70%, #514542);
+  --muted: color-mix(in srgb, var(--ink2) 84%, #888);
+  --brown2: color-mix(in srgb, var(--brown) 90%, #b47c58);
+  --line: color-mix(in srgb, var(--pill) 80%, var(--trim));
+  background: var(--bg);
+}
+html[data-event] body {
+  --store-paper: var(--bg); --store-ink: var(--ink); --store-muted: var(--ink2);
+  --store-accent: var(--brown); --store-rule: var(--line);
+  --cm-paper: var(--bg); --cm-ink: var(--ink); --cm-muted: var(--ink2);
+  --cm-accent: var(--brown); --cm-card: var(--card); --cm-rule: var(--line);
+  --checkout-paper: var(--bg); --checkout-ink: var(--ink); --checkout-muted: var(--ink2);
+  --checkout-accent: var(--brown); --checkout-rule: var(--line); --checkout-card: var(--card);
+  background: var(--bg); color: var(--ink);
+}
+html[data-event] :is(.store-intro h1, .store-brand, .panel h2) { color: var(--brown); }
+html[data-event] .store-title-heart { color: var(--red); }
+html[data-event] :is(.topbar, .sheet-back) { background: var(--bg2); }
+html[data-event] :is(.cm, .ckd, .meringue-flavors, .pack-nav) { background-color: var(--bg); }
+html[data-event] :is(.cm-btn:not(.pick, :disabled), .cartbar .go, .pack-nav > [aria-current="page"]) { background: var(--brown); color: white; }
+html[data-event] .cm-btn.pick.on { background: var(--pill); }
+.event-ribbon {
+  display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap;
+  gap: 2px 12px; padding: 7px 18px 9px; text-align: center; overflow-wrap: anywhere;
+  background: linear-gradient(var(--trim), var(--trim)) bottom / 100% 2px no-repeat, var(--brown);
+  color: #fff; font: 500 14px/1.5 var(--sans);
+}
+.event-ribbon strong { font-family: var(--serif); letter-spacing: .08em; }
+.event-ribbon strong:first-child::before { content: '✧'; margin-right: .55em; }
+.event-ribbon b { padding-inline: 7px; border-radius: 4px; background: var(--bg2); color: var(--brown); }
+@media (prefers-reduced-motion: reduce) {
+  html[data-event] { scroll-behavior: auto; }
+  .event-ribbon, html[data-event] .btn { transition: none; }
+}
+.list-price { display: inline-block; margin-inline-end: .35em; color: inherit; font-size: .82em; font-weight: 500; white-space: nowrap; }
+.event-offer { display: block; margin-block: .35em; color: var(--brown); font-weight: 700; }
+.bag-price:has(del) { white-space: normal; }
+.pcard .dyn .pr:has(del) { width: 96%; justify-content: center; gap: .15em; padding-inline: 0; font-size: calc(32 * var(--u)) !important; }
+.pcard .dyn .pr:has(del) i { display: none; }
+.grid-offer { position: absolute; top: .2em; right: .2em; padding: .15em .4em; border-radius: .4em; background: var(--card); color: var(--red); }
+.pcard .dyn .ph.from-card img { object-position: top; }
+.bag-card-photo { display: block; overflow: hidden; }
+.bag-card-photo img { width: 205%; max-width: none; }

@@ -14,8 +14,10 @@
     const rows = [];
     for (const s of series) {
       const ps = P.filter((p) => p.category === 'cookie' && p.series === s.id); if (!ps.length) continue;
+      const originals = ps.some(p => p.listPrice != null) ? ps.map(p => p.listPrice ?? p.price) : [];
       const prices = ps.map((p) => +p.price || 0).filter(Boolean);
       rows.push({ name: s.name, sub: `造型餅乾・${ps.length} 款`, photo: (s.photos && s.photos[0]) || s.photo || (ps.find((p) => p.photo) || {}).photo,
+        oldLo: originals.length ? Math.min(...originals) : null, oldHi: originals.length ? Math.max(...originals) : null,
         href: `cookies.html?s=${encodeURIComponent(s.id)}`, kw: sKw(s), lo: prices.length ? Math.min(...prices) : 0, hi: prices.length ? Math.max(...prices) : 0,
         soldOut: ps.every((p) => p.soldOut), pieces: ps.map((p) => ({ name: p.name, h: norm(`${p.name} ${p.keywords || ''} ${p.desc || ''}`) })) });
     }
@@ -26,7 +28,7 @@
       else if (p.category === 'meringue') { if (!keys.has('meringue')) continue; const bag = p.unit === '包'; sub = `馬林糖一口酥・${bag ? '大包裝' : '小罐'}`; href = bag ? 'meringue-bags.html' : 'meringue.html'; }
       else if (p.category === 'topup') { if (!keys.has('custom') || p.id !== 'custom-topup') continue; sub = '客製專區・一元專區・補差額'; href = 'custom.html#topup'; }
       else { const k = cats.get(p.category); if (!k || !keys.has(`c-${k.id}`)) continue; sub = k.name; href = `category.html?c=${encodeURIComponent(k.id)}`; }
-      rows.push({ name: p.name, sub, photo: p.photo || p.card, lo: p.price, hi: p.price, soldOut: p.soldOut, href, kw: `${p.keywords || ''} ${p.desc || ''}` });
+      rows.push({ name: p.name, sub, photo: p.photo || p.card, lo: p.price, hi: p.price, oldLo: p.listPrice, oldHi: p.listPrice, soldOut: p.soldOut, href, kw: `${p.keywords || ''} ${p.desc || ''}` });
     }
     rows.forEach((r) => { r.n = norm(r.name); r.h = norm(`${r.name} ${r.sub} ${r.kw || ''}`); });
     return rows;
@@ -49,7 +51,14 @@
   function html(hits, q, emptyHint) {
     const e = NTC.esc; logSoon(q, hits.length);
     if (!hits.length) return `<p class="sr-empty">找不到「${e(q)}」<br>${e(emptyHint || '換個字試試')}</p>`;
-    const MAX = 60; const price = (r) => (!r.lo ? '' : r.lo === r.hi ? NTC.money(r.lo) : `${NTC.money(r.lo)} – ${NTC.money(r.hi)}`);
+    const MAX = 60;
+    const range = (lo, hi) => lo === hi ? NTC.money(lo) : `${NTC.money(lo)} – ${NTC.money(hi)}`;
+    const price = r => {
+      if (!r.lo) return '';
+      if (r.lo === r.hi && r.oldLo === r.oldHi) return NTC.priceHtml(r.lo, r.oldLo);
+      const original = r.oldLo == null ? '' : `<del class="list-price"><span class="sr-only">原價</span>${range(r.oldLo, r.oldHi)}</del>`;
+      return original + range(r.lo, r.hi);
+    };
     return `<p class="sr-count" role="status">找到 ${hits.length} 個商品</p><ul>${hits.slice(0, MAX).map(({ r, got }) => `<li><a href="${e(r.href)}">${r.photo ? `<img src="${e(NTC.asset(r.photo))}" alt="" loading="lazy">` : '<span class="sr-ph"></span>'}<span class="sr-t"><b>${e(r.name)}</b><small>${e(r.sub)}${r.soldOut ? '・<span class="sr-so">售完</span>' : ''}</small>${got.length ? `<small class="sr-got">有：${e(got.slice(0, 4).map((p) => p.name).join('、'))}${got.length > 4 ? ` 等 ${got.length} 款` : ''}</small>` : ''}${price(r) ? `<span class="sr-pr">${price(r)}</span>` : ''}</span></a></li>`).join('')}</ul>${hits.length > MAX ? `<p class="sr-more">先列出前 ${MAX} 個，多打幾個字可以找得更準</p>` : ''}`;
   }
 

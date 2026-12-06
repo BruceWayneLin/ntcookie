@@ -2,6 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
+<script src="js/event-theme.js?v=1206h"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -13,6 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/app.css?v=1125b">
 <link rel="stylesheet" href="css/checkout.css?v=1121i">
+<link rel="stylesheet" href="css/themes.css?v=1206h">
 </head>
 <body class="checkout">
 <header class="topbar">
@@ -22,9 +24,9 @@
 </header>
 <main class="wrap" id="app"><div class="spinner" role="status"><span class="sr-only">載入購物車中</span></div></main>
 
-<script src="js/config.js?v=1206f"></script>
-<script src="js/app.js?v=1206f"></script>
-<script src="js/shop.js?v=1206d"></script>
+<script src="js/config.js?v=1206h"></script>
+<script src="js/app.js?v=1206h"></script>
+<script src="js/shop.js?v=1206h"></script>
 <script>
 (async function () {
   const { $, esc, money, asset } = NTC;
@@ -96,7 +98,7 @@
         <div class="line-item" data-i="${line.idx}">
           ${line.photo ? `<img class="th" src="${esc(asset(line.photo))}" width="58" height="58" alt="">` : ''}
           <div class="info">
-            <div class="checkout-item-heading"><span class="nm">${esc(line.name)}</span><span class="pr">${orderMoney(line.subtotal)}</span></div>
+            <div class="checkout-item-heading"><span class="nm">${esc(line.name)}</span><span class="pr">${NTC.priceHtml(line.price, line.listPrice, line.qty, 'NT')}</span></div>
             ${line.detail ? `<div class="dt">${esc(line.detail)}</div>` : ''}
             <div class="checkout-item-controls">
               <div class="st" role="group" aria-label="${esc(line.name)}數量"></div>
@@ -106,7 +108,7 @@
           </div>
         </div>`).join('')}</div>
       <dl class="checkout-breakdown">
-        <div><dt>商品小計</dt><dd>${orderMoney(pc.subtotal)}</dd></div>
+        <div><dt>商品小計</dt><dd>${NTC.priceHtml(pc.subtotal, pc.originalSubtotal, 1, 'NT')}</dd></div>
         <div><dt>宅配運費</dt><dd>${!pc.needsDelivery ? '無需配送（NT$0）' : fee ? orderMoney(fee) : '免運'}</dd></div>
       </dl>
       ${parts.length ? `<details class="checkout-shipping"${form.shippingOpen ? ' open' : ''}>
