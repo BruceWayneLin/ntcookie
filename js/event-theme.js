@@ -42,15 +42,26 @@
   function icon(id) {
     return Object.hasOwn(motifs, id) ? '<svg aria-hidden="true" focusable="false" viewBox="0 0 64 64"><use href="assets/holiday-motifs.svg#' + id + '"></use></svg>' : '';
   }
-  function artwork(ev) {
+  function artwork(ev, wideMoustache = false) {
     const d = designOf(ev);
+    // Re-checking a decoration appends its id. Father's Day keeps its
+    // signature illustration in the large slot regardless of checkbox order.
+    const whiskers = d.decorations.indexOf('moustache');
+    if (ev.theme === 'fathers-day' && whiskers > 0) {
+      d.decorations.unshift(...d.decorations.splice(whiskers, 1));
+    }
     const layer = document.createElement('div');
     layer.className = 'holiday-art';
     layer.setAttribute('aria-hidden', 'true');
     layer.dataset.intensity = d.intensity;
+    layer.style.setProperty('--count', d.decorations.length);
     layer.style.setProperty('--rows', Math.max(1, Math.ceil(d.decorations.length / 2)));
-    layer.innerHTML = d.decorations.map((id, i) =>
-      '<i class="holiday-motif" data-motif="' + id + '" style="--n:' + i + ';--row:' + Math.floor(i / 2) + '">' + icon(id) + '</i>').join('');
+    layer.innerHTML = d.decorations.map((id, i) => {
+      const drawing = wideMoustache && id === 'moustache'
+        ? '<svg viewBox="1 21 62 26" preserveAspectRatio="none" focusable="false"><use href="assets/holiday-motifs.svg#moustache" width="64" height="64"></use></svg>'
+        : icon(id);
+      return '<i class="holiday-motif" data-motif="' + id + '" style="--n:' + i + ';--row:' + Math.floor(i / 2) + '">' + drawing + '</i>';
+    }).join('');
     const falling = d.decorations.filter(id => ['snow', 'petals', 'confetti', 'stars'].includes(id));
     if (falling.length) {
       for (let i = 0; i < (d.intensity === 'light' ? 4 : 10); i++) {
@@ -66,9 +77,79 @@
   function ribbonLabel(ev) {
     return ev.design.ribbonText || (ev.name + (ev.pct ? '・' + NTC.discountText(ev.pct) : ''));
   }
+  let headerObserver;
+  // The owner can rename the brand, and each toolbar has different controls.
+  // Fit the two overlays into the gaps left by the actual label and buttons.
+  function fitHeader(header, title, hasMoustache) {
+    const back = title.previousElementSibling;
+    const action = title.nextElementSibling;
+    const entry = header.querySelector('.holiday-narrow');
+    const kicker = header.matches('.store-header') && document.querySelector('.store-kicker');
+    const fit = () => {
+      const frame = header.getBoundingClientRect();
+      const label = title.getBoundingClientRect();
+      const start = back.getBoundingClientRect().right - frame.left + 3;
+      const end = action.getBoundingClientRect().left - frame.left - 3;
+      const before = { left: start, right: label.left - frame.left - 3 };
+      const after = { left: label.right - frame.left + 3, right: end };
+      const middle = (left, right) => (left + right) / 2;
+      const set = (key, value) => header.style.setProperty('--' + key, value + 'px');
+      let badge = after, art = before;
+      if (after.right - after.left < 48 && before.right - before.left > after.right - after.left) {
+        badge = before; art = after;
+      }
+      const above = badge.right - badge.left < 42;
+      const badgeHeight = above ? Math.max(0, label.top - frame.top - 2) : Math.min(44, frame.height);
+      set('entry-x', above ? middle(start, end) : middle(badge.left, badge.right));
+      set('entry-y', above ? badgeHeight / 2 : frame.height / 2);
+      set('entry-width', above ? end - start : badge.right - badge.left);
+      set('entry-height', badgeHeight);
+      header.classList.toggle('holiday-tight', above);
+      // A wrapped custom brand can fill even the top margin. Use the space
+      // before the intro's kicker when it has room for a legible link.
+      if (entry && kicker) {
+        let host = header;
+        if (above) {
+          const text = document.createRange();
+          text.selectNodeContents(kicker);
+          const rule = parseFloat(getComputedStyle(kicker, '::before').width) || 0;
+          const gap = parseFloat(getComputedStyle(kicker).columnGap) || 0;
+          const intro = kicker.parentElement.getBoundingClientRect();
+          const width = text.getBoundingClientRect().left - intro.left - rule - gap - 3;
+          if (width >= 40) {
+            host = kicker.parentElement;
+            entry.style.setProperty('--intro-width', width + 'px');
+            const height = kicker.getBoundingClientRect().bottom - intro.top + 2;
+            entry.style.setProperty('--intro-height', height + 'px');
+            set('kicker-end-space', Math.max(0, frame.right - text.getBoundingClientRect().right - 5));
+            set('kicker-height', height);
+          }
+        }
+        if (host !== entry.parentElement) host.append(entry);
+      }
+
+      let top = 2, bottom = frame.height - 2;
+      if (hasMoustache || art.right - art.left < 36) {
+        art = { left: start, right: end };
+        if (!above && entry) {
+          if (badge === after) art.right = badge.left - 2;
+          else art.left = badge.right + 2;
+        }
+        top = label.bottom - frame.top + 2;
+      }
+      set('art-x', art.left);
+      set('art-width', Math.max(0, art.right - art.left));
+      set('art-y', top);
+      set('art-height', Math.max(0, bottom - top));
+    };
+    fit();
+    headerObserver = new ResizeObserver(fit);
+    [header, title, back, action, kicker].filter(Boolean).forEach(el => headerObserver.observe(el));
+  }
   function render({ settings }) {
     if (!storefront) return;
     const root = document.documentElement;
+    headerObserver?.disconnect();
     document.querySelectorAll('[data-season-layer]').forEach(el => el.remove());
     const preview = settings.preview && previewTheme;
     const ev = preview ? { theme: preview, name: names[preview] + '主題預覽' } : settings.event;
@@ -92,9 +173,9 @@
     const header = !document.querySelector('.event-page') && (home || document.querySelector('.store-header, .meringue-toolbar, .cm-head, .ckd-head, .topbar'));
     if (header) {
       header.classList.add('holiday-anchor');
-      const stamp = artwork(ev);
+      const stamp = artwork(ev, true);
       stamp.classList.add('holiday-header-art');
-      append(document.querySelector('.store-intro, .meringue-art') || header, stamp);
+      append(header, stamp);
       const thumb = home && design.posterSpots.includes('home') && design.posters[0];
       if (design.ribbon || thumb) {
         const entry = document.createElement('div');
@@ -129,6 +210,8 @@
         append(document.body, wide);
         append(header, entry);
       }
+      const title = header.querySelector('.store-brand, .meringue-brand, :scope.topbar > h1');
+      if (title) fitHeader(header, title, design.decorations.includes('moustache'));
     }
     // 包含上傳到 /img/ 的海報；後續才開啟的商品視窗也沿用同一張原圖。
     if (design.posters.length) {

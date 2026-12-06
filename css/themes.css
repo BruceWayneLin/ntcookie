@@ -83,31 +83,101 @@ html[data-event="sale"], .event-swatch[data-event="sale"] {
 .holiday-narrow { display: none; }
 .holiday-wide { position: fixed; right: calc(50% + var(--page) / 2 + 16px); min-height: 44px; }
 @media (max-width: 960px) {
-  .holiday-wide { display: none; }
-  .holiday-narrow { display: flex; }
-  .holiday-edges { --margin: min(8px, 1.2vw); }
-  .holiday-edges .holiday-motif { display: none; }
-  .holiday-fleck { width: 6px; opacity: .5; left: 0; }
-  .holiday-fleck:nth-of-type(even) { right: 0; }
-  .holiday-header-art { display: block; position: absolute; top: 0; bottom: 0; left: 0; width: 16%; max-width: 86px; }
-  .holiday-header-art .holiday-motif { width: 24%; left: 2%; top: calc(6% + var(--n) * 7%); }
-  .holiday-header-art .holiday-motif:nth-child(even) { left: auto; right: 3%; }
-  .holiday-header-art .holiday-motif:first-child { width: 70%; top: 30%; left: 2%; }
-  .holiday-header-art .holiday-fleck { display: none; }
+  .holiday-wide, .holiday-edges { display: none; }
+  /* Keep the same centered title and control positions, with the title box
+     hugging its text so the space beside it can host a separate tap target. */
+  .topbar:has(> a[href="orders.html"], > a[href="cart.html"]) h1, .meringue-brand {
+    flex: 0 1 auto; margin-inline: auto;
+  }
+  .holiday-header-art {
+    position: absolute; display: flex; align-items: center; justify-content: center;
+    left: var(--art-x); top: var(--art-y); width: var(--art-width); height: var(--art-height);
+    container-type: size;
+  }
+  .holiday-header-art .holiday-motif {
+    position: relative; flex: 0 1 16px; min-width: 0; height: min(100%, 16px);
+  }
+  .holiday-header-art .holiday-motif:first-child { flex-basis: 44px; height: min(100%, 44px); }
+  @container (max-width: 90px) and (min-height: 24px) {
+    .holiday-header-art:not(:has([data-motif="moustache"])) .holiday-motif {
+      position: absolute; right: 0; width: 30%; height: calc(100% / max(1, var(--count) - 1));
+      top: calc((var(--n) - 1) * 100% / max(1, var(--count) - 1));
+    }
+    .holiday-header-art:not(:has([data-motif="moustache"])) .holiday-motif:first-child {
+      left: 0; top: 0; width: 70%; height: 100%;
+    }
+  }
+  /* The intro starts with empty top padding. The category poster, when
+     present, sits flush below the toolbar and keeps the shorter underline. */
+  .store-header:not(.holiday-tight):has(+ .store-main > .store-intro:first-child, + .store-main > [hidden]:first-child + .store-intro)
+    .holiday-header-art:has([data-motif="moustache"]) { height: calc(var(--art-height) + 8px); }
+  .holiday-header-art .holiday-motif[data-motif="moustache"] {
+    flex: 0 0 clamp(min(124px, calc(100% - 4px)), calc(100% - 16px), 144px); height: min(100%, 44px);
+  }
+  .holiday-header-art:has([data-motif="moustache"]) .holiday-motif:not([data-motif="moustache"]) {
+    flex: 0 1 16px; height: min(100%, 16px);
+  }
   .holiday-header-art[data-intensity="light"] { opacity: .75; }
-  .home .holiday-header-art { left: auto; right: 0; }
-  .ckd-head .holiday-header-art, .cm-head .holiday-header-art { left: auto; right: 0; top: 50%; width: 11%; }
-  :is(.topbar, .meringue-toolbar, .store-header) > .holiday-header-art { left: 18%; width: 6%; }
-  .holiday-entry { top: auto; bottom: 0; left: 50%; right: auto; transform: translateX(-50%); max-width: 45%; padding: 1px 8px; border-radius: 6px 6px 0 0; font-size: 11px; }
-  .holiday-entry a::before { content: ''; position: absolute; inset: auto 0 0; height: 44px; }
-  .store-header > .holiday-header-art { left: 28%; width: 4%; }
-  .meringue-art > .holiday-header-art { left: auto; right: 0; bottom: 0; top: auto; width: 10%; height: 45%; }
-  .meringue-toolbar .holiday-entry { left: 44%; }
-  :is(.home, .ckd-head, .cm-head) .holiday-entry { left: 4%; transform: none; bottom: 1%; max-width: 38%; }
-  .home .holiday-entry img { width: 19px; height: 22px; }
-  .ckd-head .holiday-entry, .cm-head .holiday-entry { max-width: 22%; }
+  .holiday-header-art .holiday-fleck {
+    width: min(5px, 10%); left: calc(var(--n) * 10%); top: 0;
+    animation-name: holiday-drift; animation-duration: 4s;
+  }
+  @keyframes holiday-drift {
+    from { transform: none; opacity: 0; }
+    35%, 70% { opacity: .68; }
+    to { transform: translateY(max(0px, calc(var(--fall-height, 100cqh) - 5px))); opacity: 0; }
+  }
+  /* The anchors themselves fill the target. Their painted labels can be smaller. */
+  .holiday-narrow {
+    display: flex; left: var(--entry-x); top: var(--entry-y); right: auto; transform: translate(-50%, -50%);
+    max-width: var(--entry-width); height: var(--entry-height); padding: 0; gap: 2px;
+    box-shadow: none; background: transparent; font-size: 11px;
+  }
+  .holiday-narrow a { height: 100%; min-width: min(44px, 100%); justify-content: center; }
+  .holiday-narrow span, .holiday-narrow img {
+    border-radius: 6px; background: var(--brown); color: #fffaf1;
+    box-shadow: inset 2px 0 var(--holiday-accent, #cca568);
+  }
+  .holiday-narrow span { padding: 2px 5px; max-height: 100%; }
+  .holiday-narrow img { width: 26px; height: min(100%, 28px); padding: 2px; }
+  .holiday-narrow a:has(img):has(+ a) { min-width: 32px; }
+  .store-intro > .holiday-narrow {
+    left: 0; top: 0; transform: none; max-width: var(--intro-width); height: var(--intro-height);
+  }
+  .store-header:not(:has(+ .store-main > .store-intro > .seasonal-poster)):has(
+    + .store-main > .store-intro:first-child > .holiday-narrow,
+    + .store-main > [hidden]:first-child + .store-intro > .holiday-narrow)
+    .holiday-header-art:has([data-motif="moustache"]) {
+    left: auto; right: 2px; top: 100%; width: var(--kicker-end-space); height: var(--kicker-height);
+  }
+  .meringue-banner:has(.meringue-art:not(.own)) .holiday-tight .holiday-narrow {
+    left: 14%; top: 100%; transform: translateX(-50%); max-width: 26%; height: clamp(24px, 7vw, 40px);
+  }
+  .event-heading .event-composition .holiday-fleck {
+    display: block; width: 5px; left: calc(3% + var(--n) * 10%); top: 3px;
+    --fall-height: 93px; animation-name: holiday-drift;
+  }
+  /* Text-free parts of the illustrated headers, relative to their design size. */
+  .home > .blk {
+    --art-x: 58%; --art-y: 5%; --art-width: 40%; --art-height: 44%;
+    --entry-x: 26%; --entry-y: 87%; --entry-width: 49%; --entry-height: 25%;
+  }
+  .cm-head {
+    --art-x: 16%; --art-y: 1%; --art-width: 36%; --art-height: 18%;
+    --entry-x: 76%; --entry-y: 20%; --entry-width: 16%; --entry-height: 35%;
+  }
+  .ckd-head {
+    --art-x: 68%; --art-y: max(56%, 50px); --art-width: 32%; --art-height: calc(98% - var(--art-y));
+    --entry-x: max(20%, calc(50px + 6.5%)); --entry-y: 21%; --entry-width: 13%; --entry-height: 38%;
+  }
+  .ckd-head .holiday-header-art:has([data-motif="moustache"]) .holiday-motif[data-motif="moustache"] {
+    position: absolute; top: 0; width: min(144px, 100%); height: 68%;
+  }
+  .ckd-head .holiday-header-art:has([data-motif="moustache"]) .holiday-motif:not([data-motif="moustache"]) {
+    align-self: end; height: 30%;
+  }
 }
-@media (prefers-reduced-motion: reduce) { .holiday-fleck { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .holiday-art .holiday-fleck { animation: none !important; } }
 img:is([src*="assets/events/"], [src*="/img/"]) { object-fit: contain !important; object-position: center !important; filter: none !important; }
 .bag-card-photo img:is([src*="assets/events/"], [src*="/img/"]) { width: 100%; max-width: 100%; }
 .store-collections .event-tile { position: relative; }
@@ -133,13 +203,14 @@ img:is([src*="assets/events/"], [src*="/img/"]) { object-fit: contain !important
 .event-page .cat-card { text-decoration: none; }
 .event-page .cat-ph img { object-fit: contain; }
 
-html[data-event] .store-intro:has(.holiday-motif)::before { border-inline-start: 2px solid var(--holiday-accent); }
 .event-page .event-heading { border-block-color: var(--holiday-accent, var(--store-rule)); }
 .cat-banner:has(.seasonal-poster) > img:first-child { visibility: hidden; }
 .store-intro > .seasonal-poster { position: absolute; right: 0; top: 2px; width: 12%; height: 40%; object-fit: contain; }
 .seasonal-poster > img, .cat-banner.whole .seasonal-poster > img { width: 100%; height: 100%; object-fit: contain; }
-.store-intro > .holiday-header-art { z-index: -1; }
 /* Keep the smaller original-price glyphs within the existing price line box. */
 .cm-card .pr .list-price, .cartbar .sum .list-price { line-height: 1; }
-.event-heading:has(.holiday-motif) { padding-top: 105px; }
+.event-heading:has(.event-composition) { padding-top: 105px; }
 .event-heading .event-composition .holiday-motif:first-child { width: 90px; left: 50%; top: 9px; transform: translateX(-50%); }
+.event-heading .event-composition [data-motif="moustache"]:first-child {
+  width: min(58%, 180px); height: 62px; top: 27px;
+}
