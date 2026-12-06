@@ -178,8 +178,9 @@ html[data-event="sale"], .event-swatch[data-event="sale"] {
   }
 }
 @media (prefers-reduced-motion: reduce) { .holiday-art .holiday-fleck { animation: none !important; } }
-img:is([src*="assets/events/"], [src*="/img/"]) { object-fit: contain !important; object-position: center !important; filter: none !important; }
-.bag-card-photo img:is([src*="assets/events/"], [src*="/img/"]) { width: 100%; max-width: 100%; }
+/* 只有活動海報整張顯示；店主其他上傳的照片照原本的裁切（活動海報的 /img/ 網址由 event-theme.js 逐張加上） */
+img[src*="assets/events/"] { object-fit: contain !important; object-position: center !important; filter: none !important; }
+.bag-card-photo img[src*="assets/events/"] { width: 100%; max-width: 100%; }
 .store-collections .event-tile { position: relative; }
 .store-collections .event-tile > .seasonal-poster, .cat-banner > .seasonal-poster {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fbf3ea; border-radius: inherit;
