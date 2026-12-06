@@ -558,7 +558,7 @@ const shippingRecipient = (o) => orderRecipient(o, 'shipped');
 const lineLinkCode = (o, shippingOnly) => o.token && crypto.createHmac('sha256', o.token).update((shippingOnly ? 'shipping-line:' : 'status-line:') + o.orderNo).digest('hex').slice(0, 32);
 
 function publicOrder(o, settings) {
-  const v = pick(o, ['orderNo', 'createdAt', 'status', 'lines', 'subtotal', 'shipping', 'total', 'date', 'note', 'contact']);
+  const v = pick(o, ['orderNo', 'createdAt', 'status', 'lines', 'subtotal', 'shipping', 'total', 'date', 'note', 'contact', 'event']);
   v.statusLabel = orderStatusLabel(o);
   v.payment = pick(o.payment || {}, ['method', 'status', 'paidAt', 'refunded', 'last5', 'info', 'deadline']);
   v.payment.label = PAY_LABEL[o.payment?.method] || '';

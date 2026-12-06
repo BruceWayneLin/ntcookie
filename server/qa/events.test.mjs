@@ -1,0 +1,75 @@
+// 節慶活動：主題、橫幅、期間內打折（12-06）。只在 QA 資料表跑，跑完把活動清單還原。
+//   TABLE=ntcookie-qa AWS_REGION=ap-northeast-1 node qa/events.test.mjs
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+
+const TableName = process.env.TABLE;
+if (!TableName?.endsWith('-qa')) throw Error('Use a QA table');
+Object.assign(process.env, { DEV_KEY: 'qa-local' });
+const { handler } = await import('../index.mjs');
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const ADMIN = 'Uqa-admin|QA';
+let pass = 0, fail = 0;
+const ok = (name, cond, got) => { if (cond) pass++; else { fail++; console.log('  ✗', name, JSON.stringify(got)?.slice(0, 300)); } };
+const api = (method, path, body, user) => handler({ requestContext: { http: { method, sourceIp: '127.0.0.8' } }, rawPath: path.split('?')[0], rawQueryString: path.split('?')[1] || '', headers: { 'content-type': 'application/json', ...(user ? { 'x-dev-key': 'qa-local', 'x-dev-user': encodeURIComponent(user) } : {}) }, body: body ? JSON.stringify(body) : undefined })
+  .then((r) => ({ status: r.statusCode, json: (() => { try { return JSON.parse(r.body); } catch { return r.body; } })() }));
+const ymd = (n) => { const d = new Date(Date.now() + 8 * 3600e3); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+const before = (await db.send(new GetCommand({ TableName, Key: { pk: 'SETTINGS', sk: 'main' } }))).Item;
+const saved = before?.events;
+try {
+  await api('PUT', '/admin/settings', { pauseOrders: false, testMode: false, payments: { linepay: false, ecpay: false, transfer: true }, bank: { name: 'QA', code: '999', account: '111', holder: 'QA' } }, ADMIN);
+  let c = await api('GET', '/catalog');
+  const prods = c.json.products; const mer = prods.find((p) => p.category === 'meringue' && !p.soldOut); const can = prods.find((p) => p.category === 'canele' && !p.soldOut);
+  ok('QA catalog has a meringue and a canelé to test with', mer && can, prods.map((p) => p.id));
+  const base = { mer: mer.price, can: can.price, assorted: c.json.settings.canele.assortedPrice };
+  ok('no event → event null, no listPrice', c.json.settings.event === null && !prods.some((p) => p.listPrice), c.json.settings.event);
+
+  // validation
+  let r = await api('PUT', '/admin/events', { events: [{ id: 'x', name: '壞', enabled: true, start: ymd(3), end: ymd(1), pct: 90 }] }, ADMIN);
+  ok('end before start → 400', r.status === 400 && /結束日/.test(r.json.error), r);
+  r = await api('PUT', '/admin/events', { events: [{ id: 'x', name: '壞', enabled: true, start: '', end: ymd(1), pct: 90 }] }, ADMIN);
+  ok('missing dates → 400', r.status === 400 && /活動期間/.test(r.json.error), r);
+  r = await api('PUT', '/admin/events', { events: [{ id: 'x', name: '壞', enabled: true, start: ymd(0), end: ymd(1), pct: 90, scope: 'some' }] }, ADMIN);
+  ok('some-scope with nothing picked → 400', r.status === 400 && /分類或商品/.test(r.json.error), r);
+  r = await api('PUT', '/admin/events', { events: [] });
+  ok('customers cannot save events', r.status === 401 || r.status === 403, r.status);
+
+  // whole-shop 9 折, active today, with a banner; a later overlapping one must lose
+  r = await api('PUT', '/admin/events', { events: [
+    { id: 'xmas', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(-1), end: ymd(0), pct: 90, scope: 'all', note: '聖誕快樂', banners: { canele: 'assets/banner.webp' } },
+    { id: 'val', name: '情人節', theme: 'valentine', enabled: true, start: ymd(0), end: ymd(5), pct: 50 },
+  ] }, ADMIN);
+  ok('save → active is the first matching event', r.status === 200 && r.json.active === 'xmas', r.json?.active ?? r);
+  c = await api('GET', '/catalog');
+  const ev = c.json.settings.event; const m2 = c.json.products.find((p) => p.id === mer.id);
+  ok('catalog event: christmas theme + note + pct', ev?.theme === 'christmas' && ev.note === '聖誕快樂' && ev.pct === 90, ev);
+  ok('product shows 9 折 price + listPrice', m2.listPrice === base.mer && m2.price === Math.round(base.mer * 0.9), m2);
+  ok('assorted canelé discounted too', c.json.settings.canele.assortedPrice === Math.round(base.assorted * 0.9) && c.json.settings.canele.assortedListPrice === base.assorted, c.json.settings.canele);
+  ok('event banner overrides the shop banner', c.json.settings.banners.canele === 'assets/banner.webp', c.json.settings.banners);
+  const top = c.json.products.find((p) => p.category === 'topup');
+  ok('top-up never discounted', !top || (top.price === 1 && !top.listPrice), top);
+
+  const contact = { name: 'QA', phone: '0912345678', address: '台北市' };
+  r = await api('POST', '/orders', { items: [{ type: 'product', productId: mer.id, qty: 2 }], date: ymd(12), contact, payment: 'transfer' });
+  const o = (await api('GET', `/orders/${r.json.orderNo}?t=${r.json.token}`)).json.order;
+  const line = (o.lines || [])[0];
+  ok('order line charged event price, remembers list price', r.status === 200 && line?.price === Math.round(base.mer * 0.9) && line.listPrice === base.mer && line.subtotal === line.price * 2 && o.event?.id === 'xmas' && o.event.pct === 90, o);
+
+  // scope = some: only canelé
+  r = await api('PUT', '/admin/events', { events: [{ id: 'mom', name: '母親節', theme: 'mothers-day', enabled: true, start: ymd(0), end: ymd(0), pct: 85, scope: 'some', cats: ['canele'] }] }, ADMIN);
+  c = await api('GET', '/catalog');
+  ok('some-scope: canelé 85 折, meringue full price', c.json.products.find((p) => p.id === can.id).price === Math.round(base.can * 0.85) && c.json.products.find((p) => p.id === mer.id).price === base.mer && !c.json.products.find((p) => p.id === mer.id).listPrice, c.json.products.map((p) => [p.id, p.price, p.listPrice]));
+
+  // off or out of range → nothing
+  r = await api('PUT', '/admin/events', { events: [{ id: 'mom', name: '母親節', theme: 'mothers-day', enabled: false, start: ymd(0), end: ymd(0), pct: 85 }, { id: 'later', name: '父親節', theme: 'fathers-day', enabled: true, start: ymd(2), end: ymd(4), pct: 80 }] }, ADMIN);
+  c = await api('GET', '/catalog');
+  ok('disabled / future events → no theme, full prices', r.json.active === null && c.json.settings.event === null && c.json.products.find((p) => p.id === mer.id).price === base.mer, [r.json.active, c.json.settings.event]);
+  r = await api('POST', '/orders', { items: [{ type: 'product', productId: mer.id, qty: 1 }], date: ymd(12), contact, payment: 'transfer' });
+  const o2 = (await api('GET', `/orders/${r.json.orderNo}?t=${r.json.token}`)).json.order;
+  ok('order outside event: full price, no event', o2.subtotal === base.mer && !o2.lines[0].listPrice && !o2.event, o2);
+} finally {
+  await db.send(new UpdateCommand({ TableName, Key: { pk: 'SETTINGS', sk: 'main' }, ...(saved ? { UpdateExpression: 'SET events = :e', ExpressionAttributeValues: { ':e': saved } } : { UpdateExpression: 'REMOVE events' }) }));
+}
+console.log(`\nevents: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
