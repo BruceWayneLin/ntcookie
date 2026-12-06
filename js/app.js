@@ -62,11 +62,25 @@
   };
   NTC.originalSubtotal = lines => lines?.some(l => l.listPrice != null)
     ? lines.reduce((sum, l) => sum + (l.listPrice ?? l.price) * l.qty, 0) : undefined;
+  NTC.rememberOrderPricing = order => {
+    const pricing = { total: order.total, subtotal: order.subtotal, originalSubtotal: NTC.originalSubtotal(order.lines), event: order.event || null };
+    try {
+      const list = JSON.parse(localStorage.getItem('ntc-orders') || '[]');
+      const entry = list.find(o => o.no === order.orderNo);
+      if (entry) {
+        Object.assign(entry, pricing);
+        localStorage.setItem('ntc-orders', JSON.stringify(list));
+      }
+    } catch (e) { /* 私密瀏覽仍可顯示這次取得的優惠 */ }
+    return pricing;
+  };
   NTC.orderOffer = order => {
-    if (order.event) return `<span class="event-offer">${NTC.esc(order.event.name)} ${NTC.discountText(Number(order.event.pct))} 優惠</span>`;
     const original = order.originalSubtotal ?? NTC.originalSubtotal(order.lines);
     const savings = original == null ? 0 : original - order.subtotal;
-    return savings > 0 ? `<span class="event-offer">活動優惠・已省 ${NTC.money(savings)}</span>` : '';
+    const event = order.event;
+    if (!event && !(savings > 0)) return '';
+    const label = event ? NTC.esc(event.name) + (event.pct ? '優惠（' + NTC.discountText(event.pct) + '）' : '活動價') : '活動優惠';
+    return `<span class="event-offer">${label}${savings > 0 ? '・已省 ' + NTC.money(savings) : ''}</span>`;
   };
   // 11-23 h: copy, with a fallback for in-app browsers that block the clipboard API
   NTC.copyText = async (v) => {

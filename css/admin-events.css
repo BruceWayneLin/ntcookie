@@ -32,7 +32,19 @@
 @media (forced-colors: active) { .event-toggle input { appearance: auto; } .event-toggle input::before { display: none; } }
 .event-pair output { align-self: center; padding-top: 18px; color: var(--ink2); font-size: 14px; }
 .event-scope fieldset { margin: 0 0 8px; border: 1px solid var(--line); border-radius: 9px; }
-.event-scope summary, .event-banners summary { padding-block: 8px; cursor: pointer; font-weight: 700; }
+.event-scope summary, .event-fields > details > summary { padding-block: 8px; cursor: pointer; font-weight: 700; }
+.event-fields > details > .note { margin: 0 0 10px; }
+.event-price-rows { display: grid; gap: 8px; }
+.event-price-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; margin-top: 6px; padding: 8px 12px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.event-price-row strong { font-size: 15px; overflow-wrap: anywhere; }
+.event-price-row button { padding: 8px 4px; background: none; border: 0; color: var(--red); font: 600 14px var(--sans); cursor: pointer; }
+.event-price-amount { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--ink2); font-size: 14px; }
+.event-fields .event-price-amount label { display: flex; align-items: center; }
+.event-fields .event-price-amount input { width: 6em; }
+.event-price-row input[aria-invalid=true] { border-color: var(--red); }
+.event-price-error { grid-column: 1 / -1; color: var(--red); }
+.event-price-error:empty { display: none; }
+.event-poster-preview { margin: 0 auto; width: auto; height: auto; max-height: 280px; max-width: 100%; object-fit: contain; border-radius: 10px; }
 .event-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 3px 8px; }
 .event-fields .event-checks label { display: flex; }
 .event-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }

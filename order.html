@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1206h"></script>
+<script src="js/event-theme.js?v=1206i"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -26,7 +26,7 @@
 .shipping-opt-in h2 { margin: 0; color: #284a31; font-size: 1.5rem; line-height: 1.35; }
 .shipping-opt-in p { margin: 8px 0 12px; }
 </style>
-<link rel="stylesheet" href="css/themes.css?v=1206h">
+<link rel="stylesheet" href="css/themes.css?v=1206i">
 </head>
 <body>
 <header class="topbar">
@@ -36,8 +36,8 @@
 </header>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <button type="button" class="nt-back" onclick="if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back(); else location.href = 'orders.html'"><i aria-hidden="true"></i>返回上一頁</button>
-<script src="js/config.js?v=1206h"></script>
-<script src="js/app.js?v=1206h"></script>
+<script src="js/config.js?v=1206i"></script>
+<script src="js/app.js?v=1206i"></script>
 <script>
 (async function () {
   const { $, esc, money } = NTC;
@@ -50,17 +50,7 @@
   catch (e) { app.innerHTML = `<div class="empty"><p style="font:900 18px var(--serif)">${esc(e.message)}</p><a class="btn small" href="orders.html">我的訂單</a></div>`; return; }
 
   // 訂單明細是下單當下的優惠；訪客回到這支手機的訂單列表也能看到。
-  try {
-    const list = JSON.parse(localStorage.getItem('ntc-orders') || '[]');
-    const entry = list.find(x => x.no === o.orderNo);
-    const original = NTC.originalSubtotal(o.lines);
-    if (entry && (o.event || original != null)) {
-      entry.event = o.event;
-      entry.originalSubtotal = original;
-      entry.subtotal = o.subtotal;
-      localStorage.setItem('ntc-orders', JSON.stringify(list));
-    }
-  } catch (e) { /* 不能記住訂單時仍顯示本頁 */ }
+  NTC.rememberOrderPricing(o);
   const pay = q.get('pay');
   const copyBtn = (v) => `<button class="copy" data-copy="${esc(v)}">複製</button>`;
   const COPY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8.5" rx="1.6"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v6A1.5 1.5 0 0 0 4 10.5h.5"/></svg>';

@@ -30,6 +30,17 @@
       else localStorage.removeItem(key);
     } catch (e) { /* 私密瀏覽 */ }
     apply(preview || event?.theme);
+    const poster = document.querySelector('.event-poster-image');
+    if (poster) {
+      poster.hidden = !event?.poster;
+      if (event?.poster) {
+        poster.alt = event.name;
+        poster.src = NTC.asset(event.poster);
+      } else {
+        poster.removeAttribute('src');
+        poster.alt = '';
+      }
+    }
     let ribbon = document.querySelector('.event-ribbon');
     if (!event && !preview) { ribbon?.remove(); return; }
     if (!ribbon) {
@@ -46,15 +57,15 @@
     };
     if (preview) part('strong', names[preview] + '主題預覽');
     if (!event) return;
-    part('strong', event.name);
+    part('strong', event.pct ? event.name : event.name + '限定優惠');
     if (event.note) part('span', event.note);
     if (event.pct) {
       // 公開目錄沒有 scope，以實際回傳的商品與綜合禮盒原價判斷。
       const eligible = products.filter(p => p.category !== 'topup' && p.active !== false);
       const assorted = settings.canele;
-      const catalogCovered = eligible.length > 0 && eligible.every(p => p.listPrice != null)
-        && (!eligible.some(p => p.category === 'canele') || assorted?.assortedPrice == null || assorted.assortedListPrice != null);
-      const all = event.scope ? event.scope === 'all' : catalogCovered;
+      const usesPercent = (price, listPrice) => listPrice != null && price === Math.max(1, Math.round(listPrice * event.pct / 100));
+      const all = event.scope !== 'some' && eligible.length > 0 && eligible.every(p => usesPercent(p.price, p.listPrice))
+        && (!eligible.some(p => p.category === 'canele') || assorted?.assortedPrice == null || usesPercent(assorted.assortedPrice, assorted.assortedListPrice));
       part('b', (all ? '全館 ' : '指定商品 ') + NTC.discountText(event.pct));
     }
     part('span', '活動至 ' + event.end.slice(5).replace('-', '/'));
