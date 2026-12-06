@@ -8,6 +8,7 @@
     'mid-autumn': { 2026: '09-25', 2027: '09-15', 2028: '10-03' },
   };
   const fixed = { valentine: '02-14', 'white-day': '03-14', 'fathers-day': '08-08', halloween: '10-31', christmas: '12-25', 'new-year': '01-01' };
+  const christmasPoster = 'assets/events/xmas-2026-canele.jpg';
   function preset(theme) {
     const now = today();
     const holiday = year => {
@@ -30,7 +31,7 @@
     }
     const id = Array.from(crypto.getRandomValues(new Uint8Array(9)), byte => byte.toString(16).padStart(2, '0')).join('');
     return { id: 'e-' + id, name: names[theme], theme, start, end, enabled: false,
-      pct: 0, scope: 'all', cats: [], productIds: [], note: '', banners: {} };
+      pct: 0, scope: 'all', cats: [], productIds: [], note: '', banners: {}, prices: {}, poster: '' };
   }
   const fold = pct => pct ? String(pct % 10 === 0 ? pct / 10 : pct) : '';
   const percent = text => /^[1-9]\d?$/.test(text) ? Number(text) * (text.length === 1 ? 10 : 1) : 0;
@@ -48,7 +49,8 @@
     if (!ev.start || !ev.end) return [ev.start ? 'end' : 'start', '請填活動期間'];
     if (ev.end < ev.start) return ['end', '結束日不能早於開始日'];
     if (input && !ev.pct) return ['fold', '折數請填 1～9 或 10～99，留白為不打折'];
-    if (ev.scope === 'some' && !ev.cats.length && !ev.productIds.length) return ['scope', '請選要打折的分類或商品'];
+    if (ev.scope === 'some' && ev.pct && !ev.cats.length && !ev.productIds.length) return ['scope', '請選要打折的分類或商品'];
+    if (ev.scope === 'some' && !ev.pct && !Object.keys(ev.prices).length) return ['scope', '請填折數或活動價'];
     if (ev.scope === 'some' && ev.productIds.length > 300) return ['scope', '每個活動最多可選 300 項商品，也可以直接勾選分類'];
     return null;
   }
@@ -59,6 +61,8 @@
     const tiles = new Map(NTC.shopTiles(settings, products).map(tile => [tile.key, tile]));
     const bannerKeys = new Map([...tiles].map(([key, tile]) => [key, tile.name]));
     const series = new Map((settings.cookie?.series || []).map(s => [s.id, s.name]));
+    const productById = new Map(products.map(p => [p.id, p]));
+    const productName = p => series.has(p.series) ? series.get(p.series) + '・' + p.name : p.name;
     const byCategory = new Map(categories.map(c => [c.id, products.filter(p => p.category === c.id)]));
     bannerKeys.set('page-canele', '可麗露頁首');
     bannerKeys.set('page-meringue', '馬林糖頁首');
@@ -90,15 +94,60 @@
     // 一個分類可能有數百片餅乾，展開時再畫；同名的款式以系列辨認。
     list.addEventListener('toggle', e => {
       const group = e.target;
-      if (!group.open || !group.hasAttribute('data-category')) return;
+      if (!group.open) return;
+      const card = group.closest('.event-card');
+      if (!card) return;
+      const ev = events.find(item => item.id === card.dataset.id);
+      if (group.classList.contains('event-prices')) return priceChoices(card, ev);
+      if (!group.hasAttribute('data-category')) return;
       const box = group.querySelector('.event-checks');
       if (box.childElementCount) return;
-      const ev = events.find(item => item.id === group.closest('.event-card').dataset.id);
       const rows = byCategory.get(group.dataset.category).map(p => ({
-        id: p.id, name: series.has(p.series) ? series.get(p.series) + '・' + p.name : p.name,
+        id: p.id, name: productName(p),
       }));
       box.innerHTML = checkboxes('productIds', rows, ev.productIds);
     }, true);
+    function priceChoices(card, ev) {
+      const picker = card.querySelector('[name="priceProduct"]');
+      const full = Object.keys(ev.prices).length >= 300;
+      const available = full ? [] : products.filter(p => p.category !== 'topup' && !Object.hasOwn(ev.prices, p.id) && p.price > 1);
+      const prompt = full ? '每個活動最多 300 項' : available.length ? '選擇商品以新增活動價' : '沒有其他可選商品';
+      picker.innerHTML = options([['', prompt], ...available.map(p => [p.id, productName(p) + '（原價 ' + NTC.money(p.price) + '）'])], '');
+      picker.disabled = !available.length;
+    }
+    function validatePrice(input, p) {
+      const price = Number(input.value);
+      let message = '';
+      if (!/^\d+$/.test(input.value) || price < 1 || price > 999999) message = '請填 1～999999 的整數活動價';
+      else if (p && price >= p.price) message = '活動價要低於原價 ' + NTC.money(p.price);
+      input.setCustomValidity(message);
+      input.setAttribute('aria-invalid', String(!!message));
+      input.closest('.event-price-row').querySelector('.event-price-error').textContent = message;
+    }
+    function addPriceRow(card, ev, id) {
+      const p = productById.get(id);
+      const row = document.createElement('div');
+      row.className = 'event-price-row';
+      row.dataset.product = id;
+      const name = p ? productName(p) : '已移除的商品（' + id + '）';
+      const errorId = 'price-error-' + ev.id + '-' + encodeURIComponent(id);
+      row.innerHTML = `<strong>${esc(name)}</strong>
+        <button type="button" data-remove-price aria-label="移除${esc(name)}的活動價">移除</button>
+        <div class="event-price-amount"><span>${p ? '原價 ' + NTC.money(p.price) : '原價不明'} →</span>
+        <label>活動價<input name="fixedPrice" inputmode="numeric" value="${esc(ev.prices[id])}" aria-label="${esc(name)}活動價" aria-describedby="${esc(errorId)}"></label></div>
+        <small class="event-price-error" id="${esc(errorId)}" aria-live="polite"></small>`;
+      card.querySelector('.event-price-rows').append(row);
+      const input = row.querySelector('input');
+      validatePrice(input, p);
+      return input;
+    }
+    function posterControls(card, ev) {
+      card.querySelector('.event-poster-controls').innerHTML = `
+        ${ev.poster ? `<img class="event-poster-preview" src="${esc(NTC.asset(ev.poster))}" alt="活動海報預覽">` : ''}
+        <div class="event-photo"><label class="event-upload btn ghost small">${ev.poster ? '更換海報' : '上傳海報'}<input type="file" accept="image/jpeg,image/png,image/webp" name="poster"></label>
+        ${ev.theme === 'christmas' && ev.poster !== christmasPoster ? '<button type="button" class="btn ghost small" data-christmas-poster>使用聖誕海報</button>' : ''}
+        ${ev.poster ? '<button type="button" class="btn ghost small" data-clear-poster>移除海報</button>' : ''}</div>`;
+    }
     function bannerControls(card, ev) {
       const key = card.querySelector('[name="bannerKey"]').value;
       const own = ev.banners[key];
@@ -117,9 +166,11 @@
       card.querySelector('.event-dates').textContent = [ev.start, ev.end].filter(Boolean).join(' ～ ');
       card.querySelector('.event-swatch').dataset.event = ev.theme;
       card.querySelector('[data-preview]').href = 'shop.html?eventPreview=' + encodeURIComponent(ev.theme);
-      card.querySelector('output').textContent = '原價 1000 → 活動價 ' + (ev.pct ? ev.pct * 10 : 1000);
+      card.querySelector('output').textContent = ev.pct ? '原價 1000 → 活動價 ' + ev.pct * 10 : '';
     }
     function createCard(ev) {
+      ev.prices ??= {};
+      ev.poster ??= '';
       const card = document.createElement('details');
       card.className = 'panel event-card';
       card.dataset.id = ev.id;
@@ -135,13 +186,21 @@
           <label>結束日期<input type="date" name="end" value="${esc(ev.end)}" required></label></div>
           <label>活動標語<input name="note" maxlength="60" value="${esc(ev.note)}" placeholder="顯示在商店上方，可留白"></label>
           <div class="event-pair"><label>優惠折數（例：9、85）<input name="fold" inputmode="numeric" value="${fold(ev.pct)}" placeholder="留白不打折" aria-label="優惠折數，例如 9 或 85"></label><output></output></div>
-          <label>優惠商品<select name="scope">${options([['all', '全部商品（補差額除外）'], ['some', '指定分類或商品']], ev.scope)}</select></label>
-          <div class="event-scope"${ev.scope === 'some' ? '' : ' hidden'}>${ev.scope === 'some' ? scopeChoices(ev) : ''}</div>
+          <label>折數適用範圍<select name="scope">${options([['all', '全部商品（補差額除外）'], ['some', '指定分類或商品']], ev.scope)}</select></label>
+          <div class="event-scope"${ev.pct && ev.scope === 'some' ? '' : ' hidden'}>${ev.pct && ev.scope === 'some' ? scopeChoices(ev) : ''}</div>
+          <details class="event-prices"${Object.keys(ev.prices).length ? ' open' : ''}><summary>指定商品活動價</summary>
+            <p class="note">商品若也有折數，會以這裡的活動價為準。</p>
+            <label>新增商品<select name="priceProduct"></select></label><div class="event-price-rows"></div></details>
+          <details class="event-poster"><summary>活動海報</summary>
+            <p class="note">海報會完整顯示在首頁和商店。可上傳 285 KB 以下的 JPG、PNG 或 WebP 原圖。</p>
+            <div class="event-poster-controls"></div></details>
           <details class="event-banners"><summary>活動橫幅</summary><label>橫幅位置<select name="bannerKey">${options([...keys], Object.keys(ev.banners)[0])}</select></label><div class="event-photo"></div></details>
           <div class="event-actions"><button type="button" data-move="-1">↑ 上移</button><button type="button" data-move="1">↓ 下移</button><button type="button" data-delete>刪除活動</button></div>
         </div>`;
       updateSummary(card, ev);
       bannerControls(card, ev);
+      for (const id of Object.keys(ev.prices)) addPriceRow(card, ev, id);
+      posterControls(card, ev);
       return card;
     }
     function showPriority() {
@@ -180,6 +239,14 @@
     form.oninput = e => {
       const input = e.target;
       const card = input.closest('.event-card');
+      if (card && input.name === 'fixedPrice') {
+        const id = input.closest('.event-price-row').dataset.product;
+        const ev = events.find(item => item.id === card.dataset.id);
+        validatePrice(input, productById.get(id));
+        ev.prices[id] = input.validity.valid ? Number(input.value) : input.value;
+        changed(true);
+        return;
+      }
       if (!card || (!fields.has(input.name) && !input.dataset.pick)) return;
       const ev = events.find(item => item.id === card.dataset.id);
       if (input.dataset.pick) {
@@ -188,12 +255,13 @@
         if (input.checked) ev[field].push(input.value);
       } else if (input.name === 'fold') ev.pct = percent(input.value);
       else ev[input.name] = input.type === 'checkbox' ? input.checked : input.value;
-      if (input.name === 'scope') {
+      if (input.name === 'scope' || input.name === 'fold') {
         const choices = card.querySelector('.event-scope');
-        choices.hidden = ev.scope === 'all';
+        choices.hidden = !ev.pct || ev.scope === 'all';
         if (!choices.hidden && !choices.childElementCount) choices.innerHTML = scopeChoices(ev);
       }
       updateSummary(card, ev);
+      if (input.name === 'theme') posterControls(card, ev);
       if (['name', 'enabled', 'start', 'end'].includes(input.name)) showPriority();
       changed(true);
     };
@@ -202,14 +270,26 @@
       const card = input.closest('.event-card');
       if (!card) return;
       const ev = events.find(item => item.id === card.dataset.id);
+      if (input.name === 'priceProduct' && input.value) {
+        const id = input.value;
+        ev.prices[id] = '';
+        addPriceRow(card, ev, id).focus();
+        priceChoices(card, ev);
+        changed(true);
+        return;
+      }
       if (input.name === 'bannerKey') return bannerControls(card, ev);
-      if (input.name !== 'photo' || !input.files.length) return;
+      const poster = input.name === 'poster';
+      if ((!poster && input.name !== 'photo') || !input.files.length) return;
       const key = card.querySelector('[name="bannerKey"]').value;
       app.inert = true;
-      NTC.loading(true, '上傳橫幅…');
+      NTC.loading(true, poster ? '上傳海報…' : '上傳橫幅…');
       try {
-        const url = await upload(input.files[0]);
-        if (card.isConnected) { ev.banners[key] = url; bannerControls(card, ev); changed(true); }
+        const url = await upload(input.files[0], { original: poster });
+        if (!card.isConnected) return;
+        if (poster) { ev.poster = url; posterControls(card, ev); }
+        else { ev.banners[key] = url; bannerControls(card, ev); }
+        changed(true);
       } catch (err) { input.value = ''; NTC.toast(err.message || '照片上傳失敗，請再試一次', 3500); }
       finally { app.inert = false; NTC.loading(false); }
     };
@@ -219,7 +299,16 @@
       const card = button.closest('.event-card');
       const i = events.findIndex(item => item.id === card.dataset.id);
       const ev = events[i];
-      if (button.hasAttribute('data-clear')) {
+      if (button.hasAttribute('data-remove-price')) {
+        const row = button.closest('.event-price-row');
+        delete ev.prices[row.dataset.product];
+        row.remove();
+        priceChoices(card, ev);
+        card.querySelector('[name="priceProduct"]').focus();
+      } else if (button.hasAttribute('data-clear-poster') || button.hasAttribute('data-christmas-poster')) {
+        ev.poster = button.hasAttribute('data-clear-poster') ? '' : christmasPoster;
+        posterControls(card, ev);
+      } else if (button.hasAttribute('data-clear')) {
         delete ev.banners[card.querySelector('[name="bannerKey"]').value];
         bannerControls(card, ev);
       } else if (button.hasAttribute('data-delete')) {
@@ -241,6 +330,14 @@
       if (submit.disabled) return;
       for (const [i, ev] of events.entries()) {
         const card = list.children[i];
+        const invalid = card.querySelector('[name="fixedPrice"]:invalid');
+        if (invalid) {
+          card.open = true;
+          invalid.closest('details').open = true;
+          invalid.focus();
+          NTC.toast(invalid.validationMessage, 3500);
+          return;
+        }
         const error = validationError(ev, card.querySelector('[name="fold"]').value);
         if (error) {
           card.open = true;

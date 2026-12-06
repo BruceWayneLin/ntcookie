@@ -68,6 +68,7 @@ html[data-event] .cm-btn.pick.on { background: var(--pill); }
   color: #fff; font: 500 14px/1.5 var(--sans);
 }
 .event-ribbon strong { font-family: var(--serif); letter-spacing: .08em; }
+.event-poster-image { display: block; flex: none; width: auto; height: auto; max-width: min(calc(100% - 24px), 560px); object-fit: contain; margin: 12px auto 18px; border-radius: 14px; }
 .event-ribbon strong:first-child::before { content: '✧'; margin-right: .55em; }
 .event-ribbon b { padding-inline: 7px; border-radius: 4px; background: var(--bg2); color: var(--brown); }
 @media (prefers-reduced-motion: reduce) {
