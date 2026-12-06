@@ -36,45 +36,6 @@ html[data-event="sale"], .event-swatch[data-event="sale"] {
   --bg: #fff2e9; --pill: #f4dcca; --brown: #88482f; --red: #9b382c; --trim: #d19973;
 }
 
-html[data-event] {
-  --bg2: color-mix(in srgb, var(--bg) 55%, white);
-  --card: color-mix(in srgb, var(--bg) 27%, white);
-  --ink: color-mix(in srgb, var(--brown) 55%, #211b17);
-  --ink2: color-mix(in srgb, var(--brown) 70%, #514542);
-  --muted: color-mix(in srgb, var(--ink2) 84%, #888);
-  --brown2: color-mix(in srgb, var(--brown) 90%, #b47c58);
-  --line: color-mix(in srgb, var(--pill) 80%, var(--trim));
-  background: var(--bg);
-}
-html[data-event] body {
-  --store-paper: var(--bg); --store-ink: var(--ink); --store-muted: var(--ink2);
-  --store-accent: var(--brown); --store-rule: var(--line);
-  --cm-paper: var(--bg); --cm-ink: var(--ink); --cm-muted: var(--ink2);
-  --cm-accent: var(--brown); --cm-card: var(--card); --cm-rule: var(--line);
-  --checkout-paper: var(--bg); --checkout-ink: var(--ink); --checkout-muted: var(--ink2);
-  --checkout-accent: var(--brown); --checkout-rule: var(--line); --checkout-card: var(--card);
-  background: var(--bg); color: var(--ink);
-}
-html[data-event] :is(.store-intro h1, .store-brand, .panel h2) { color: var(--brown); }
-html[data-event] .store-title-heart { color: var(--red); }
-html[data-event] :is(.topbar, .sheet-back) { background: var(--bg2); }
-html[data-event] :is(.cm, .ckd, .meringue-flavors, .pack-nav) { background-color: var(--bg); }
-html[data-event] :is(.cm-btn:not(.pick, :disabled), .cartbar .go, .pack-nav > [aria-current="page"]) { background: var(--brown); color: white; }
-html[data-event] .cm-btn.pick.on { background: var(--pill); }
-.event-ribbon {
-  display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap;
-  gap: 2px 12px; padding: 7px 18px 9px; text-align: center; overflow-wrap: anywhere;
-  background: linear-gradient(var(--trim), var(--trim)) bottom / 100% 2px no-repeat, var(--brown);
-  color: #fff; font: 500 14px/1.5 var(--sans);
-}
-.event-ribbon strong { font-family: var(--serif); letter-spacing: .08em; }
-.event-poster-image { display: block; flex: none; width: auto; height: auto; max-width: min(calc(100% - 24px), 560px); object-fit: contain; margin: 12px auto 18px; border-radius: 14px; }
-.event-ribbon strong:first-child::before { content: '✧'; margin-right: .55em; }
-.event-ribbon b { padding-inline: 7px; border-radius: 4px; background: var(--bg2); color: var(--brown); }
-@media (prefers-reduced-motion: reduce) {
-  html[data-event] { scroll-behavior: auto; }
-  .event-ribbon, html[data-event] .btn { transition: none; }
-}
 .list-price { display: inline-block; margin-inline-end: .35em; color: inherit; font-size: .82em; font-weight: 500; white-space: nowrap; }
 .event-offer { display: block; margin-block: .35em; color: var(--brown); font-weight: 700; }
 .bag-price:has(del) { white-space: normal; }
@@ -84,3 +45,101 @@ html[data-event] .cm-btn.pick.on { background: var(--pill); }
 .pcard .dyn .ph.from-card img { object-position: top; }
 .bag-card-photo { display: block; overflow: hidden; }
 .bag-card-photo img { width: 205%; max-width: none; }
+
+/* The storefront's flow stays owned by its existing headers, tiles and product grids. */
+.holiday-art { pointer-events: none; overflow: hidden; }
+.holiday-art svg, .holiday-icon svg { display: block; width: 100%; height: 100%; fill: none; stroke: #694938; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.holiday-art svg { stroke: color-mix(in srgb, #694938 72%, var(--holiday-accent, #ba9871)); }
+.holiday-motif, .holiday-fleck { display: block; position: absolute; }
+.holiday-edges { position: fixed; inset: 0; z-index: 2; --margin: max(0px, calc((100vw - max(var(--page), 760px)) / 2)); }
+.holiday-edges .holiday-motif {
+  width: clamp(0px, calc(var(--margin) * .43), 90px);
+  left: calc(var(--margin) * .52); top: calc(6% + var(--n) * 7%);
+  transform: translateX(-50%) rotate(-8deg);
+}
+.holiday-edges .holiday-motif:nth-child(even) { left: auto; right: calc(var(--margin) * .5); transform: translateX(50%) rotate(9deg); }
+.holiday-edges .holiday-motif:first-child { width: clamp(0px, calc(var(--margin) * .7), 156px); top: 14%; }
+.holiday-edges .holiday-motif:nth-child(3) { left: calc(var(--margin) * .72); top: 42%; }
+.holiday-edges .holiday-motif:nth-child(4) { top: 58%; }
+.holiday-edges[data-intensity="light"] .holiday-motif { scale: .85; opacity: .77; }
+.holiday-fleck { width: clamp(7px, 1.1vw, 16px); left: calc((var(--n) + 1) * var(--margin) / 12); top: calc(var(--n) * 8%); opacity: .65; animation: holiday-fall 9s linear infinite; animation-delay: calc(var(--n) * -1.7s); }
+.holiday-fleck:nth-of-type(even) { left: auto; right: calc((var(--n) + 1) * var(--margin) / 12); }
+@keyframes holiday-fall {
+  0% { transform: translateY(-6vh) rotate(-15deg); opacity: 0; }
+  18%, 78% { opacity: .72; }
+  100% { transform: translateY(22vh) rotate(25deg); opacity: 0; }
+}
+.holiday-anchor:not(.topbar, .blk, .cm-head, .ckd-head) { position: relative; }
+.holiday-header-art { display: none; }
+.holiday-entry {
+  position: absolute; z-index: 3; right: calc(100% + 16px); top: 15px; width: max-content; max-width: min(224px, calc((100vw - 760px) / 2 - 24px));
+  display: flex; align-items: center; gap: 5px; padding: 8px 12px; text-decoration: none;
+  color: #fffaf1; background: var(--brown, #674733); border-radius: 4px 12px 12px 4px;
+  box-shadow: inset 3px 0 var(--holiday-accent, #cca568); font: 700 14px/1.35 var(--sans);
+}
+.holiday-entry a { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; color: inherit; text-decoration: none; }
+.holiday-entry span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.holiday-entry img { width: 28px; height: 36px; object-fit: contain; }
+.holiday-narrow { display: none; }
+.holiday-wide { position: fixed; right: calc(50% + var(--page) / 2 + 16px); min-height: 44px; }
+@media (max-width: 960px) {
+  .holiday-wide { display: none; }
+  .holiday-narrow { display: flex; }
+  .holiday-edges { --margin: min(8px, 1.2vw); }
+  .holiday-edges .holiday-motif { display: none; }
+  .holiday-fleck { width: 6px; opacity: .5; left: 0; }
+  .holiday-fleck:nth-of-type(even) { right: 0; }
+  .holiday-header-art { display: block; position: absolute; top: 0; bottom: 0; left: 0; width: 16%; max-width: 86px; }
+  .holiday-header-art .holiday-motif { width: 24%; left: 2%; top: calc(6% + var(--n) * 7%); }
+  .holiday-header-art .holiday-motif:nth-child(even) { left: auto; right: 3%; }
+  .holiday-header-art .holiday-motif:first-child { width: 70%; top: 30%; left: 2%; }
+  .holiday-header-art .holiday-fleck { display: none; }
+  .holiday-header-art[data-intensity="light"] { opacity: .75; }
+  .home .holiday-header-art { left: auto; right: 0; }
+  .ckd-head .holiday-header-art, .cm-head .holiday-header-art { left: auto; right: 0; top: 50%; width: 11%; }
+  :is(.topbar, .meringue-toolbar, .store-header) > .holiday-header-art { left: 18%; width: 6%; }
+  .holiday-entry { top: auto; bottom: 0; left: 50%; right: auto; transform: translateX(-50%); max-width: 45%; padding: 1px 8px; border-radius: 6px 6px 0 0; font-size: 11px; }
+  .holiday-entry a::before { content: ''; position: absolute; inset: auto 0 0; height: 44px; }
+  .store-header > .holiday-header-art { left: 28%; width: 4%; }
+  .meringue-art > .holiday-header-art { left: auto; right: 0; bottom: 0; top: auto; width: 10%; height: 45%; }
+  .meringue-toolbar .holiday-entry { left: 44%; }
+  :is(.home, .ckd-head, .cm-head) .holiday-entry { left: 4%; transform: none; bottom: 1%; max-width: 38%; }
+  .home .holiday-entry img { width: 19px; height: 22px; }
+  .ckd-head .holiday-entry, .cm-head .holiday-entry { max-width: 22%; }
+}
+@media (prefers-reduced-motion: reduce) { .holiday-fleck { animation: none; } }
+img:is([src*="assets/events/"], [src*="/img/"]) { object-fit: contain !important; object-position: center !important; filter: none !important; }
+.bag-card-photo img:is([src*="assets/events/"], [src*="/img/"]) { width: 100%; max-width: 100%; }
+.store-collections .event-tile { position: relative; }
+.store-collections .event-tile > .seasonal-poster, .cat-banner > .seasonal-poster {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fbf3ea; border-radius: inherit;
+}
+
+.event-page .event-heading { position: relative; overflow: hidden; padding: 38px 15% 32px; text-align: center; border-block: 1px solid var(--store-rule); background: var(--bg, #faf2e7); }
+.event-heading h1 { font: 800 clamp(28px, 7vw, 44px)/1.25 var(--serif); margin: 4px 0 10px; overflow-wrap: anywhere; }
+.event-heading p { margin: 6px 0; }
+.event-heading .season-date { color: var(--store-muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.event-composition { position: absolute; inset: 0; }
+.event-composition .holiday-motif { width: min(9%, calc(96px / var(--rows))); left: 2%; top: calc((var(--row) + .5) * 100% / var(--rows)); transform: translateY(-50%); }
+.event-composition .holiday-motif:nth-child(even) { left: auto; right: 1%; }
+.event-composition .holiday-motif:first-child { width: min(12%, calc(105px / var(--rows))); }
+.event-composition .holiday-fleck { display: none; }
+.event-composition[data-intensity="light"] { opacity: .7; }
+.event-page section { margin-block: 24px; }
+.event-page h2 { margin: 0 0 12px; font: 800 21px/1.5 var(--serif); }
+.event-page figure { margin: 0 auto 18px; }
+.event-page figure img { width: auto; height: auto; max-width: 100%; margin: auto; object-fit: contain; }
+.event-page figcaption { text-align: center; padding: 8px; font-weight: 600; }
+.event-page .cat-card { text-decoration: none; }
+.event-page .cat-ph img { object-fit: contain; }
+
+html[data-event] .store-intro:has(.holiday-motif)::before { border-inline-start: 2px solid var(--holiday-accent); }
+.event-page .event-heading { border-block-color: var(--holiday-accent, var(--store-rule)); }
+.cat-banner:has(.seasonal-poster) > img:first-child { visibility: hidden; }
+.store-intro > .seasonal-poster { position: absolute; right: 0; top: 2px; width: 12%; height: 40%; object-fit: contain; }
+.seasonal-poster > img, .cat-banner.whole .seasonal-poster > img { width: 100%; height: 100%; object-fit: contain; }
+.store-intro > .holiday-header-art { z-index: -1; }
+/* Keep the smaller original-price glyphs within the existing price line box. */
+.cm-card .pr .list-price, .cartbar .sum .list-price { line-height: 1; }
+.event-heading:has(.holiday-motif) { padding-top: 105px; }
+.event-heading .event-composition .holiday-motif:first-child { width: 90px; left: 50%; top: 9px; transform: translateX(-50%); }

@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1207a"></script>
+<script src="js/event-theme.js?v=1207b"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -21,13 +21,13 @@
 <style>/* 11-23 i: the owner's own picture at the top (admin → 商品 → 可麗露 → 可麗露頁最上面的大圖) */
 .cm-head.own { background: none; container-type: inline-size; } /* 高度跟原本的大圖一樣，不會突然拉長（店主 11-26） */
 .cm-head .cm-own { display: none; }
-.cm-head.own .cm-own { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cm-head.own .cm-own { display: block; width: 100%; height: 100%; object-fit: contain; }
 .cm-head.own #back { left: 10px !important; top: 10px !important; width: 44px !important; height: 44px !important; border-radius: 50%; background: rgba(255, 248, 242, .92) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15 5l-7 7 7 7' fill='none' stroke='%233a1d12' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 22px no-repeat; box-shadow: 0 2px 8px rgba(60, 30, 20, .18); }
 .cm-head.own .cm-cart { left: auto; right: 10px; top: 10px; width: 44px; height: 44px; border-radius: 50%; background: rgba(255, 248, 242, .92); box-shadow: 0 2px 8px rgba(60, 30, 20, .18); }
 .cm-head.own .cm-cart svg { width: 24px; height: 22px; min-width: 0; min-height: 0; }
 .cm-head.own .cm-cart .badge { right: -4px; top: -4px; }
 </style>
-<link rel="stylesheet" href="css/themes.css?v=1207a">
+<link rel="stylesheet" href="css/themes.css?v=1207b">
 </head>
 <body class="cm-body canele-selection">
 <!-- designer's mobile layout (nt-canele-mobile-ux-slices, 793 px wide): header art + live tabs, cards, notes and checkout bar -->
@@ -48,9 +48,9 @@
 </main>
 <div class="cm-bar" id="bar" hidden></div>
 <dialog id="box-quantity" class="cm-quantity" aria-labelledby="quantity-title"></dialog>
-<script src="js/config.js?v=1207a"></script>
+<script src="js/config.js?v=1207b"></script>
 <script src="js/app.js?v=1207a"></script>
-<script src="js/shop.js?v=1206h"></script>
+<script src="js/shop.js?v=1207b"></script>
 <script>
 (function () {
   const { $, esc, money, asset } = NTC;
@@ -343,7 +343,13 @@
     } else { if (im) im.remove(); head.classList.remove('own'); }
   };
   try { hero(JSON.parse(localStorage.getItem('ntc-banners') || '{}')); } catch (e) { /* nothing remembered on this phone yet */ }
-  NTC.catalog().then((c) => { const b = (c.settings && c.settings.banners) || {}; hero(b); try { localStorage.setItem('ntc-banners', JSON.stringify(b)); } catch (e) { /* */ } }).catch(() => {});
+  NTC.catalog().then(c => {
+    const banners = c.settings.banners || {};
+    const tiles = NTC.shopTiles(c.settings, c.products).filter(NTC.tileShown);
+    const poster = NTCEventTheme.categoryPosters(c.settings, c.products, tiles).get('canele');
+    hero(poster ? { ...banners, 'page-canele': poster.image } : banners);
+    try { localStorage.setItem('ntc-banners', JSON.stringify(banners)); } catch { /* private browsing */ }
+  }).catch(() => {});
 })();
 </script>
 </body>

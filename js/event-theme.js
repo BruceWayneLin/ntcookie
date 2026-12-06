@@ -1,76 +1,192 @@
-// 在第一屏繪出前套用上次的活動配色。預覽只在目錄確認是店家後才顯示。
+// 共用同一套節慶圖案、預設與版位，後台小樣與商店的選項一致。
 (() => {
   const names = {
     'lunar-new-year': '春節', valentine: '情人節', 'white-day': '白色情人節',
     'mothers-day': '母親節', 'dragon-boat': '端午節', 'fathers-day': '父親節',
     'mid-autumn': '中秋節', halloween: '萬聖節', christmas: '聖誕節',
-    'new-year': '跨年／新年', anniversary: '週年慶', sale: '自訂特賣',
+    'new-year': '跨年／新年', anniversary: '週年慶', sale: '特賣／自訂',
+  };
+  const motifs = {
+    tree: '聖誕樹', snow: '雪花', lights: '燈串', garland: '冬青枝', bells: '鈴鐺', gifts: '禮物',
+    hearts: '愛心', petals: '花瓣', candy: '糖果', carnation: '康乃馨', moustache: '鬍子', tie: '領帶',
+    lanterns: '燈籠', firecrackers: '鞭炮', zongzi: '粽子', dragonboat: '龍舟', moon: '月亮',
+    rabbit: '玉兔', pumpkins: '南瓜', bats: '蝙蝠', fireworks: '煙火', confetti: '彩紙',
+    stars: '星星', balloons: '氣球', tags: '吊牌', ribbon: '蝴蝶結',
+  };
+  const defaults = {
+    'lunar-new-year': ['lanterns', 'firecrackers', 'stars'], valentine: ['hearts', 'petals', 'ribbon'],
+    'white-day': ['candy', 'ribbon', 'hearts'], 'mothers-day': ['carnation', 'petals', 'ribbon'],
+    'dragon-boat': ['zongzi', 'dragonboat'], 'fathers-day': ['moustache', 'tie'],
+    'mid-autumn': ['moon', 'rabbit', 'stars'], halloween: ['pumpkins', 'bats', 'stars'],
+    christmas: ['tree', 'snow', 'lights', 'garland'], 'new-year': ['fireworks', 'stars', 'confetti'],
+    anniversary: ['balloons', 'confetti', 'gifts'], sale: ['tags', 'ribbon'],
   };
   const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
   const storefront = !location.pathname.endsWith('/admin.html');
   const requested = new URLSearchParams(location.search).get('eventPreview');
   const previewTheme = Object.hasOwn(names, requested) ? requested : '';
-  const key = 'ntc-event-theme';
-  function apply(theme) {
-    if (Object.hasOwn(names, theme)) document.documentElement.dataset.event = theme;
-    else delete document.documentElement.dataset.event;
+  const pageLink = /^[a-z0-9-]+\.html(?:\?[a-z0-9=&_-]{0,80})?$/i;
+  function designOf(ev) {
+    const d = ev.design || {};
+    const posters = (d.posters || []).filter(p => p?.image).slice(0, 6);
+    if (!posters.length && ev.poster) posters.push({ image: ev.poster, title: '', link: '' });
+    return {
+      decorations: [...new Set(d.decorations ?? defaults[ev.theme] ?? defaults.sale)].filter(id => Object.hasOwn(motifs, id)).slice(0, 12),
+      intensity: d.intensity === 'light' ? 'light' : 'normal',
+      ribbon: d.ribbon !== false, ribbonText: d.ribbonText || '',
+      posters: posters.map(p => ({ image: p.image, title: p.title || '', link: pageLink.test(p.link) ? p.link : '' })),
+      posterSpots: [...(d.posterSpots ?? ['page', 'category'])],
+      accent: /^#[0-9a-f]{6}$/i.test(d.accent) ? d.accent : '',
+    };
+  }
+  function icon(id) {
+    return Object.hasOwn(motifs, id) ? '<svg aria-hidden="true" focusable="false" viewBox="0 0 64 64"><use href="assets/holiday-motifs.svg#' + id + '"></use></svg>' : '';
+  }
+  function artwork(ev) {
+    const d = designOf(ev);
+    const layer = document.createElement('div');
+    layer.className = 'holiday-art';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.dataset.intensity = d.intensity;
+    layer.style.setProperty('--rows', Math.max(1, Math.ceil(d.decorations.length / 2)));
+    layer.innerHTML = d.decorations.map((id, i) =>
+      '<i class="holiday-motif" data-motif="' + id + '" style="--n:' + i + ';--row:' + Math.floor(i / 2) + '">' + icon(id) + '</i>').join('');
+    const falling = d.decorations.filter(id => ['snow', 'petals', 'confetti', 'stars'].includes(id));
+    if (falling.length) {
+      for (let i = 0; i < (d.intensity === 'light' ? 4 : 10); i++) {
+        const fleck = document.createElement('i');
+        fleck.className = 'holiday-fleck';
+        fleck.style.setProperty('--n', i);
+        fleck.innerHTML = icon(falling[i % falling.length]);
+        layer.append(fleck);
+      }
+    }
+    return layer;
+  }
+  function ribbonLabel(ev) {
+    return ev.design.ribbonText || (ev.name + (ev.pct ? '・' + NTC.discountText(ev.pct) : ''));
+  }
+  function render({ settings }) {
+    if (!storefront) return;
+    const root = document.documentElement;
+    document.querySelectorAll('[data-season-layer]').forEach(el => el.remove());
+    const preview = settings.preview && previewTheme;
+    const ev = preview ? { theme: preview, name: names[preview] + '主題預覽' } : settings.event;
+    if (!ev) {
+      delete root.dataset.event;
+      root.style.removeProperty('--holiday-accent');
+      return;
+    }
+    const design = designOf(ev);
+    root.dataset.event = ev.theme;
+    root.style.setProperty('--holiday-accent', design.accent || 'var(--trim)');
+    const append = (host, el) => {
+      el.dataset.seasonLayer = '';
+      host.append(el);
+    };
+    const art = artwork(ev);
+    art.classList.add('holiday-edges');
+    append(document.body, art);
+
+    const home = document.querySelector('.home > .blk');
+    const header = !document.querySelector('.event-page') && (home || document.querySelector('.store-header, .meringue-toolbar, .cm-head, .ckd-head, .topbar'));
+    if (header) {
+      header.classList.add('holiday-anchor');
+      const stamp = artwork(ev);
+      stamp.classList.add('holiday-header-art');
+      append(document.querySelector('.store-intro, .meringue-art') || header, stamp);
+      const thumb = home && design.posterSpots.includes('home') && design.posters[0];
+      if (design.ribbon || thumb) {
+        const entry = document.createElement('div');
+        entry.className = 'holiday-entry holiday-narrow';
+        if (thumb) {
+          const photoLink = document.createElement('a');
+          photoLink.href = thumb.link || 'event.html';
+          const img = new Image();
+          img.src = NTC.asset(thumb.image);
+          img.alt = thumb.title || ev.name + '海報';
+          photoLink.append(img);
+          if (!design.ribbon) {
+            const caption = document.createElement('span');
+            caption.textContent = img.alt + ' ›';
+            photoLink.append(caption);
+          }
+          entry.append(photoLink);
+        }
+        if (design.ribbon) {
+          const link = document.createElement('a');
+          link.className = 'event-ribbon';
+          link.href = 'event.html';
+          const caption = document.createElement('span');
+          caption.textContent = ribbonLabel({ ...ev, design }) + ' ›';
+          link.append(caption);
+          link.setAttribute('aria-label', link.textContent + '・查看活動');
+          link.title = link.textContent;
+          entry.append(link);
+        }
+        const wide = entry.cloneNode(true);
+        wide.className = 'holiday-entry holiday-wide';
+        append(document.body, wide);
+        append(header, entry);
+      }
+    }
+    // 包含上傳到 /img/ 的海報；後續才開啟的商品視窗也沿用同一張原圖。
+    if (design.posters.length) {
+      const css = document.createElement('style');
+      const sources = design.posters.map(p => 'img[src="' + CSS.escape(NTC.asset(p.image)) + '"]');
+      const posterImages = ':is(' + sources.join(',') + ')';
+      css.textContent = posterImages + '{object-fit:contain!important;object-position:center!important;filter:none!important}'
+        + '.bag-card-photo ' + posterImages + '{width:100%;max-width:100%}';
+      append(document.head, css);
+    }
+  }
+
+  // 有連到分類的海報優先。未指定分類的海報配對已使用同一張圖的分類，或第一個優惠商品的分類。
+  function categoryPosters(settings, products, tiles) {
+    const map = new Map();
+    if (!settings.event) return map;
+    const design = designOf(settings.event);
+    if (!design.posterSpots.includes('category')) return map;
+    const linked = new Set();
+    for (const p of design.posters) {
+      const tile = tiles.find(t => t.href === p.link || (p.link === 'meringue-bags.html' && t.key === 'meringue'));
+      if (tile) {
+        linked.add(p);
+        if (!map.has(tile.key)) map.set(tile.key, p);
+      }
+    }
+    const discounted = products.filter(p => p.listPrice != null);
+    const series = settings.cookie?.series || [];
+    for (const p of design.posters) {
+      if (linked.has(p)) continue;
+      const available = tiles.filter(t => !map.has(t.key));
+      const tile = available.find(t => t.banner === p.image || t.cover === p.image)
+        || available.find(t => discounted.some(item => t.kind === 'cookie'
+          ? series.some(s => s.id === item.series && s.groups?.includes(t.id))
+          : item.category === (t.id || t.key)))
+        || available[0];
+      if (tile) map.set(tile.key, p);
+    }
+    return map;
+  }
+  // A storefront restored by LINE/Safari keeps the old catalog promise. After a
+  // successful local admin save, reopen that catalog together with its prices.
+  const revisionKey = 'ntc-event-revision';
+  function savedEvents() {
+    try { localStorage.setItem(revisionKey, String(Date.now())); } catch { /* private browsing */ }
   }
   if (storefront) {
     try {
-      const last = JSON.parse(localStorage.getItem(key));
-      if (last && last.start <= today() && today() <= last.end) apply(last.theme);
-    } catch (e) { /* 這支裝置不能記住配色 */ }
+      const revision = localStorage.getItem(revisionKey);
+      const refreshIfStale = () => {
+        const browsing = document.querySelector('.home, .store-collections, .event-page, #cat-grid');
+        const editing = document.activeElement?.matches('input, textarea, select') || document.querySelector('dialog[open], .sheet');
+        if (browsing && !editing && document.visibilityState === 'visible' && localStorage.getItem(revisionKey) !== revision) location.reload();
+      };
+      window.addEventListener('pageshow', refreshIfStale);
+      document.addEventListener('visibilitychange', refreshIfStale);
+      window.addEventListener('storage', e => { if (e.key === revisionKey) refreshIfStale(); });
+    } catch { /* the next navigation still fetches the current catalog */ }
   }
-  function render({ settings, products }) {
-    if (!storefront) return;
-    const event = settings.event;
-    const preview = settings.preview && previewTheme;
-    try {
-      if (event) localStorage.setItem(key, JSON.stringify({ theme: event.theme, start: event.start, end: event.end }));
-      else localStorage.removeItem(key);
-    } catch (e) { /* 私密瀏覽 */ }
-    apply(preview || event?.theme);
-    const poster = document.querySelector('.event-poster-image');
-    if (poster) {
-      poster.hidden = !event?.poster;
-      if (event?.poster) {
-        poster.alt = event.name;
-        poster.src = NTC.asset(event.poster);
-      } else {
-        poster.removeAttribute('src');
-        poster.alt = '';
-      }
-    }
-    let ribbon = document.querySelector('.event-ribbon');
-    if (!event && !preview) { ribbon?.remove(); return; }
-    if (!ribbon) {
-      ribbon = document.createElement('aside');
-      ribbon.className = 'event-ribbon';
-      ribbon.setAttribute('aria-label', '節慶活動');
-      document.body.prepend(ribbon);
-    }
-    ribbon.replaceChildren();
-    const part = (tag, text) => {
-      const el = document.createElement(tag);
-      el.textContent = text;
-      ribbon.append(el);
-    };
-    if (preview) part('strong', names[preview] + '主題預覽');
-    if (!event) return;
-    // 只換主題、沒有任何商品打折的活動：只寫活動名稱，不寫「優惠」
-    const discounted = !!event.pct || (products || []).some(p => p.listPrice != null) || settings.canele?.assortedListPrice != null;
-    part('strong', event.pct || !discounted ? event.name : event.name + '限定優惠');
-    if (event.note) part('span', event.note);
-    if (event.pct) {
-      // 公開目錄沒有 scope，以實際回傳的商品與綜合禮盒原價判斷。
-      const eligible = products.filter(p => p.category !== 'topup' && p.active !== false);
-      const assorted = settings.canele;
-      const usesPercent = (price, listPrice) => listPrice != null && price === Math.max(1, Math.round(listPrice * event.pct / 100));
-      const all = event.scope !== 'some' && eligible.length > 0 && eligible.every(p => usesPercent(p.price, p.listPrice))
-        && (!eligible.some(p => p.category === 'canele') || assorted?.assortedPrice == null || usesPercent(assorted.assortedPrice, assorted.assortedListPrice));
-      part('b', (all ? '全館 ' : '指定商品 ') + NTC.discountText(event.pct));
-    }
-    part('span', '活動至 ' + event.end.slice(5).replace('-', '/'));
-  }
-  window.NTCEventTheme = { names, today, previewTheme, render, storefront };
+  window.NTCEventTheme = { names, motifs, defaults, today, previewTheme, storefront, pageLink, designOf, icon, artwork, ribbonLabel, render, categoryPosters, savedEvents };
 })();

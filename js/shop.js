@@ -236,7 +236,9 @@
     // what the shop sells follows the live catalog: every cookie group with something on sale, then the product lines the owner opened herself (admin → 商品 → ＋ 新增分類)
     NTC.catalog().then((c) => {
       const box = el.querySelector('#menu-shop'); if (!box) return; // 11-23 j: the shop's own list, in her order, hidden ones left out
-      box.innerHTML = NTC.shopTiles(c.settings, c.products).filter(NTC.tileShown).map((t) => [t.href, esc(NTC.tileLabel(t))]).map(row).join('');
+      const entries = NTC.shopTiles(c.settings, c.products).filter(NTC.tileShown).map(t => [t.href, esc(NTC.tileLabel(t))]);
+      if (c.settings.event) entries.unshift(['event.html', esc(c.settings.event.name) + '・節慶活動']);
+      box.innerHTML = entries.map(row).join('');
     }).catch(() => {});
     return el;
   };

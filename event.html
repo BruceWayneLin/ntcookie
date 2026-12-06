@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<script src="js/event-theme.js?v=1207b"></script>
+<link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
+<script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#faf4ed">
+<link rel="icon" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/app.css?v=1125b">
+<link rel="stylesheet" href="css/storefront.css?v=six">
+<title>節慶活動｜N.T Cookie × N.T Canelé</title>
+<meta name="description" content="N.T Cookie × N.T Canelé 節慶活動">
+<link rel="stylesheet" href="css/product-grid.css?v=1206d">
+<link rel="stylesheet" href="css/themes.css?v=1207b">
+</head>
+<body class="storefront">
+<header class="store-header">
+  <a class="store-back" href="shop.html"><span aria-hidden="true"></span>商店</a>
+  <p class="store-brand" lang="en">N.T Cookie</p>
+  <a class="store-orders" href="orders.html">我的訂單</a>
+</header>
+<main class="store-main event-page" aria-busy="true">
+  <header class="event-heading">
+    <p id="event-kicker">節慶活動</p><h1 id="event-title">載入中…</h1>
+    <p class="season-date" hidden></p><p id="event-note" hidden></p>
+  </header>
+  <section aria-label="活動海報" id="event-posters" hidden></section>
+  <section id="event-products" hidden><h2>活動商品</h2><ul class="cat-grid"></ul></section>
+  <a class="nt-back" href="shop.html"><i aria-hidden="true"></i>逛線上商店</a>
+</main>
+<script src="js/config.js?v=1207b"></script>
+<script src="js/app.js?v=1207a"></script>
+<script>
+  NTC.catalog().then(({ settings, products }) => {
+    const ev = settings.event;
+    const title = document.querySelector('#event-title');
+    title.textContent = ev?.name || '目前沒有進行中的活動';
+    if (!ev) return;
+    document.title = ev.name + '｜N.T Cookie × N.T Canelé';
+    const design = NTCEventTheme.designOf(ev);
+    if (design.ribbon && design.ribbonText) document.querySelector('#event-kicker').textContent = design.ribbonText;
+    const art = NTCEventTheme.artwork(ev);
+    art.classList.add('event-composition');
+    document.querySelector('.event-heading').prepend(art);
+    const date = document.querySelector('.season-date');
+    date.textContent = ev.start.replaceAll('-', '/') + ' – ' + ev.end.replaceAll('-', '/');
+    date.hidden = false;
+    const note = document.querySelector('#event-note');
+    note.textContent = ev.note || '';
+    note.hidden = !ev.note;
+    const e = NTC.esc;
+    if (design.posterSpots.includes('page') && design.posters.length) {
+      const gallery = document.querySelector('#event-posters');
+      gallery.hidden = false;
+      gallery.innerHTML = design.posters.map((p, i) => {
+        const img = `<img src="${e(NTC.asset(p.image))}" alt="${e(p.title || ev.name + '海報 ' + (i + 1))}" loading="lazy">`;
+        return `<figure>${p.link ? `<a href="${e(p.link)}">${img}</a>` : img}${p.title ? `<figcaption>${e(p.title)}</figcaption>` : ''}</figure>`;
+      }).join('');
+    }
+    const rows = products.filter(p => p.active !== false && p.category !== 'topup' && p.listPrice != null).map(p => {
+      const href = p.category === 'cookie' ? 'cookies.html?s=' + encodeURIComponent(p.series)
+        : p.category === 'meringue' ? (p.unit === '包' ? 'meringue-bags.html' : 'meringue.html')
+        : p.category === 'canele' ? 'canele.html' : 'category.html?c=' + encodeURIComponent(p.category);
+      return { ...p, href };
+    });
+    const assorted = settings.canele;
+    if (assorted?.assortedListPrice != null) rows.push({ name: '綜合口味可麗露禮盒', price: assorted.assortedPrice, listPrice: assorted.assortedListPrice, href: 'canele.html', unit: '盒' });
+    if (rows.length) {
+      document.querySelector('#event-products').hidden = false;
+      document.querySelector('.cat-grid').innerHTML = rows.map(p => `<li><a class="cat-card" href="${e(p.href)}">
+        ${p.photo || p.card ? `<span class="cat-ph"><img src="${e(NTC.asset(p.photo || p.card))}" alt="" loading="lazy"></span>` : ''}
+        <span class="cat-nm">${e(p.name)}${p.soldOut ? '（售完）' : ''}</span>
+        <span class="cat-pr">${NTC.priceHtml(p.price, p.listPrice)} ${p.unit ? `<small>／${e(p.unit)}</small>` : ''}</span></a></li>`).join('');
+    }
+  }).catch(() => { document.querySelector('#event-title').textContent = '活動載入失敗，請重新整理'; })
+    .finally(() => document.querySelector('.event-page').setAttribute('aria-busy', 'false'));
+</script>
+</body>
+</html>
