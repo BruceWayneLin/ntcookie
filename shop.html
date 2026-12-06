@@ -124,7 +124,7 @@
     const lines = t.name ? [t.name, ...(t.sub || [])] : null; let li;
     if (t.banner) { // her own banner: the whole picture is the tile (the name is written on it)
       li = document.createElement('li');
-      li.innerHTML = `<a href="${e(t.href)}"><img src="${e(NTC.asset(t.banner))}" alt="" style="object-fit:cover"><h2 class="sr-only">${e(lines ? lines.join(' ') : '')}</h2></a>`;
+      li.innerHTML = `<a href="${e(t.href)}"><img src="${e(NTC.asset(t.banner))}" alt="" style="${/^assets\/events\//.test(t.banner) ? 'object-fit:contain;background:#fbf3ea' : 'object-fit:cover'}"><h2 class="sr-only">${e(lines ? lines.join(' ') : '')}</h2></a>`;
     } else if (house[t.key]) {
       li = house[t.key].cloneNode(true); const a = li.querySelector('a'); const img = a.querySelector('img');
       img.outerHTML = NTC.shopTileArt(t.key, img.outerHTML, lines);

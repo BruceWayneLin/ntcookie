@@ -205,10 +205,12 @@ const checkEvents = (list) => { for (const e of list) {
 // 今天（台灣日期）正在進行的活動，沒有就 null
 const activeEvent = (s, today = twDate()) => cleanEvents(s?.events).find((e) => e.enabled && e.start && e.end && e.start <= today && today <= e.end) || null;
 // 這個分類／商品在活動裡有沒有打折（補差額永遠不打折）
-const eventCovers = (ev, category, productId) => !!(ev && category !== 'topup' && ((productId && ev.prices[productId]) || (ev.pct && (ev.scope === 'all' || ev.cats.includes(category) || (productId && ev.productIds.includes(productId))))));
-const eventPrice = (price, ev, productId) => (productId && ev.prices[productId]) || Math.max(1, Math.round(int(price) * ev.pct / 100));
+// 指定商品活動價只在比原價低的時候算數（店主後來把原價調得比活動價低，就不用活動價，免得變成「漲價」）
+const fixedOf = (ev, productId, price) => (productId && ev.prices[productId] && (price == null || ev.prices[productId] < int(price)) ? ev.prices[productId] : 0);
+const eventCovers = (ev, category, productId, price) => !!(ev && category !== 'topup' && (fixedOf(ev, productId, price) || (ev.pct && (ev.scope === 'all' || ev.cats.includes(category) || (productId && ev.productIds.includes(productId))))));
+const eventPrice = (price, ev, productId) => fixedOf(ev, productId, price) || Math.max(1, Math.round(int(price) * ev.pct / 100));
 // 給客人看的商品：活動期間的價錢已經是折後價，listPrice＝原價（頁面畫刪除線用）
-const eventProduct = (p, ev) => { if (!eventCovers(ev, p.category, p.id)) return p;
+const eventProduct = (p, ev) => { if (!eventCovers(ev, p.category, p.id, p.price)) return p;
   const q = { ...p, listPrice: int(p.price), price: eventPrice(p.price, ev, p.id) };
   if (p.cardPrice != null && p.cardPrice !== '') { q.cardListPrice = int(p.cardPrice); q.cardPrice = eventPrice(p.cardPrice, ev, p.id); }
   return q; };
@@ -488,7 +490,7 @@ function priceOrder(reqItems, products, settings, { admin = false } = {}) {
   if (pieces && pieces < minPieces && !lines.some((l) => l.single)) throw bad(`造型餅乾 ${minPieces} 片起訂（目前 ${pieces} 片），可以跨系列搭配`);
   for (const l of lines) { // 節慶活動打折：記下原價，訂單上看得到
     const cat = l.type === 'canele-assorted' ? 'canele' : byId.get(l.productId)?.category;
-    if (eventCovers(ev, cat, l.productId)) { l.listPrice = l.price; l.price = eventPrice(l.price, ev, l.type === 'canele-assorted' ? null : l.productId); }
+    if (eventCovers(ev, cat, l.type === 'canele-assorted' ? null : l.productId, l.price)) { l.listPrice = l.price; l.price = eventPrice(l.price, ev, l.type === 'canele-assorted' ? null : l.productId); }
     delete l.single; l.subtotal = l.price * l.qty; }
   const subtotal = lines.reduce((a, l) => a + l.subtotal, 0);
   const deliveryLines = lines.filter((l) => l.temp !== 'none');
@@ -2142,6 +2144,10 @@ async function route(event) {
       // 節慶活動（12-06）：整份活動清單一次存（順序＝同一天重疊時的優先順序）
       if (method === 'PUT' && seg[1] === 'events' && !seg[2]) {
         const events = checkEvents(cleanEvents(parseBody(event).events));
+        const byId = new Map((await listProducts()).map((p) => [p.id, p]));
+        for (const e of events) for (const [id, v] of Object.entries(e.prices)) { const p = byId.get(id);
+          if (!p) throw bad(`「${e.name}」的活動價商品已經不存在，請移除`);
+          if (v >= int(p.price)) throw bad(`「${e.name}」：「${p.name}」的活動價 ${v} 要比原價 ${int(p.price)} 低`); }
         const next = { ...settings, events, pk: 'SETTINGS', sk: 'main' };
         await put(next);
         return json(200, { settings: adminView(next), active: activeEvent(next)?.id || null });

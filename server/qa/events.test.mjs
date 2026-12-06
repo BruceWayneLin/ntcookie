@@ -19,6 +19,7 @@ const before = (await db.send(new GetCommand({ TableName, Key: { pk: 'SETTINGS',
 const saved = before?.events;
 try {
   await api('PUT', '/admin/settings', { pauseOrders: false, testMode: false, payments: { linepay: false, ecpay: false, transfer: true }, bank: { name: 'QA', code: '999', account: '111', holder: 'QA' } }, ADMIN);
+  await api('PUT', '/admin/events', { events: [] }, ADMIN); // start with no events (restored at the end)
   let c = await api('GET', '/catalog');
   const prods = c.json.products; const mer = prods.find((p) => p.category === 'meringue' && !p.soldOut); const can = prods.find((p) => p.category === 'canele' && !p.soldOut);
   ok('QA catalog has a meringue and a canelé to test with', mer && can, prods.map((p) => p.id));
@@ -72,6 +73,11 @@ try {
   ok('order charges the fixed event price', of?.lines[0].price === base.can - 70 && of.lines[0].listPrice === base.can && of.event?.id === 'xmas', of);
   r = await api('PUT', '/admin/events', { events: [{ id: 'z', name: '空', enabled: true, start: ymd(0), end: ymd(0), pct: 0, scope: 'some' }] }, ADMIN);
   ok('some-scope with no 折數 and no 活動價 → 400', r.status === 400, r);
+
+  r = await api('PUT', '/admin/events', { events: [{ id: 'xmas', name: '聖誕節', enabled: true, start: ymd(0), end: ymd(1), scope: 'some', prices: { [can.id]: base.can } }] }, ADMIN);
+  ok('fixed price not below list price → 400', r.status === 400 && /要比原價/.test(r.json.error), r);
+  r = await api('PUT', '/admin/events', { events: [{ id: 'xmas', name: '聖誕節', enabled: true, start: ymd(0), end: ymd(1), scope: 'some', prices: { 'no-such-product': 5 } }] }, ADMIN);
+  ok('fixed price for a missing product → 400', r.status === 400 && /不存在/.test(r.json.error), r);
 
   // off or out of range → nothing
   r = await api('PUT', '/admin/events', { events: [{ id: 'mom', name: '母親節', theme: 'mothers-day', enabled: false, start: ymd(0), end: ymd(0), pct: 85 }, { id: 'later', name: '父親節', theme: 'fathers-day', enabled: true, start: ymd(2), end: ymd(4), pct: 80 }] }, ADMIN);
