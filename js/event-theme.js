@@ -44,11 +44,10 @@
   }
   function artwork(ev, wideMoustache = false) {
     const d = designOf(ev);
-    // Re-checking a decoration appends its id. Father's Day keeps its
-    // signature illustration in the large slot regardless of checkbox order.
-    const whiskers = d.decorations.indexOf('moustache');
-    if (ev.theme === 'fathers-day' && whiskers > 0) {
-      d.decorations.unshift(...d.decorations.splice(whiskers, 1));
+    // Re-checking a decoration appends its id. Keep the theme's signature first.
+    const signature = d.decorations.indexOf(defaults[ev.theme]?.[0]);
+    if (signature > 0) {
+      d.decorations.unshift(...d.decorations.splice(signature, 1));
     }
     const layer = document.createElement('div');
     layer.className = 'holiday-art';
@@ -61,15 +60,37 @@
         : icon(id);
       return '<i class="holiday-motif" data-motif="' + id + '" style="--n:' + i + '">' + drawing + '</i>';
     }).join('');
-    const falling = d.decorations.filter(id => ['snow', 'petals', 'confetti', 'stars'].includes(id));
-    if (falling.length) {
-      for (let i = 0; i < (d.intensity === 'light' ? 4 : 10); i++) {
-        const fleck = document.createElement('i');
-        fleck.className = 'holiday-fleck';
-        fleck.style.setProperty('--n', i);
-        fleck.innerHTML = icon(falling[i % falling.length]);
-        layer.append(fleck);
-      }
+    if (!storefront && d.decorations.length) layer.append(weather(ev.theme, d));
+    return layer;
+  }
+  // Each effect follows an enabled decoration. Other custom selections get
+  // a quiet accent-coloured glow, and an empty selection creates no weather.
+  const particles = {
+    christmas: ['snow', 'snow'], valentine: ['hearts', 'hearts'], 'white-day': ['candy', 'glint'],
+    'mothers-day': ['petals', 'petals'], 'lunar-new-year': ['lanterns', 'lantern-glow'],
+    'dragon-boat': ['zongzi', 'leaf'], 'fathers-day': ['moustache', 'glint'],
+    'mid-autumn': ['stars', 'stars'], halloween: ['pumpkins', 'ember'],
+    'new-year': ['fireworks', 'stars'], anniversary: ['confetti', 'confetti'], sale: ['ribbon', 'confetti'],
+  };
+  function weather(theme, design) {
+    const [motif, effect] = particles[theme] || particles.sale;
+    const glyphs = ['snow', 'petals', 'hearts', 'stars', 'confetti'];
+    const kind = design.decorations.includes(motif) ? effect : design.decorations.find(id => glyphs.includes(id)) || 'glow';
+    const layer = document.createElement('div');
+    layer.className = 'holiday-art holiday-weather';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.dataset.particle = kind;
+    layer.dataset.intensity = design.intensity;
+    for (let i = 0; i < (design.intensity === 'light' ? 7 : 15); i++) {
+      const particle = document.createElement('i');
+      particle.className = 'holiday-fleck';
+      particle.style.setProperty('--x', (3 + (i * 37) % 94) + '%');
+      const period = 12 + i % 7;
+      particle.style.setProperty('--size', (6 + i % 6) + 'px');
+      particle.style.setProperty('--period', period + 's');
+      particle.style.animationDelay = -(.09 + (i * .379) % .9) * period + 's';
+      if (glyphs.includes(kind)) particle.innerHTML = icon(kind);
+      layer.append(particle);
     }
     return layer;
   }
@@ -121,8 +142,15 @@
             entry.style.setProperty('--intro-width', width + 'px');
             const height = kicker.getBoundingClientRect().bottom - intro.top + 2;
             entry.style.setProperty('--intro-height', height + 'px');
-            set('kicker-end-space', Math.max(0, frame.right - text.getBoundingClientRect().right - 5));
-            set('kicker-height', height);
+            // A two-line brand leaves a shallow but wide seam above the
+            // kicker. Use it when the side of the kicker cannot fit the tie.
+            const side = frame.right - text.getBoundingClientRect().right - rule - gap - 4;
+            const seam = side < 140;
+            const top = seam ? label.bottom - frame.top + 1 : frame.height;
+            set('kicker-art-top', top);
+            set('kicker-art-right', seam ? frame.width - end : 2);
+            set('kicker-end-space', seam ? Math.min(168, end - Math.max(start, intro.left - frame.left + width + 2)) : side);
+            set('kicker-height', seam ? Math.max(0, kicker.getBoundingClientRect().top - frame.top - top - 1) : height);
           }
         }
         if (host !== entry.parentElement) host.append(entry);
@@ -153,60 +181,157 @@
       stopWatchingScroll = () => window.removeEventListener('scroll', scrolled);
     }
   }
-  // A fixed checkout bar can cross a divider as the customer scrolls or
-  // changes quantities. Show the band again as soon as it clears checkout.
-  function watchCart(band, bar) {
-    const fit = () => {
-      const a = band.getBoundingClientRect();
-      const b = bar.getBoundingClientRect();
-      const covered = a.height > 0 && b.height > 0 && a.bottom > b.top && a.top < b.bottom
-        && a.right > b.left && a.left < b.right && getComputedStyle(bar).visibility === 'visible';
-      band.classList.toggle('holiday-under-cart', covered);
-    };
-    const resize = new ResizeObserver(fit);
-    [bar, band, document.body].forEach(el => resize.observe(el));
-    fit();
-    window.addEventListener('scroll', fit, { passive: true });
-    window.addEventListener('resize', fit);
-    bar.addEventListener('transitionend', fit);
-    return () => {
-      resize.disconnect();
-      window.removeEventListener('scroll', fit);
-      window.removeEventListener('resize', fit);
-      bar.removeEventListener('transitionend', fit);
-    };
+  // Narrow photo-led pages have no outer gutter. Coordinates are fractions
+  // of the original, uncropped house artwork (left, top, right, bottom).
+  // Uploaded banners never inherit a house illustration's clear areas.
+  const photoZones = [
+    ['.home img[src="assets/v2/03-homepage/home-hero.webp"]:not([data-edit-own])', [
+      [.14, .71, .495, .99], [.015, .012, .52, .20], [.006, .02, .075, .39],
+    ]],
+    // If the owner replaces the opening photo, the original ingredients
+    // banner also has two empty paper corners above its printed headline.
+    ['.home:not(:has(img[src="assets/v2/03-homepage/home-hero.webp"]:not([data-edit-own]))) img[src="assets/v2/03-homepage/home-ingredients.webp"]:not([data-edit-own])', [
+      [.012, .011, .29, .205], [.715, .011, .989, .205], [.008, .006, .397, .075],
+    ]],
+    ['.cm-head:not(.own):not(:has(img))', [
+      [.16, .025, .244, .49], [.76, .025, .855, .49], [.19, .38, .81, .50],
+      [.009, .49, .125, .985], [.878, .49, .992, .985],
+    ]],
+    ['.meringue-art:not(.own):has(> img[src="assets/v2/02-meringue/jar-and-bag-banner.jpg"])', [
+      [.008, .018, .227, .222], [.085, .829, .449, .96],
+    ]],
+    ['.ckd-head', [[.29, .911, .709, .997]]],
+  ];
+  // Subtract an obstruction from each candidate background rectangle. Keep
+  // horizontal and vertical alternatives so a wide moustache can use a seam.
+  function clearOf(zones, obstacle) {
+    const { left, top, right, bottom } = obstacle;
+    return zones.flatMap(z => {
+      if (left >= z.right || right <= z.left || top >= z.bottom || bottom <= z.top) return [z];
+      const parts = [];
+      if (left > z.left) parts.push({ ...z, right: left });
+      if (right < z.right) parts.push({ ...z, left: right });
+      if (top > z.top) parts.push({ ...z, bottom: top });
+      if (bottom < z.bottom) parts.push({ ...z, top: bottom });
+      return parts;
+    });
   }
-  // These pages open with a full-bleed photograph, sometimes supplied by the
-  // owner. Anchor the mobile artwork to a sibling outside that photograph.
-  function photoPageDivider(host) {
-    const band = document.createElement('div');
-    band.className = 'holiday-divider';
-    band.dataset.seasonLayer = '';
-    if (host.matches('.home')) {
-      const gap = host.querySelector('.home-search + .gap');
-      const place = () => {
-        const target = gap.getBoundingClientRect().height >= 24 ? gap : host;
-        if (band.parentElement !== target) target.append(band);
-      };
-      place();
-      placementObserver = new ResizeObserver(place);
-      placementObserver.observe(gap);
-    } else if (host.closest('.cm')) {
-      const grid = document.querySelector('.cm-grid');
-      const place = () => {
-        const spareCell = grid.lastElementChild?.matches('.cm-card:nth-child(odd)');
-        const target = spareCell ? grid.parentElement : host;
-        if (band.parentElement !== target) target.append(band);
-      };
-      place();
-      placementObserver = new MutationObserver(place);
-      placementObserver.observe(grid, { childList: true });
-    } else {
-      host.append(band);
+  function photoPockets() {
+    const pockets = [];
+    const documentBox = r => ({ left: r.left, right: r.right, top: r.top + scrollY, bottom: r.bottom + scrollY });
+    const add = (el, fractions, obstacles = []) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || r.top + scrollY >= innerHeight || r.bottom + scrollY <= 0) return;
+      for (const [left, top, right, bottom] of fractions) {
+        const bounds = {
+          left: r.left + left * r.width, right: r.left + right * r.width,
+          top: Math.max(0, scrollY + r.top + top * r.height),
+          bottom: Math.min(innerHeight, scrollY + r.top + bottom * r.height),
+        };
+        pockets.push(...obstacles.reduce(clearOf, [bounds]));
+      }
+    };
+    for (const [selector, rects] of photoZones) {
+      const el = document.querySelector(selector);
+      if (el) add(el, rects);
     }
+    const plain = '.home .gap, .cm-strip, .cm-grid, .product-footer, .ckd-banner .tx, .ckd-minimum-rule, .ckd-grid, .ck-pill, .ck-empty, main.ck .panel:first-child, #topup-status, .meringue-toolbar';
+    for (const el of document.querySelectorAll(plain)) {
+      const obstacles = [];
+      const avoid = node => {
+        const r = node.getBoundingClientRect();
+        if (r.width && r.height) obstacles.push(documentBox(r));
+      };
+      // Each card is protected as a unit, including its photo and controls.
+      if (el.matches('.cm-grid, .ckd-grid')) {
+        for (const card of el.children) avoid(card);
+      } else {
+        el.querySelectorAll('a,button,h1,h2,h3,img,input,select,textarea,label,.hr,.sp').forEach(avoid);
+        const range = document.createRange();
+        const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        while (text.nextNode()) {
+          if (!text.currentNode.textContent.trim()) continue;
+          range.selectNodeContents(text.currentNode);
+          obstacles.push(...Array.from(range.getClientRects(), documentBox));
+        }
+        // The source image extends above its clipped wrapper on the jar page.
+        if (el.matches('.meringue-toolbar')) avoid(el.nextElementSibling.querySelector('img'));
+      }
+      add(el, [[0,0,1,1]], obstacles);
+    }
+    const search = document.querySelector('.home-search');
+    if (search) {
+      // Even a fully custom home has plain background to the left of the
+      // search glyph. Keep the input, placeholder and button unobstructed.
+      const form = search.getBoundingClientRect();
+      pockets.push({ left: search.parentElement.getBoundingClientRect().left, right: search.querySelector('svg').getBoundingClientRect().left,
+        top: form.top + scrollY, bottom: form.bottom + scrollY });
+    }
+    const bars = document.querySelectorAll('.cm-bar, .ckd-bar, .cartbar');
+    return [...bars].reduce((zones, bar) => clearOf(zones, bar.getBoundingClientRect()), pockets);
+  }
+  function fitPhotoPage(host, art, entry) {
+    const large = art.firstElementChild?.dataset.motif === 'moustache';
+    const narrow = matchMedia('(max-width: 960px)');
+    const place = (pockets, el, minWidth, width, height) => {
+      let best, bestScore = 0;
+      for (const zone of pockets) {
+        const w = Math.min(width, zone.right - zone.left - 2);
+        const h = Math.min(height, zone.bottom - zone.top - 2);
+        const score = w >= minWidth && h > 0 ? (w / width) * (h / height) : 0;
+        if (score > bestScore) {
+          const x = (zone.left + zone.right - w) / 2;
+          const y = (zone.top + zone.bottom - h) / 2;
+          best = { left: x, top: y, right: x + w, bottom: y + h };
+          bestScore = score;
+        }
+        if (score === 1) break;
+      }
+      el.hidden = !best;
+      if (!best) return pockets;
+      Object.assign(el.style, { left: best.left + 'px', top: best.top + 'px',
+        width: (best.right - best.left) + 'px', height: (best.bottom - best.top) + 'px' });
+      return clearOf(pockets, best);
+    };
     const bar = document.querySelector('.cm-bar, .ckd-bar, .cartbar');
-    if (bar) stopWatchingScroll = watchCart(band, bar);
-    return band;
+    let frame;
+    const fit = () => {
+      frame = 0;
+      if (!narrow.matches) return;
+      let pockets = photoPockets();
+      if (art.childElementCount) {
+        const extras = art.childElementCount - 1;
+        pockets = place(pockets, art, large ? 124 : 20, (large ? 132 : 42) + Math.min(3, extras) * 16, 42);
+      }
+      if (entry) place(pockets, entry, entry.childElementCount > 1 ? 59 : 36, entry.childElementCount > 1 ? 96 : 65, 40);
+      onScroll();
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(fit); };
+    const onScroll = () => {
+      const blocked = bar?.getBoundingClientRect();
+      for (const el of [art, entry].filter(Boolean)) {
+        const r = el.getBoundingClientRect();
+        el.style.visibility = blocked?.height && r.bottom > blocked.top && r.top < blocked.bottom ? 'hidden' : '';
+      }
+    };
+    const observer = new MutationObserver(schedule);
+    observer.observe(host, { subtree: true, childList: true, characterData: true, attributes: true,
+      attributeFilter: ['class','hidden','src','data-edit-own','open','style'] });
+    const resize = new ResizeObserver(schedule);
+    resize.observe(host);
+    if (bar) resize.observe(bar);
+    document.addEventListener('load', schedule, true);
+    window.addEventListener('resize', schedule);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    fit();
+    return () => {
+      observer.disconnect();
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+      document.removeEventListener('load', schedule, true);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', onScroll);
+    };
   }
   function render({ settings }) {
     if (!storefront) return;
@@ -233,17 +358,23 @@
     art.classList.add('holiday-edges');
     append(document.body, art);
 
-    const photoPage = document.querySelector('.home, .product-footer, main.ckd, .ckd-body > main.ck');
-    const header = !document.querySelector('.event-page') && document.querySelector('.store-header, .topbar');
+    if (design.decorations.length) append(document.body, weather(ev.theme, design));
+    const photoPage = document.querySelector('.home, main.cm, main.dz, main.bags-page, main.ckd, .ckd-body > main.ck');
+    const header = document.querySelector('.store-header, .topbar');
     const thumb = photoPage?.matches('.home') && design.posterSpots.includes('home') && design.posters[0];
     if ((photoPage || header) && (design.decorations.length || design.ribbon || thumb)) {
-      const host = photoPage ? photoPageDivider(photoPage) : header;
+      const host = photoPage ? document.createElement('div') : header;
+      if (photoPage) {
+        host.className = 'holiday-photo';
+        append(document.body, host);
+      }
       if (header) header.classList.add('holiday-anchor');
       const stamp = artwork(ev, true);
-      stamp.classList.add(photoPage ? 'holiday-divider-art' : 'holiday-header-art');
+      stamp.classList.add(photoPage ? 'holiday-photo-art' : 'holiday-header-art');
       append(host, stamp);
-      if (design.ribbon || thumb) {
-        const entry = document.createElement('div');
+      let entry;
+      if ((design.ribbon || thumb) && !document.querySelector('.event-page')) {
+        entry = document.createElement('div');
         entry.className = 'holiday-entry holiday-narrow';
         if (thumb) {
           const photoLink = document.createElement('a');
@@ -276,7 +407,8 @@
         append(host, entry);
       }
       const title = header?.querySelector('.store-brand, :scope.topbar > h1');
-      if (title) fitHeader(header, title, design.decorations.includes('moustache'));
+      if (photoPage) stopWatchingScroll = fitPhotoPage(photoPage, stamp, entry);
+      if (title) fitHeader(header, title, stamp.firstElementChild?.dataset.motif === 'moustache');
     }
     // 包含上傳到 /img/ 的海報；後續才開啟的商品視窗也沿用同一張原圖。
     if (design.posters.length) {
