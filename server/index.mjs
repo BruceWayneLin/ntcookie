@@ -192,21 +192,25 @@ const cleanEvents = (list) => { const ids = new Set(); return (Array.isArray(lis
     cats: scope === 'some' ? [...new Set((Array.isArray(e?.cats) ? e.cats : []).map((c) => str(c, 20)).filter(Boolean))].slice(0, 40) : [],
     productIds: scope === 'some' ? [...new Set((Array.isArray(e?.productIds) ? e.productIds : []).map((c) => str(c, 40)).filter(Boolean))].slice(0, 300) : [],
     note: str(e?.note, 60), banners: cleanBanners(e?.banners),
+    poster: typeof e?.poster === 'string' && e.poster.length <= 300 && IMG_URL.test(e.poster) ? e.poster : '', // 活動海報（整張照原圖顯示，不裁切）
+    prices: Object.fromEntries(Object.entries(e?.prices && typeof e.prices === 'object' && !Array.isArray(e.prices) ? e.prices : {})
+      .map(([k, v]) => [str(k, 40), int(v)]).filter(([k, v]) => k && v > 0 && v <= 999999).slice(0, 300)), // 指定商品的活動價（例：850 → 780），比折數優先
   }; }).filter((e) => e.id && e.name && !ids.has(e.id) && ids.add(e.id)); };
 const checkEvents = (list) => { for (const e of list) {
   if (!e.start || !e.end) throw bad(`「${e.name}」請填活動期間`);
   if (e.end < e.start) throw bad(`「${e.name}」結束日不能早於開始日`);
   if (e.scope === 'some' && e.pct && !e.cats.length && !e.productIds.length) throw bad(`「${e.name}」請選要打折的分類或商品`);
+  if (!e.pct && !Object.keys(e.prices).length && e.scope === 'some') throw bad(`「${e.name}」請填折數或活動價`);
 } return list; };
 // 今天（台灣日期）正在進行的活動，沒有就 null
 const activeEvent = (s, today = twDate()) => cleanEvents(s?.events).find((e) => e.enabled && e.start && e.end && e.start <= today && today <= e.end) || null;
 // 這個分類／商品在活動裡有沒有打折（補差額永遠不打折）
-const eventCovers = (ev, category, productId) => !!(ev && ev.pct && category !== 'topup' && (ev.scope === 'all' || ev.cats.includes(category) || (productId && ev.productIds.includes(productId))));
-const eventPrice = (price, ev) => Math.max(1, Math.round(int(price) * ev.pct / 100));
+const eventCovers = (ev, category, productId) => !!(ev && category !== 'topup' && ((productId && ev.prices[productId]) || (ev.pct && (ev.scope === 'all' || ev.cats.includes(category) || (productId && ev.productIds.includes(productId))))));
+const eventPrice = (price, ev, productId) => (productId && ev.prices[productId]) || Math.max(1, Math.round(int(price) * ev.pct / 100));
 // 給客人看的商品：活動期間的價錢已經是折後價，listPrice＝原價（頁面畫刪除線用）
 const eventProduct = (p, ev) => { if (!eventCovers(ev, p.category, p.id)) return p;
-  const q = { ...p, listPrice: int(p.price), price: eventPrice(p.price, ev) };
-  if (p.cardPrice != null && p.cardPrice !== '') { q.cardListPrice = int(p.cardPrice); q.cardPrice = eventPrice(p.cardPrice, ev); }
+  const q = { ...p, listPrice: int(p.price), price: eventPrice(p.price, ev, p.id) };
+  if (p.cardPrice != null && p.cardPrice !== '') { q.cardListPrice = int(p.cardPrice); q.cardPrice = eventPrice(p.cardPrice, ev, p.id); }
   return q; };
 // 商店頁的每一格分類（11-23 j）：店主排的順序、隱藏、內建分類的名稱、名稱下面的小字。key＝canele、meringue、custom、g-<造型餅乾分類 id>、c-<其他商品分類 id>
 const TILE_KEY = /^(canele|meringue|custom|g-[a-z0-9-]{1,20}|c-[a-z0-9-]{1,20})$/;
@@ -294,7 +298,7 @@ function publicSettings(s, admin = false, products = null) {
     categories: catsOf(s), // 店主自己開的商品分類
     packs: cleanPacks(s.packs), // 馬林糖兩種包裝在頁面上的名稱
     banners: { ...cleanBanners(s.banners), ...(ev ? ev.banners : {}) }, // 商店頁的橫幅（店主換過的那幾張；活動期間換成活動橫幅）
-    event: ev ? { id: ev.id, name: ev.name, theme: ev.theme, pct: ev.pct, start: ev.start, end: ev.end, note: ev.note } : null, // 正在進行的節慶活動：網站主題、折扣
+    event: ev ? { id: ev.id, name: ev.name, theme: ev.theme, pct: ev.pct, start: ev.start, end: ev.end, note: ev.note, poster: ev.poster || '' } : null, // 正在進行的節慶活動：網站主題、折扣
     tiles: cleanTiles(s.tiles), // 商店頁每一格分類的順序、隱藏、名稱（11-23 j）
     site: Object.fromEntries(Object.entries(cleanSite(s.site)).map(([k, x]) => [k, x.v])), // 店主在網頁上改過的字、圖、連結（11-23 k）
     preview: admin ? { closed: !!s.pauseOrders, testMode: !!s.testMode } : undefined, // 店家登入時：客人實際看到的狀態
@@ -484,7 +488,7 @@ function priceOrder(reqItems, products, settings, { admin = false } = {}) {
   if (pieces && pieces < minPieces && !lines.some((l) => l.single)) throw bad(`造型餅乾 ${minPieces} 片起訂（目前 ${pieces} 片），可以跨系列搭配`);
   for (const l of lines) { // 節慶活動打折：記下原價，訂單上看得到
     const cat = l.type === 'canele-assorted' ? 'canele' : byId.get(l.productId)?.category;
-    if (eventCovers(ev, cat, l.productId)) { l.listPrice = l.price; l.price = eventPrice(l.price, ev); }
+    if (eventCovers(ev, cat, l.productId)) { l.listPrice = l.price; l.price = eventPrice(l.price, ev, l.type === 'canele-assorted' ? null : l.productId); }
     delete l.single; l.subtotal = l.price * l.qty; }
   const subtotal = lines.reduce((a, l) => a + l.subtotal, 0);
   const deliveryLines = lines.filter((l) => l.temp !== 'none');

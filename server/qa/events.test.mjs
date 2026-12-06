@@ -61,6 +61,18 @@ try {
   c = await api('GET', '/catalog');
   ok('some-scope: canelé 85 折, meringue full price', c.json.products.find((p) => p.id === can.id).price === Math.round(base.can * 0.85) && c.json.products.find((p) => p.id === mer.id).price === base.mer && !c.json.products.find((p) => p.id === mer.id).listPrice, c.json.products.map((p) => [p.id, p.price, p.listPrice]));
 
+  // fixed event price on one product (850 → 780 style) + poster; others untouched
+  r = await api('PUT', '/admin/events', { events: [{ id: 'xmas', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(1), pct: 0, scope: 'some', prices: { [can.id]: base.can - 70 }, poster: 'assets/banner.webp' }] }, ADMIN);
+  c = await api('GET', '/catalog');
+  const cf = c.json.products.find((p) => p.id === can.id);
+  ok('fixed event price wins, list price kept, others full price', r.status === 200 && cf.price === base.can - 70 && cf.listPrice === base.can && c.json.products.find((p) => p.id === mer.id).price === base.mer && c.json.settings.canele.assortedPrice === base.assorted, [r.json?.error, cf]);
+  ok('poster exposed on the event', c.json.settings.event?.poster === 'assets/banner.webp', c.json.settings.event);
+  r = await api('POST', '/orders', { items: [{ type: 'product', productId: can.id, qty: 1 }], date: ymd(12), contact, payment: 'transfer' });
+  const of = (await api('GET', `/orders/${r.json.orderNo}?t=${r.json.token}`)).json.order;
+  ok('order charges the fixed event price', of?.lines[0].price === base.can - 70 && of.lines[0].listPrice === base.can && of.event?.id === 'xmas', of);
+  r = await api('PUT', '/admin/events', { events: [{ id: 'z', name: '空', enabled: true, start: ymd(0), end: ymd(0), pct: 0, scope: 'some' }] }, ADMIN);
+  ok('some-scope with no 折數 and no 活動價 → 400', r.status === 400, r);
+
   // off or out of range → nothing
   r = await api('PUT', '/admin/events', { events: [{ id: 'mom', name: '母親節', theme: 'mothers-day', enabled: false, start: ymd(0), end: ymd(0), pct: 85 }, { id: 'later', name: '父親節', theme: 'fathers-day', enabled: true, start: ymd(2), end: ymd(4), pct: 80 }] }, ADMIN);
   c = await api('GET', '/catalog');
