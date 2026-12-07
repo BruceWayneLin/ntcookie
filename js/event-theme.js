@@ -540,8 +540,8 @@
       const tile = available.find(t => t.banner === p.image || t.cover === p.image)
         || available.find(t => discounted.some(item => t.kind === 'cookie'
           ? series.some(s => s.id === item.series && s.groups?.includes(t.id))
-          : item.category === (t.id || t.key)))
-        || available[0];
+          : item.category === (t.id || t.key)));
+      // 12-07：活動自己的那格被店主隱藏時，就不放海報，不能借用別的分類（之前會蓋在「卡通・收涎」上）
       if (tile) map.set(tile.key, { ...p, link: href });
     }
     return map;

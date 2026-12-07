@@ -140,7 +140,13 @@ html[data-signature] .holiday-card::after {
 }
 @media (max-width: 959px) {
   /* 12-07 老闆：聖誕樹放背景、半透明約 30%、放大點綴就好 → 手機上只留一棵大的淡淡的樹在頁面背景（被內容蓋住的地方就看不到），不再散落小樹 */
-  .paper-scene { inset: auto; right: -8vw; top: 96px; width: 82vw; height: min(78vh, 640px); background-position: right top; background-size: contain; }
+  /* 手機頁面幾乎都是照片，背景大樹只會露出碎片 → 手機改成一棵大的淡淡的樹，放在商店頁標題「每一份精緻，都有堅持」那塊空白的背景（12-07） */
+  .holiday-paper { display: none; }
+  html[data-signature] .store-intro::after {
+    content: ""; position: absolute; z-index: -1; pointer-events: none; inset: -4px -2px -4px auto; width: 44%;
+    background: var(--holiday-ink) right center / contain no-repeat; opacity: var(--ink-opacity);
+  }
+  html[data-event="fathers-day"][data-signature] .store-intro::after { opacity: .18; }
   html[data-signature] .checkout .topbar { background-color: var(--checkout-paper); }
 }
 @media (min-width: 960px) {
