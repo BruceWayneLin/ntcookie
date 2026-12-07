@@ -52,14 +52,6 @@
     note.textContent = ev.note || '';
     note.hidden = !ev.note;
     const e = NTC.esc;
-    if (design.posterSpots.includes('page') && design.posters.length) {
-      const gallery = document.querySelector('#event-posters');
-      gallery.hidden = false;
-      gallery.innerHTML = design.posters.map((p, i) => {
-        const img = `<img src="${e(NTC.asset(p.image))}" alt="${e(p.title || ev.name + '海報 ' + (i + 1))}" loading="lazy">`;
-        return `<figure>${p.link ? `<a href="${e(p.link)}">${img}</a>` : img}${p.title ? `<figcaption>${e(p.title)}</figcaption>` : ''}</figure>`;
-      }).join('');
-    }
     const rows = products.filter(p => p.active !== false && p.category !== 'topup' && p.listPrice != null).map(p => {
       const href = p.category === 'cookie' ? 'cookies.html?s=' + encodeURIComponent(p.series)
         : p.category === 'meringue' ? (p.unit === '包' ? 'meringue-bags.html' : 'meringue.html')
@@ -68,6 +60,18 @@
     });
     const assorted = settings.canele;
     if (assorted?.assortedListPrice != null) rows.push({ name: '綜合口味可麗露禮盒', price: assorted.assortedPrice, listPrice: assorted.assortedListPrice, href: 'canele.html', unit: '盒' });
+    if (design.posterSpots.includes('page') && design.posters.length) {
+      const gallery = document.querySelector('#event-posters');
+      gallery.hidden = false;
+      // 海報沒設連結：活動商品都在同一頁就連到那一頁（例：聖誕限定），不然捲到下面的活動商品（12-07 海報要能點）
+      const hrefs = [...new Set(rows.map(r => r.href))];
+      const fallback = hrefs.length === 1 ? hrefs[0] : rows.length ? '#event-products' : '';
+      gallery.innerHTML = design.posters.map((p, i) => {
+        const img = `<img src="${e(NTC.asset(p.image))}" alt="${e(p.title || ev.name + '海報 ' + (i + 1))}" loading="lazy">`;
+        const href = p.link || fallback;
+        return `<figure>${href ? `<a href="${e(href)}">${img}</a>` : img}${p.title ? `<figcaption>${e(p.title)}</figcaption>` : ''}</figure>`;
+      }).join('');
+    }
     if (rows.length) {
       document.querySelector('#event-products').hidden = false;
       document.querySelector('.cat-grid').innerHTML = rows.map(p => `<li><a class="cat-card" href="${e(p.href)}">
