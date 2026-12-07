@@ -411,7 +411,11 @@
     window.addEventListener('resize', schedule);
     window.addEventListener('scroll', onScroll, { passive: true });
     fit();
+    // 載入時吉祥物還在進場、慣性捲動停下來時不一定有 scroll 事件：每半秒再看一次它底下有沒有字（很輕：16 個點）
+    const dimTimer = mascot ? setInterval(() => { if (!document.hidden) dimMascot(); }, 500) : 0;
+    if (mascot) { mascot.addEventListener('animationend', dimMascot); mascot.addEventListener('load', dimMascot, true); }
     return () => {
+      clearInterval(dimTimer);
       observer.disconnect();
       resize.disconnect();
       cancelAnimationFrame(frame);
