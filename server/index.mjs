@@ -324,7 +324,7 @@ function publicSettings(s, admin = false, products = null) {
     categories: catsOf(s), // 店主自己開的商品分類
     packs: cleanPacks(s.packs), // 馬林糖兩種包裝在頁面上的名稱
     banners: { ...cleanBanners(s.banners), ...(ev ? ev.banners : {}) }, // 商店頁的橫幅（店主換過的那幾張；活動期間換成活動橫幅）
-    event: ev ? { id: ev.id, name: ev.name, theme: ev.theme, pct: ev.pct, start: ev.start, end: ev.end, note: ev.note, freeShipQty: ev.freeShipQty, poster: ev.design.posters[0]?.image || ev.poster || '', design: ev.design } : null, // 正在進行的節慶活動：網站主題、折扣
+    event: ev ? { id: ev.id, name: ev.name, theme: ev.theme, pct: ev.pct, start: ev.start, end: ev.end, note: ev.note, freeShipQty: ev.freeShipQty, scope: ev.scope, cats: ev.cats, productIds: ev.productIds, prices: ev.prices, poster: ev.design.posters[0]?.image || ev.poster || '', design: ev.design } : null, // 正在進行的節慶活動：網站主題、折扣
     tiles: cleanTiles(s.tiles), // 商店頁每一格分類的順序、隱藏、名稱（11-23 j）
     site: Object.fromEntries(Object.entries(cleanSite(s.site)).map(([k, x]) => [k, x.v])), // 店主在網頁上改過的字、圖、連結（11-23 k）
     preview: admin ? { closed: !!s.pauseOrders, testMode: !!s.testMode } : undefined, // 店家登入時：客人實際看到的狀態
