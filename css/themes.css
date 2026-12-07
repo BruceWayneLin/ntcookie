@@ -159,7 +159,6 @@ html[data-signature] .holiday-card::after {
   .paper-details i:nth-child(3)::before { height: 6vh; }
   .paper-details svg { width: 100%; height: auto; fill: none; stroke: #80654d; stroke-width: 1.6; }
 }
-img[data-edit-own], img[src*="/img/"] { object-fit: contain !important; object-position: center !important; }
 .holiday-entry {
   position: absolute; z-index: 31; display: flex; align-items: center; width: max-content; max-width: 16em;
   gap: 3px; padding: 2px 6px; border-radius: 4px 9px 9px 4px; white-space: nowrap;
@@ -189,9 +188,9 @@ img[data-edit-own], img[src*="/img/"] { object-fit: contain !important; object-p
 }
 html[data-event] body:has(dialog[open], .sheet[aria-modal="true"]) :is(.holiday-art, .holiday-entry) { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .holiday-weather { display: none; } .holiday-art .holiday-fleck { animation: none; } }
-/* Preserve the complete poster in every product and collection frame. */
+/* 只有活動海報整張顯示；店主其他上傳的照片照原本的裁切（活動海報的 /img/ 網址由 event-theme.js 逐張加上） */
 img[src*="assets/events/"] { object-fit: contain !important; object-position: center !important; filter: none !important; }
-.bag-card-photo img:is([src*="assets/events/"],[src*="/img/"]) { width: 100%; max-width: 100%; }
+.bag-card-photo img[src*="assets/events/"] { width: 100%; max-width: 100%; }
 .store-collections .event-tile { position: relative; }
 .store-collections .event-tile > .seasonal-poster, .cat-banner > .seasonal-poster {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fbf3ea; border-radius: inherit;
