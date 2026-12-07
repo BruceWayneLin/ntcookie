@@ -283,7 +283,8 @@
     const text = document.createElement('span');
     text.className = 'holiday-copy';
     const title = document.createElement('strong');
-    title.textContent = bannerTitle(ev, poster);
+    // 標題只在「・」或空白後面換行，不會剩一個字掉到下一行（12-07 SE：「盒」自己一行）
+    bannerTitle(ev, poster).split(/(?<=[・·\s])/u).forEach((part, i) => { if (i) title.append(document.createElement('wbr')); title.append(part); });
     if (Array.from(title.textContent).length > 16) card.classList.add('holiday-long-title');
     const detail = document.createElement('span');
     if (poster && offer.product) {

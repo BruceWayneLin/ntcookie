@@ -244,3 +244,5 @@ img[src*="assets/events/"] { object-fit: contain !important; object-position: ce
 
 .hero-poster-target { position: absolute; inset: 0; z-index: 1; }
 .cm-head:has(.hero-poster-target) :is(.cm-hot, .cm-cart) { z-index: 2; }
+
+.holiday-copy strong { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; } /* 中文標題在「・」換行，太長才硬斷 */
