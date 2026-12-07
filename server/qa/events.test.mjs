@@ -116,7 +116,7 @@ try {
   let so = await shipOrder([{ type: 'product', productId: can.id, qty: 5 }]);
   ok('5 event boxes → normal shipping', so.shipping?.fee > 0 && !so.shipping.eventFree, so.shipping);
   so = await shipOrder([{ type: 'product', productId: can.id, qty: 6 }, { type: 'product', productId: mer.id, qty: 1 }]);
-  ok('6 event boxes → whole order ships free, eventFree recorded', so.shipping?.fee === 0 && so.shipping.eventFree?.qty === 6 && so.total === so.subtotal, so.shipping);
+  ok('6 event boxes + meringue → frozen parcel free, meringue still pays', so.shipping.eventFree?.qty === 6 && so.shipping.parts.find((p) => p.kind === 'frozen')?.fee === 0 && so.shipping.parts.find((p) => p.kind !== 'frozen')?.fee > 0 && so.shipping.fee === so.shipping.parts.find((p) => p.kind !== 'frozen').fee, so.shipping);
   so = await shipOrder([{ type: 'product', productId: can.id, qty: 5 }, { type: 'product', productId: mer.id, qty: 3 }]);
   ok('non-event items do not count toward the 6', so.shipping?.fee > 0 && !so.shipping.eventFree, so.shipping);
   r = await api('PUT', '/admin/events', { events: [{ id: 'xm', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(3), pct: 0, scope: 'some', productIds: [can.id], prices: { [can.id]: Math.max(1, can.listPrice || can.price) - 1 }, freeShipQty: 0 }] }, ADMIN);
@@ -137,7 +137,9 @@ try {
     so = await shipOrder([{ type: 'product', productId: can.id, qty: 3 }]);
     ok('all-year: 3 boxes < 4 → normal shipping', so.shipping?.fee > 0 && !so.shipping.boxFree, so.shipping);
     so = await shipOrder([{ type: 'product', productId: can.id, qty: 4 }, { type: 'product', productId: mer.id, qty: 1 }]);
-    ok('all-year: 4 boxes → whole order free, boxFree recorded', so.shipping?.fee === 0 && so.shipping.boxFree?.qty === 4, so.shipping);
+    ok('all-year: 4 boxes + meringue → frozen free, meringue pays', so.shipping.boxFree?.qty === 4 && so.shipping.parts.find((p) => p.kind === 'frozen')?.fee === 0 && so.shipping.parts.find((p) => p.kind !== 'frozen')?.fee > 0, so.shipping);
+    so = await shipOrder([{ type: 'product', productId: can.id, qty: 4 }]);
+    ok('all-year: 4 boxes alone → shipping 0', so.shipping?.fee === 0 && so.total === so.subtotal, so.shipping);
     await api('PUT', '/admin/events', { events: [{ id: 'xm', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(3), pct: 0, scope: 'some', productIds: [can.id], freeShipQty: 6 }] }, ADMIN);
     so = await shipOrder([{ type: 'product', productId: can.id, qty: 4 }]);
     ok('event with its own rule wins: 4 boxes not free during a 6-box event', so.shipping?.fee > 0 && !so.shipping.boxFree && !so.shipping.eventFree, so.shipping);

@@ -528,13 +528,15 @@ function calcShipping(lines, subtotal, settings, eventFree = null) {
   } else if (jars) parts.push({ kind: 'ambient', label: sh.ambient.label, units: jars, parcels: 1, fee: tierFee(ambientTiers(settings), jars) });
   const freeOver = int(settings.freeShippingOver);
   if (freeOver > 0 && subtotal >= freeOver) parts.forEach((p) => { p.fee = 0; });
-  const free = eventFree && eventFree.qty > 0 && eventFree.boxes >= eventFree.qty && parts.length ? { name: eventFree.name, qty: eventFree.qty } : undefined;
-  if (free) parts.forEach((p) => { p.fee = 0; }); // 節慶活動：活動商品滿 N 盒，這張訂單（同一個地址）全部免運
-  // 平常（或活動沒設「滿幾盒免運」時）：任何「盒」裝商品同一張訂單滿 N 盒，全部免運
+  const free = eventFree && eventFree.qty > 0 && eventFree.boxes >= eventFree.qty && parts.length ? { name: eventFree.name, qty: eventFree.qty } : undefined; // parts 一定有冷凍（算進來的盒數都是冷凍）
+  // 只有冷凍（可麗露）那一件免運；餅乾、馬林糖是常溫，另外寄，照原本運費（店主 12-07：「餅乾跟馬林糖不能跟可麗露算一起」）
+  const freeFrozen = () => parts.forEach((p) => { if (p.kind === 'frozen') p.fee = 0; });
+  if (free) freeFrozen(); // 節慶活動：冷凍活動商品同一張訂單（同一個地址）滿 N 盒
+  // 平常（或活動沒設「滿幾盒免運」時）：冷凍盒裝商品同一張訂單滿 N 盒，冷凍那一件免運
   const allQty = Math.min(99, Math.max(0, int(settings.freeShipBoxes)));
-  const allBoxes = lines.filter((l) => l.unit === '盒').reduce((a, l) => a + l.qty, 0);
-  const boxFree = !eventFree && allQty > 0 && allBoxes >= allQty && parts.length ? { qty: allQty } : undefined;
-  if (boxFree) parts.forEach((p) => { p.fee = 0; });
+  const allBoxes = lines.filter((l) => l.unit === '盒' && l.temp === 'frozen').reduce((a, l) => a + l.qty, 0);
+  const boxFree = !eventFree && allQty > 0 && allBoxes >= allQty && parts.some((p) => p.kind === 'frozen') ? { qty: allQty } : undefined;
+  if (boxFree) freeFrozen();
   return { label: parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋'), fee: parts.reduce((a, p) => a + p.fee, 0), parts, eventFree: free, boxFree };
 }
 function priceOrder(reqItems, products, settings, { admin = false } = {}) {
@@ -599,7 +601,7 @@ function priceOrder(reqItems, products, settings, { admin = false } = {}) {
   const subtotal = lines.reduce((a, l) => a + l.subtotal, 0);
   const deliveryLines = lines.filter((l) => l.temp !== 'none');
   const deliverySubtotal = deliveryLines.reduce((a, l) => a + l.subtotal, 0);
-  const shipBoxes = ev?.freeShipQty ? deliveryLines.filter((l) => l.unit === '盒' && eventShipCounts(ev, l.type === 'canele-assorted' ? 'canele' : byId.get(l.productId)?.category, l.type === 'canele-assorted' ? null : l.productId)).reduce((a, l) => a + l.qty, 0) : 0;
+  const shipBoxes = ev?.freeShipQty ? deliveryLines.filter((l) => l.unit === '盒' && l.temp === 'frozen' && eventShipCounts(ev, l.type === 'canele-assorted' ? 'canele' : byId.get(l.productId)?.category, l.type === 'canele-assorted' ? null : l.productId)).reduce((a, l) => a + l.qty, 0) : 0;
   const shipping = calcShipping(deliveryLines, deliverySubtotal, settings, ev?.freeShipQty ? { name: ev.name, qty: ev.freeShipQty, boxes: shipBoxes } : null);
   const event = ev && lines.some((l) => l.listPrice) ? { id: ev.id, name: ev.name, pct: ev.pct } : undefined;
   return { lines, subtotal, shipping, needsDelivery: deliveryLines.length > 0, total: subtotal + shipping.fee, event };
