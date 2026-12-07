@@ -10,6 +10,7 @@ const { handler } = await import('../index.mjs');
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const ADMIN = 'Uqa-admin|QA';
 let pass = 0, fail = 0;
+const int0 = (v) => Number.isInteger(+v) ? +v : 0;
 const ok = (name, cond, got) => { if (cond) pass++; else { fail++; console.log('  ✗', name, JSON.stringify(got)?.slice(0, 300)); } };
 const api = (method, path, body, user) => handler({ requestContext: { http: { method, sourceIp: '127.0.0.8' } }, rawPath: path.split('?')[0], rawQueryString: path.split('?')[1] || '', headers: { 'content-type': 'application/json', ...(user ? { 'x-dev-key': 'qa-local', 'x-dev-user': encodeURIComponent(user) } : {}) }, body: body ? JSON.stringify(body) : undefined })
   .then((r) => ({ status: r.statusCode, json: (() => { try { return JSON.parse(r.body); } catch { return r.body; } })() }));
@@ -126,6 +127,21 @@ try {
   r = await api('PUT', '/admin/events', { events: [{ id: 'xm', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(3), pct: 0, scope: 'some', freeShipQty: 6 }] }, ADMIN);
   ok('free shipping with scope some and nothing picked → 400', r.status === 400 && /免運/.test(r.json.error), r.json);
   ok('freeShipQty 0 → no free shipping', so.shipping?.fee > 0 && !so.shipping.eventFree, so.shipping);
+
+  // 平常的「滿 N 盒免運」（任何盒裝商品）；活動有自己的設定時以活動為準
+  const { settings: before } = (await api('GET', '/admin/settings', null, ADMIN)).json;
+  try {
+    r = await api('PUT', '/admin/settings', { freeShipBoxes: 4 }, ADMIN);
+    ok('freeShipBoxes saved', r.status === 200, r.json);
+    await api('PUT', '/admin/events', { events: [] }, ADMIN);
+    so = await shipOrder([{ type: 'product', productId: can.id, qty: 3 }]);
+    ok('all-year: 3 boxes < 4 → normal shipping', so.shipping?.fee > 0 && !so.shipping.boxFree, so.shipping);
+    so = await shipOrder([{ type: 'product', productId: can.id, qty: 4 }, { type: 'product', productId: mer.id, qty: 1 }]);
+    ok('all-year: 4 boxes → whole order free, boxFree recorded', so.shipping?.fee === 0 && so.shipping.boxFree?.qty === 4, so.shipping);
+    await api('PUT', '/admin/events', { events: [{ id: 'xm', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(3), pct: 0, scope: 'some', productIds: [can.id], freeShipQty: 6 }] }, ADMIN);
+    so = await shipOrder([{ type: 'product', productId: can.id, qty: 4 }]);
+    ok('event with its own rule wins: 4 boxes not free during a 6-box event', so.shipping?.fee > 0 && !so.shipping.boxFree && !so.shipping.eventFree, so.shipping);
+  } finally { await api('PUT', '/admin/settings', { freeShipBoxes: int0(before?.freeShipBoxes) }, ADMIN); }
 
   // off or out of range → nothing
   r = await api('PUT', '/admin/events', { events: [{ id: 'mom', name: '母親節', theme: 'mothers-day', enabled: false, start: ymd(0), end: ymd(0), pct: 85 }, { id: 'later', name: '父親節', theme: 'fathers-day', enabled: true, start: ymd(2), end: ymd(4), pct: 80 }] }, ADMIN);

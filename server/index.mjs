@@ -116,6 +116,7 @@ const DEFAULT_SETTINGS = {
     ambient: { label: '黑貓常溫宅配', tiers: [{ upTo: 3, fee: 130 }, { upTo: 999, fee: 170 }] },
   },
   freeShippingOver: 0, // 0 = 不免運
+  freeShipBoxes: 0, // 平常：同一張訂單（同一個地址）滿幾盒免運；0＝不免運。活動有自己的「滿幾盒免運」時以活動為準
   payments: { linepay: true, ecpay: true, transfer: true },
   bank: { name: '', code: '', account: '', holder: '' },
   transferDays: 2, // 轉帳期限（天）
@@ -313,7 +314,7 @@ function publicSettings(s, admin = false, products = null) {
     pauseOrders: !!(s.pauseOrders && !admin),
     leadDays: s.leadDays, maxDays: s.maxDays, closedWeekdays: s.closedWeekdays, blockedDates: s.blockedDates,
     maxOrdersPerDay: s.maxOrdersPerDay, dateLabel: s.dateLabel, dateNote: s.dateNote || '',
-    shipping: { ...s.shipping, ambient: { label: s.shipping.ambient.label, tiers: ambientTiers(s), fee: ambientTiers(s)[0].fee } }, freeShippingOver: s.freeShippingOver, // fee: for pages still cached from before the tiers
+    shipping: { ...s.shipping, ambient: { label: s.shipping.ambient.label, tiers: ambientTiers(s), fee: ambientTiers(s)[0].fee } }, freeShippingOver: s.freeShippingOver, freeShipBoxes: int(s.freeShipBoxes), // fee: for pages still cached from before the tiers
     shippingOptions: [], // older cached pages still read this
     payments: {
       linepay: !!(open && s.payments?.linepay && linepayReady()),
@@ -529,7 +530,12 @@ function calcShipping(lines, subtotal, settings, eventFree = null) {
   if (freeOver > 0 && subtotal >= freeOver) parts.forEach((p) => { p.fee = 0; });
   const free = eventFree && eventFree.qty > 0 && eventFree.boxes >= eventFree.qty && parts.length ? { name: eventFree.name, qty: eventFree.qty } : undefined;
   if (free) parts.forEach((p) => { p.fee = 0; }); // 節慶活動：活動商品滿 N 盒，這張訂單（同一個地址）全部免運
-  return { label: parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋'), fee: parts.reduce((a, p) => a + p.fee, 0), parts, eventFree: free };
+  // 平常（或活動沒設「滿幾盒免運」時）：任何「盒」裝商品同一張訂單滿 N 盒，全部免運
+  const allQty = Math.min(99, Math.max(0, int(settings.freeShipBoxes)));
+  const allBoxes = lines.filter((l) => l.unit === '盒').reduce((a, l) => a + l.qty, 0);
+  const boxFree = !eventFree && allQty > 0 && allBoxes >= allQty && parts.length ? { qty: allQty } : undefined;
+  if (boxFree) parts.forEach((p) => { p.fee = 0; });
+  return { label: parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋'), fee: parts.reduce((a, p) => a + p.fee, 0), parts, eventFree: free, boxFree };
 }
 function priceOrder(reqItems, products, settings, { admin = false } = {}) {
   const byId = new Map(products.map((p) => [p.id, p]));
@@ -2370,8 +2376,9 @@ async function route(event) {
       }
       if (method === 'PUT' && path === '/admin/settings') {
         const b = parseBody(event);
-        const keys = ['leadDays', 'maxDays', 'maxOrdersPerDay', 'closedWeekdays', 'blockedDates', 'dateLabel', 'dateNote', 'shipping', 'freeShippingOver', 'payments', 'bank', 'transferDays', 'canele', 'notice', 'shopNotes', 'testMode', 'pauseOrders', 'cookie'];
+        const keys = ['leadDays', 'maxDays', 'maxOrdersPerDay', 'closedWeekdays', 'blockedDates', 'dateLabel', 'dateNote', 'shipping', 'freeShippingOver', 'freeShipBoxes', 'payments', 'bank', 'transferDays', 'canele', 'notice', 'shopNotes', 'testMode', 'pauseOrders', 'cookie'];
         const next = { ...settings, ...pick(b, keys), pk: 'SETTINGS', sk: 'main' };
+        if ('freeShipBoxes' in b) next.freeShipBoxes = Math.min(99, Math.max(0, int(b.freeShipBoxes)));
         if (b.shippingReminderDays !== undefined) {
           if (!Number.isInteger(b.shippingReminderDays) || b.shippingReminderDays < 0 || b.shippingReminderDays > 365) throw bad('出貨提醒天數請填 0 到 365 的整數');
           next.shippingReminderDays = b.shippingReminderDays;
