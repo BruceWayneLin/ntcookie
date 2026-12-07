@@ -16,10 +16,10 @@
       const ps = P.filter((p) => p.category === 'cookie' && p.series === s.id); if (!ps.length) continue;
       const originals = ps.some(p => p.listPrice != null) ? ps.map(p => p.listPrice ?? p.price) : [];
       const prices = ps.map((p) => +p.price || 0).filter(Boolean);
-      rows.push({ name: s.name, sub: `造型餅乾・${ps.length} 款`, photo: (s.photos && s.photos[0]) || s.photo || (ps.find((p) => p.photo) || {}).photo,
+      rows.push({ id: s.id, kind: 'series', name: s.name, sub: `造型餅乾・${ps.length} 款`, photo: (s.photos && s.photos[0]) || s.photo || (ps.find((p) => p.photo) || {}).photo,
         oldLo: originals.length ? Math.min(...originals) : null, oldHi: originals.length ? Math.max(...originals) : null,
         href: `cookies.html?s=${encodeURIComponent(s.id)}`, kw: sKw(s), lo: prices.length ? Math.min(...prices) : 0, hi: prices.length ? Math.max(...prices) : 0,
-        soldOut: ps.every((p) => p.soldOut), pieces: ps.map((p) => ({ name: p.name, h: norm(`${p.name} ${p.keywords || ''} ${p.desc || ''}`) })) });
+        soldOut: ps.every((p) => p.soldOut), pieces: ps.map((p) => ({ id: p.id, name: p.name, h: norm(`${p.name} ${p.keywords || ''} ${p.desc || ''}`) })) });
     }
     for (const p of P) {
       let sub = ''; let href = '';
@@ -28,7 +28,7 @@
       else if (p.category === 'meringue') { if (!keys.has('meringue')) continue; const bag = p.unit === '包'; sub = `馬林糖一口酥・${bag ? '大包裝' : '小罐'}`; href = bag ? 'meringue-bags.html' : 'meringue.html'; }
       else if (p.category === 'topup') { if (!keys.has('custom') || p.id !== 'custom-topup') continue; sub = '客製專區・一元專區・補差額'; href = 'custom.html#topup'; }
       else { const k = cats.get(p.category); if (!k || !keys.has(`c-${k.id}`)) continue; sub = k.name; href = `category.html?c=${encodeURIComponent(k.id)}`; }
-      rows.push({ name: p.name, sub, photo: p.photo || p.card, lo: p.price, hi: p.price, oldLo: p.listPrice, oldHi: p.listPrice, soldOut: p.soldOut, href, kw: `${p.keywords || ''} ${p.desc || ''}` });
+      rows.push({ id: p.id, kind: 'product', category: p.category, unit: p.unit, name: p.name, sub, photo: p.photo || p.card, lo: p.price, hi: p.price, oldLo: p.listPrice, oldHi: p.listPrice, soldOut: p.soldOut, href, kw: `${p.keywords || ''} ${p.desc || ''}` });
     }
     rows.forEach((r) => { r.n = norm(r.name); r.h = norm(`${r.name} ${r.sub} ${r.kw || ''}`); });
     return rows;
@@ -50,7 +50,7 @@
   const logSoon = (q, n) => { clearTimeout(logTimer); logTimer = setTimeout(() => { if (NTC.track && String(q).trim()) NTC.track('search', { q: String(q).trim().slice(0, 30), n }); }, 1500); };
   function html(hits, q, emptyHint) {
     const e = NTC.esc; logSoon(q, hits.length);
-    if (!hits.length) return `<p class="sr-empty">找不到「${e(q)}」<br>${e(emptyHint || '換個字試試')}</p>`;
+    if (!hits.length) return `<p class="sr-empty">${NTC.copyHtml('shop.search-none', '搜尋無結果', '找不到')}「${e(q)}」<br>${NTC.copyHtml('shop.search-hint-empty', '搜尋無結果提示', emptyHint || '換個字試試')}</p>`;
     const MAX = 60;
     const range = (lo, hi) => lo === hi ? NTC.money(lo) : `${NTC.money(lo)} – ${NTC.money(hi)}`;
     const price = r => {
@@ -59,7 +59,13 @@
       const original = r.oldLo == null ? '' : `<del class="list-price"><span class="sr-only">原價</span>${range(r.oldLo, r.oldHi)}</del>`;
       return original + range(r.lo, r.hi);
     };
-    return `<p class="sr-count" role="status">找到 ${hits.length} 個商品</p><ul>${hits.slice(0, MAX).map(({ r, got }) => `<li><a href="${e(r.href)}">${r.photo ? `<img src="${e(NTC.asset(r.photo))}" alt="" loading="lazy">` : '<span class="sr-ph"></span>'}<span class="sr-t"><b>${e(r.name)}</b><small>${e(r.sub)}${r.soldOut ? '・<span class="sr-so">售完</span>' : ''}</small>${got.length ? `<small class="sr-got">有：${e(got.slice(0, 4).map((p) => p.name).join('、'))}${got.length > 4 ? ` 等 ${got.length} 款` : ''}</small>` : ''}${price(r) ? `<span class="sr-pr">${price(r)}</span>` : ''}</span></a></li>`).join('')}</ul>${hits.length > MAX ? `<p class="sr-more">先列出前 ${MAX} 個，多打幾個字可以找得更準</p>` : ''}`;
+    const subtitle = r => {
+      if (r.kind === 'series') return NTC.inlineCopy('shop.search-cookie', '餅乾系列搜尋副標題', '造型餅乾') + '・' + r.pieces.length + ' 款';
+      if (!['meringue', 'canele', 'topup'].includes(r.category)) return `<nt-copy ${NTC.recordAttrs('category', r.category, 'name', '分類名稱')}>${e(r.sub)}</nt-copy>`;
+      const key = r.category === 'meringue' && r.unit === '包' ? 'bags' : r.category;
+      return NTC.copyHtml('shop.search-' + key, '商品搜尋結果副標題', r.sub);
+    };
+    return `<p class="sr-count" role="status">${NTC.inlineCopy('shop.search-found', '搜尋結果數量標籤', '找到')} ${hits.length} 個商品</p><ul>${hits.slice(0, MAX).map(({ r, got }) => `<li><a href="${e(r.href)}">${r.photo ? `<img src="${e(NTC.asset(r.photo))}" alt="" loading="lazy">` : '<span class="sr-ph"></span>'}<span class="sr-t"><b ${NTC.recordAttrs(r.kind, r.id, 'name', r.kind === 'series' ? '系列名稱' : '商品名稱')}>${e(r.name)}</b><small>${subtitle(r)}${r.soldOut ? '・<span class="sr-so" data-edit="product.sold" data-edit-label="售完">售完</span>' : ''}</small>${got.length ? `<small class="sr-got">${NTC.inlineCopy('shop.search-contains', '符合的餅乾款式標籤', '有：')}${got.slice(0, 4).map(p => `<nt-copy ${NTC.productAttrs(p)}>${e(p.name)}</nt-copy>`).join('、')}${got.length > 4 ? ` 等 ${got.length} 款` : ''}</small>` : ''}${price(r) ? `<span class="sr-pr">${price(r)}</span>` : ''}</span></a></li>`).join('')}</ul>${hits.length > MAX ? `<p class="sr-more">${NTC.inlineCopy('shop.search-first', '搜尋結果顯示上限', '先列出前')} ${MAX} ${NTC.inlineCopy('shop.search-narrow', '縮小搜尋範圍提示', '個，多打幾個字可以找得更準')}</p>` : ''}`;
   }
 
   window.NTC.search = { index, find, html };

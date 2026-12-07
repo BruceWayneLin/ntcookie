@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1207q"></script>
+<script src="js/event-theme.js?v=1081"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -21,19 +21,19 @@
 <body class="storefront reserve-page">
 <header class="store-header">
   <a class="store-back" id="back" href="index.html" aria-label="返回上一頁"><span aria-hidden="true"></span></a>
-  <p class="store-brand" lang="en" data-edit="brand.name" data-edit-label="最上面的店名（商店、分類、預約三頁一起）">N.T Cookie</p>
-  <a class="store-orders reserve-cart" href="cart.html">購物車 <span class="badge" data-cart-count></span></a>
+  <p class="store-brand" lang="en" data-edit="brand.name" data-edit-label="頁首店名（商店、分類、預約與聯絡頁共用）">N.T Cookie</p>
+  <a class="store-orders reserve-cart" href="cart.html"><nt-copy data-edit="nav.cart" data-edit-label="購物車連結">購物車 </nt-copy><span class="badge" data-cart-count></span></a>
 </header>
 <main class="store-main reserve-main">
   <section class="store-intro" aria-labelledby="reserve-title">
     <p class="store-kicker" data-edit="reserve.kicker" data-edit-label="標題上面的小字">手作甜點・預訂商店</p>
     <h1 id="reserve-title" data-edit="reserve.title" data-edit-label="預約頁的標題">預約／訂購</h1>
   </section>
-  <div id="app" aria-busy="true"><p class="reserve-loading" role="status">正在查詢可預約日期…</p></div>
+  <div id="app" aria-busy="true"><p class="reserve-loading" role="status" data-edit="reserve.loading" data-edit-label="正在查詢可預約日期…">正在查詢可預約日期…</p></div>
 </main>
-<script src="js/config.js?v=1207q"></script>
-<script src="js/app.js?v=1207a"></script>
-<script src="js/shop.js?v=1207k"></script>
+<script src="js/config.js?v=1081"></script>
+<script src="js/app.js?v=1081"></script>
+<script src="js/shop.js?v=1081"></script>
 <script>
 (async function () {
   const { $, esc } = NTC;
@@ -46,23 +46,23 @@
   const askUrl = NTC.chatUrl('您好，我想預約／查詢檔期');
   NTC.refreshCart();
 
-  const showStatus = (title, message, action) => {
+  const showStatus = (key, title, message, action) => {
     app.innerHTML = `
       <section class="reserve-card reserve-status" id="reserve-status" aria-labelledby="reserve-status-title">
-        <h2 id="reserve-status-title">${title}</h2>
-        <p>${esc(message)}</p>
+        <h2 id="reserve-status-title" ${NTC.copyAttrs('reserve.' + key, '預約狀態標題')}>${title}</h2>
+        <p ${key === 'error' ? '' : NTC.copyAttrs('reserve.' + key + '-note', '預約狀態說明')}>${esc(message)}</p>
         ${action}
-        <a class="reserve-link" id="reserve-browse" href="shop.html">先逛逛甜點</a>
+        <a class="reserve-link" id="reserve-browse" href="shop.html" data-edit="reserve.browse" data-edit-label="先逛逛甜點">先逛逛甜點</a>
       </section>`;
   };
-  const contact = `<a class="reserve-primary" href="${askUrl}">用 LINE 詢問檔期</a>`;
+  const contact = `<a class="reserve-primary" href="${askUrl}" data-edit="reserve.ask" data-edit-label="用 LINE 詢問檔期">用 LINE 詢問檔期</a>`;
 
   let cat;
   try {
     cat = await NTC.catalog();
   } catch (error) {
-    showStatus('暫時無法查詢日期', error.message,
-      '<button class="reserve-primary" id="reserve-retry" type="button">重新查詢</button>');
+    showStatus('error', '暫時無法查詢日期', error.message,
+      '<button class="reserve-primary" id="reserve-retry" type="button" data-edit="reserve.retry" data-edit-label="重新查詢">重新查詢</button>');
     $('#reserve-retry').onclick = () => location.reload();
     return;
   } finally {
@@ -71,7 +71,7 @@
 
   const S = cat.settings;
   if (S.pauseOrders) {
-    showStatus('目前暫停線上接單', S.notice || '歡迎先看看甜點，或用 LINE 向我們詢問檔期。', contact);
+    showStatus('paused', '目前暫停線上接單', S.notice || '歡迎先看看甜點，或用 LINE 向我們詢問檔期。', contact);
     return;
   }
 
@@ -80,7 +80,7 @@
   let earliest = rules.min;
   while (earliest <= rules.max && !rules.ok(earliest)) earliest = NTC.addDays(earliest, 1);
   if (earliest > rules.max) {
-    showStatus('目前沒有可預約的日期', '這一輪的預約日期已額滿或未開放。歡迎用 LINE 詢問其他檔期。', contact);
+    showStatus('full', '目前沒有可預約的日期', '這一輪的預約日期已額滿或未開放。歡迎用 LINE 詢問其他檔期。', contact);
     return;
   }
 
@@ -88,18 +88,18 @@
   if (!rules.ok(date)) date = '';
   app.innerHTML = `
     <section class="reserve-card" aria-labelledby="date-title">
-      <h2 id="date-title">${esc(S.dateLabel || '希望到貨日期')}</h2>
-      <p class="reserve-earliest" id="reserve-earliest">最早可選 <strong>${NTC.fmtDate(earliest)}</strong></p>
-      <p class="reserve-date-note">${esc(S.dateNote || '每一份甜點都是接單後手工製作。')}</p>
+      <h2 id="date-title" data-edit="delivery.date-label" data-edit-label="到貨日期標籤">${esc(S.dateLabel || '希望到貨日期')}</h2>
+      <p class="reserve-earliest" id="reserve-earliest"><nt-copy data-edit="reserve.earliest" data-edit-label="最早到貨日標籤">最早可選 </nt-copy><strong>${NTC.fmtDate(earliest)}</strong></p>
+      <p class="reserve-date-note" data-edit="delivery.date-note" data-edit-label="到貨日期說明">${esc(S.dateNote || '每一份甜點都是接單後手工製作。')}</p>
       <div id="cal"></div>
       <div class="reserve-next">
         <p id="picked" role="status"></p>
-        <a class="reserve-link" id="reserve-browse" href="shop.html">先逛逛甜點</a>
+        <a class="reserve-link" id="reserve-browse" href="shop.html" data-edit="reserve.browse" data-edit-label="先逛逛甜點">先逛逛甜點</a>
       </div>
     </section>
     <footer class="reserve-help" aria-label="預約協助">
-      <a class="reserve-link" href="custom.html">客製詢問</a>
-      <a class="reserve-link" href="${askUrl}">LINE 詢問檔期</a>
+      <a class="reserve-link" href="custom.html" data-edit="reserve.custom" data-edit-label="客製詢問">客製詢問</a>
+      <a class="reserve-link" href="${askUrl}" data-edit="reserve.line" data-edit-label="LINE 詢問檔期">LINE 詢問檔期</a>
     </footer>`;
 
   const calendar = $('#cal');
@@ -110,8 +110,8 @@
     });
   };
   const paint = () => {
-    $('#picked').textContent = date ? `已選 ${NTC.fmtDate(date)}` : '選好日期，就能開始挑選甜點。';
-    browse.textContent = date ? '挑選甜點' : '先逛逛甜點';
+    $('#picked').innerHTML = date ? NTC.copyHtml('reserve.picked', '已選日期標籤', '已選 ') + NTC.fmtDate(date) : NTC.copyHtml('reserve.pick-note', '選擇日期提示', '選好日期，就能開始挑選甜點。');
+    NTC.setCopy(browse, date ? 'reserve.shop' : 'reserve.browse', '挑選甜點按鈕', date ? '挑選甜點' : '先逛逛甜點');
     browse.className = date ? 'reserve-primary' : 'reserve-link';
     syncCalendarSelection();
   };

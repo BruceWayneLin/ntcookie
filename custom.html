@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1207q"></script>
+<script src="js/event-theme.js?v=1081"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -28,20 +28,20 @@
 </div>
 <main class="ck">
   <div class="custom-tabs" role="tablist" aria-label="選擇專區">
-    <button type="button" role="tab" id="tab-topup" aria-controls="panel-topup" aria-selected="false" tabindex="-1">一元專區</button>
-    <button type="button" role="tab" id="tab-custom" aria-controls="panel-custom" aria-selected="true">客製專區</button>
+    <button type="button" role="tab" id="tab-topup" aria-controls="panel-topup" aria-selected="false" tabindex="-1" data-edit="custom.topup-tab" data-edit-label="一元專區">一元專區</button>
+    <button type="button" role="tab" id="tab-custom" aria-controls="panel-custom" aria-selected="true" data-edit="custom.custom-tab" data-edit-label="客製專區">客製專區</button>
   </div>
   <section role="tabpanel" id="panel-topup" aria-labelledby="tab-topup" hidden>
-    <p class="ck-note" id="topup-status" role="status">商品載入中…</p>
+    <p class="ck-note" id="topup-status" role="status" data-edit="custom.loading" data-edit-label="商品載入中…">商品載入中…</p>
     <ul class="cat-grid" aria-labelledby="tab-topup" hidden></ul>
   </section>
   <section role="tabpanel" id="panel-custom" aria-labelledby="tab-custom">
     <div id="app"><div class="spinner"></div></div>
   </section>
 </main>
-<script src="js/config.js?v=1207q"></script>
-<script src="js/app.js?v=1207a"></script>
-<script src="js/shop.js?v=1207k"></script>
+<script src="js/config.js?v=1081"></script>
+<script src="js/app.js?v=1081"></script>
+<script src="js/shop.js?v=1081"></script>
 <script>
 (function () {
   const { $, esc } = NTC;
@@ -102,14 +102,14 @@
       grid.hidden = false;
       status.hidden = true;
     } else {
-      status.textContent = '補差額商品目前未上架。';
+      NTC.setCopy(status, 'custom.topup-empty', '補差額未上架提示', '補差額商品目前未上架。');
     }
   }
 
   async function loadInquiry() {
     if (!(await NTC.loggedIn())) {
-      app.innerHTML = `<section class="ck-empty"><p>先用 LINE 登入</p><p class="sub">客製的細節和報價會在 LINE 跟您討論，<br>所以要先用 LINE 登入（只會拿到您的 LINE 名稱）。</p>
-        <button class="btn line block" id="login">用 LINE 登入</button></section>`;
+      app.innerHTML = `<section class="ck-empty"><p data-edit="custom.login-title" data-edit-label="先用 LINE 登入">先用 LINE 登入</p><p class="sub" data-edit="custom.login-note" data-edit-label="提出客製詢問前的登入說明">客製的細節和報價會在 LINE 跟您討論，<br>所以要先用 LINE 登入（只會拿到您的 LINE 名稱）。</p>
+        <button class="btn line block" id="login" data-edit="custom.login" data-edit-label="用 LINE 登入">用 LINE 登入</button></section>`;
       $('#login').onclick = () => NTC.login();
       return;
     }
@@ -118,22 +118,22 @@
     const c = me?.contact || {};
     app.innerHTML = `
       <section class="panel"><p class="note" style="margin:0" data-edit="custom.intro" data-edit-label="客製頁最上面的說明">每一組客製餅乾都是手繪的。告訴我們用途、日期、想要的圖案，附上參考照片，<b>我們會在 LINE 跟您討論細節並報價</b>，確認後才開始製作。</p></section>
-      <section class="panel"><h2>用途</h2><div class="chips" id="purpose">${PURPOSES.map((p) => `<button type="button" class="chip${p === purpose ? ' on' : ''}" data-p="${p}">${p}</button>`).join('')}</div></section>
-      <section class="panel"><h2>想要的圖案</h2>
-        <label class="field"><span>主題、角色、顏色、數量搭配…（必填）</span><textarea id="design" maxlength="1000" rows="4" placeholder="例：寶可夢收涎餅乾，皮卡丘 2 片、伊布 2 片、寶貝球名字牌 1 片，粉色系"></textarea></label>
-        <label class="field"><span>餅乾上要寫的字（選填）</span><input id="text" maxlength="200" placeholder="例：陳小花 115.12.25、4 months"></label>
-        <div class="grid2"><label class="field"><span>大約幾片</span><input id="qty" type="number" inputmode="numeric" min="1" placeholder="例：12"></label>
-          <label class="field"><span>希望收到的日期</span><input id="date" type="date" min="${min}"></label></div>
+      <section class="panel"><h2 data-edit="custom.purpose" data-edit-label="用途">用途</h2><div class="chips" id="purpose">${PURPOSES.map((p, i) => `<button type="button" class="chip${p === purpose ? ' on' : ''}" data-p="${p}" ${NTC.copyAttrs('custom.purpose-' + ['baby', 'birthday', 'first-year', 'wedding', 'other'][i], '用途・' + p)}>${p}</button>`).join('')}</div></section>
+      <section class="panel"><h2 data-edit="custom.design" data-edit-label="想要的圖案">想要的圖案</h2>
+        <label class="field"><span data-edit="custom.design-label" data-edit-label="主題、角色、顏色、數量搭配…（必填）">主題、角色、顏色、數量搭配…（必填）</span><textarea id="design" maxlength="1000" rows="4" data-edit="custom.design-hint" data-edit-label="圖案輸入提示" data-edit-placeholder placeholder="例：寶可夢收涎餅乾，皮卡丘 2 片、伊布 2 片、寶貝球名字牌 1 片，粉色系"></textarea></label>
+        <label class="field"><span data-edit="custom.text-label" data-edit-label="餅乾上要寫的字（選填）">餅乾上要寫的字（選填）</span><input id="text" maxlength="200" data-edit="custom.text-hint" data-edit-label="餅乾文字輸入範例" data-edit-placeholder placeholder="例：陳小花 115.12.25、4 months"></label>
+        <div class="grid2"><label class="field"><span data-edit="custom.quantity" data-edit-label="大約幾片">大約幾片</span><input id="qty" type="number" inputmode="numeric" min="1" data-edit="custom.quantity-hint" data-edit-label="數量輸入提示" data-edit-placeholder placeholder="例：12"></label>
+          <label class="field"><span data-edit="custom.date" data-edit-label="希望收到的日期">希望收到的日期</span><input id="date" type="date" min="${min}"></label></div>
         <p class="note" style="margin:-4px 0 0">${esc(S.dateNote || '')}</p></section>
-      <section class="panel"><h2>參考照片 <small style="font:500 13px var(--sans);color:var(--muted)">（最多 5 張）</small></h2>
+      <section class="panel"><h2><nt-copy data-edit="custom.photos" data-edit-label="參考照片標題">參考照片 </nt-copy><small style="font:500 13px var(--sans);color:var(--muted)" data-edit="custom.photo-limit" data-edit-label="（最多 5 張）">（最多 5 張）</small></h2>
         <div class="ph-grid" id="thumbs"></div>
-        <label class="btn ghost block" id="pick">＋ 選擇照片<input type="file" accept="image/*" multiple id="file" hidden></label></section>
-      <section class="panel"><h2>聯絡方式</h2>
-        <div class="grid2"><label class="field"><span>姓名</span><input id="name" maxlength="40" value="${esc(c.name || '')}" autocomplete="name"></label>
-          <label class="field"><span>手機</span><input id="phone" type="tel" inputmode="tel" maxlength="20" value="${esc(c.phone || '')}" autocomplete="tel"></label></div>
-        <p class="note" style="margin:0">我們會用 LINE 回覆您（LINE：${esc(me?.user?.name || '')}）。</p></section>
-      <button class="btn block" id="send" style="margin-top:6px">送出客製詢問</button>
-      <button type="button" class="nt-back" id="back2"><i aria-hidden="true"></i>返回上一頁</button>`;
+        <label class="btn ghost block" id="pick"><nt-copy data-edit="custom.pick" data-edit-label="＋ 選擇照片">＋ 選擇照片</nt-copy><input type="file" accept="image/*" multiple id="file" hidden></label></section>
+      <section class="panel"><h2 data-edit="custom.contact" data-edit-label="聯絡方式">聯絡方式</h2>
+        <div class="grid2"><label class="field"><span data-edit="custom.name" data-edit-label="姓名">姓名</span><input id="name" maxlength="40" value="${esc(c.name || '')}" autocomplete="name"></label>
+          <label class="field"><span data-edit="custom.phone" data-edit-label="手機">手機</span><input id="phone" type="tel" inputmode="tel" maxlength="20" value="${esc(c.phone || '')}" autocomplete="tel"></label></div>
+        <p class="note" style="margin:0"><nt-copy data-edit="custom.reply-note" data-edit-label="聯絡方式說明">我們會用 LINE 回覆您（LINE：</nt-copy>${esc(me?.user?.name || '')}）。</p></section>
+      <button class="btn block" id="send" style="margin-top:6px" data-edit="custom.submit" data-edit-label="送出客製詢問">送出客製詢問</button>
+      <button type="button" class="nt-back" id="back2"><i aria-hidden="true"></i><nt-copy data-edit="nav.back" data-edit-label="返回按鈕">返回上一頁</nt-copy></button>`;
     $('#back2').onclick = NTC.back; NTC.applySite(); // her own words (11-23 k)
     app.querySelectorAll('#purpose .chip').forEach((b) => (b.onclick = () => { purpose = b.dataset.p; app.querySelectorAll('#purpose .chip').forEach((x) => x.classList.toggle('on', x === b)); }));
     const paintThumbs = () => {
@@ -144,17 +144,17 @@
     $('#file').onchange = async (e) => {
       const files = [...e.target.files].slice(0, 5 - photos.length); e.target.value = '';
       if (!files.length) return;
-      NTC.loading(true, '處理照片…');
+      NTC.loading(true, '處理照片…', 'custom.processing');
       try { for (const f of files) photos.push(await shrink(f)); } catch (err) { NTC.toast(err.message, 3000); } finally { NTC.loading(false); paintThumbs(); }
     };
     paintThumbs();
     $('#send').onclick = async () => {
       const body = { purpose, design: $('#design').value.trim(), text: $('#text').value.trim(), qty: +$('#qty').value || 0, date: $('#date').value,
         name: $('#name').value.trim(), phone: $('#phone').value.trim(), photos };
-      if (!body.design) { NTC.toast('請描述想要的圖案'); $('#design').focus(); return; }
-      if (!body.name || !body.phone) { NTC.toast('請填姓名和手機'); return; }
+      if (!body.design) { NTC.toast('請描述想要的圖案', 2200, 'custom.design-required'); $('#design').focus(); return; }
+      if (!body.name || !body.phone) { NTC.toast('請填姓名和手機', 2200, 'custom.contact-required'); return; }
       if (body.date && body.date < min) { NTC.toast(`日期最早可以選 ${min}`); return; }
-      NTC.loading(true, photos.length ? '上傳照片中…' : '送出中…');
+      NTC.loading(true, photos.length ? '上傳照片中…' : '送出中…', photos.length ? 'custom.uploading' : 'custom.sending');
       try {
         const r = await NTC.api('/inquiries', { method: 'POST', body, asLine: true });
         let posted = false;
@@ -166,14 +166,14 @@
 
   function done(r, posted) {
     window.scrollTo(0, 0);
-    app.innerHTML = `<h2 class="ck-title" style="font-size:26px;margin-top:14px"><span>已收到 ♡</span></h2><div class="ck-pill">詢問編號 ${esc(r.no)}</div>
-      <section class="ck-empty"><p>謝謝您！</p><p class="sub">${posted ? '這筆詢問已經傳到 LINE 聊天室。' : ''}店家看過圖案後，<br>會在 <b>LINE 聊天室</b> 跟您討論細節並報價。</p>
-        ${posted ? '' : `<a class="btn line block" href="${NTC.chatUrl(r.summary)}">到 LINE 聊天室（帶入這筆詢問）</a>`}
-        <a class="btn ghost block" href="cookies.html?g=character" style="margin-top:10px">逛逛可直接下單的造型餅乾</a></section>`;
+    app.innerHTML = `<h2 class="ck-title" style="font-size:26px;margin-top:14px"><span data-edit="custom.received" data-edit-label="已收到 ♡">已收到 ♡</span></h2><div class="ck-pill"><nt-copy data-edit="custom.number-label" data-edit-label="詢問編號標籤">詢問編號 </nt-copy>${esc(r.no)}</div>
+      <section class="ck-empty"><p data-edit="custom.thanks" data-edit-label="謝謝您！">謝謝您！</p><p class="sub" ${NTC.copyAttrs(posted ? 'custom.posted-note' : 'custom.received-note', '收到詢問後的回覆說明')}>${posted ? '這筆詢問已經傳到 LINE 聊天室。' : ''}店家看過圖案後，<br>會在 <b>LINE 聊天室</b> 跟您討論細節並報價。</p>
+        ${posted ? '' : `<a class="btn line block" href="${NTC.chatUrl(r.summary)}" data-edit="custom.chat" data-edit-label="到 LINE 聊天室（帶入這筆詢問）">到 LINE 聊天室（帶入這筆詢問）</a>`}
+        <a class="btn ghost block" href="cookies.html?g=character" style="margin-top:10px" data-edit="custom.browse" data-edit-label="逛逛可直接下單的造型餅乾">逛逛可直接下單的造型餅乾</a></section>`;
   }
 
   NTC.refreshCart();
-  loadTopup().catch((e) => { $('#topup-status').textContent = e.message; });
+  loadTopup().catch((e) => { NTC.setCopy($('#topup-status'), null, '', e.message); });
   loadInquiry().catch((e) => { app.innerHTML = `<p class="ck-note">${esc(e.message)}</p>`; });
 })();
 </script>

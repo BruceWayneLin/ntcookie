@@ -111,15 +111,16 @@
 
   // ---------------- toast / loading
   let toastEl, toastTimer;
-  NTC.toast = (msg, ms = 2200) => {
+  NTC.toast = (msg, ms = 2200, copyKey) => {
     if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'toast'; toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl); }
-    toastEl.textContent = msg; toastEl.classList.add('show');
+    NTC.setCopy(toastEl, copyKey, '提示訊息・' + msg.slice(0, 25), msg); toastEl.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
   };
   let coverEl;
-  NTC.loading = (on, msg = '處理中…') => {
+  NTC.loading = (on, msg = '處理中…', copyKey) => {
     if (!coverEl) { coverEl = document.createElement('div'); coverEl.className = 'loading-cover'; coverEl.innerHTML = '<div class="spinner"></div><div class="m"></div>'; document.body.appendChild(coverEl); }
-    coverEl.querySelector('.m').textContent = msg; coverEl.classList.toggle('show', !!on);
+    if (on) NTC.setCopy(coverEl.querySelector('.m'), copyKey, '處理進度・' + msg, msg);
+    coverEl.classList.toggle('show', !!on);
   };
 
   // ---------------- LINE (LIFF)
@@ -198,7 +199,7 @@
   };
   NTC.login = async () => {
     const l = await NTC.liff();
-    if (!l) { NTC.toast('LINE 登入暫時無法使用，請稍後再試'); return; }
+    if (!l) { NTC.toast('LINE 登入暫時無法使用，請稍後再試', 2200, 'account.login-error'); return; }
     l.login({ redirectUri: location.href.split('#')[0] });
   };
   NTC.logout = async () => { const l = await NTC.liff(); if (l && l.isLoggedIn()) l.logout(); NTC.markAdmin(false); };
@@ -218,7 +219,7 @@
     if (NTC_CONFIG_LIFF()) h['x-ntc-diag'] = NTC.diag();
     const adm = NTC.adminToken();
     if (NTC.isDev()) { h['x-dev-key'] = sess.get('ntc-devkey'); h['x-dev-user'] = encodeURIComponent(sess.get('ntc-devuser')); }
-    else if (adm && (NTC.preferAdmin || (path === '/catalog' && window.NTCEventTheme?.previewTheme)) && !asLine) h.authorization = 'Bearer ' + adm;
+    else if (adm && (NTC.preferAdmin || (path.startsWith('/admin/') && NTC.editRequested()) || (path === '/catalog' && window.NTCEventTheme?.previewTheme)) && !asLine) h.authorization = 'Bearer ' + adm;
     else { const t = await NTC.idToken().catch(() => null); if (t) h.authorization = 'Bearer ' + t; else if (adm) h.authorization = 'Bearer ' + adm; }
     // A phone's network often drops an idle connection without telling anyone: the request goes out and no answer ever comes.
     // Reading (GET): give up on that connection after 8 s and ask once more on a new one. Writing: stop after 45 s and say so (never sent twice).
@@ -243,6 +244,7 @@
   };
   let catP = null;
   NTC.catalog = () => (catP ||= NTC.api('/catalog').then(c => {
+    if (window.NTCEventTheme?.storefront) NTC.applySite(c.settings.site || {});
     c.byId = Object.fromEntries(c.products.map(p => [p.id, p]));
     window.NTCEventTheme?.render(c);
     return c;
@@ -360,7 +362,7 @@
       if (n) {
         try {
           const cat = await NTC.catalog(); const pc = NTC.priceCart(items, cat);
-          bar.querySelector('.sum').innerHTML = `${NTC.priceHtml(pc.subtotal, pc.originalSubtotal)}<small>${pc.count} 件商品${pc.needsDelivery && NTC.date.get() ? '・' + NTC.date.get().slice(5).replace('-', '/') + ' 到貨' : ''}</small>`;
+          bar.querySelector('.sum').innerHTML = `${NTC.priceHtml(pc.subtotal, pc.originalSubtotal)}<small>${pc.count} ${NTC.inlineCopy('cartbar.items', '購物車件數標籤', '件商品')}${pc.needsDelivery && NTC.date.get() ? '・' + NTC.date.get().slice(5).replace('-', '/') + ' 到貨' : ''}</small>`;
         } catch (e) { /* offline: keep the count only */ }
       }
     }
@@ -369,7 +371,7 @@
   NTC.mountCartBar = () => {
     const bar = document.createElement('div');
     bar.className = 'cartbar';
-    bar.innerHTML = `<a href="cart.html"><span class="ico">${CART_SVG}<span class="badge" data-cart-count></span></span><span class="sum"></span><span class="go">去結帳 ›</span></a>`;
+    bar.innerHTML = `<a href="cart.html"><span class="ico">${CART_SVG}<span class="badge" data-cart-count></span></span><span class="sum"></span><span class="go" data-edit="cartbar.checkout" data-edit-label="購物車列結帳按鈕">去結帳 ›</span></a>`;
     document.body.appendChild(bar);
     NTC.refreshCart();
   };
@@ -538,27 +540,71 @@
   NTC.site = (() => { try { const m = JSON.parse(localStorage.getItem('ntc-site') || '{}'); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } })();
   NTC.linkHref = (v) => (v === 'line' ? NTC.chatUrl('') : v.startsWith('line:') ? NTC.chatUrl(v.slice(5)) : v);
   const siteOrig = new WeakMap();
-  NTC.applySite = (map) => {
-    if (map && typeof map === 'object') { NTC.site = map; try { localStorage.setItem('ntc-site', JSON.stringify(map)); } catch (e) { /* this phone cannot remember */ } }
-    const m = NTC.site || {};
-    document.querySelectorAll('[data-edit]').forEach((el) => {
-      if (!siteOrig.has(el)) siteOrig.set(el, { html: el.innerHTML, n: el.style.getPropertyValue('--n') });
-      const v = m[el.dataset.edit]; const o = siteOrig.get(el);
+  // Each marked element owns just its caption. Inputs use their placeholder, so
+  // applying a saved caption never touches a customer’s form value.
+  NTC.copyAttrs = (key, label) => `data-edit="${NTC.esc(key)}" data-edit-label="${NTC.esc(label)}"`;
+  NTC.editRequested = () => {
+    try { return qs.get('edit') === '1' || sessionStorage.getItem('ntc-site-edit') === '1'; }
+    catch { return qs.get('edit') === '1'; }
+  };
+  // Adjacent caption and data share one text run in the original designs.
+  NTC.inlineCopy = (key, label, fallback) => NTC.editRequested() ? NTC.copyHtml(key, label, fallback) : NTC.esc(NTC.site[key] || fallback);
+  NTC.copyHtml = (key, label, fallback) => `<nt-copy ${NTC.copyAttrs(key, label)}>${NTC.esc(fallback)}</nt-copy>`;
+  NTC.copyValue = el => el.hasAttribute('data-edit-placeholder') ? el.placeholder : el.innerText;
+  NTC.setCopy = (el, key, label, fallback) => {
+    if (siteOrig.has(el)) el.style.whiteSpace = siteOrig.get(el).wrap;
+    siteOrig.delete(el);
+    el.removeAttribute('data-edit-own');
+    if (!key) {
+      delete el.dataset.edit; delete el.dataset.editLabel;
+      el.textContent = fallback;
+      return;
+    }
+    el.dataset.edit = key;
+    el.dataset.editLabel = label;
+    el.textContent = fallback;
+    NTC.applySite(undefined, el);
+  };
+  const recordLabels = { group: '分類資料', product: '商品資料', category: '分類資料', event: '活動', series: '餅乾系列' };
+  NTC.recordAttrs = (kind, id, field, label) =>
+    `data-edit-record="${kind}" data-record-id="${NTC.esc(id)}" data-field="${field}" data-edit-label="${recordLabels[kind]}・${NTC.esc(label)}"`;
+  NTC.markRecord = (el, kind, id, field, label) => Object.assign(el.dataset, {
+    editRecord: kind, recordId: id, field, editLabel: recordLabels[kind] + '・' + label,
+  });
+  NTC.productAttrs = (p, field = 'name') => NTC.recordAttrs('product', p.id, field, field === 'desc' ? '商品說明' : '商品名稱');
+  NTC.applySite = (map, root = document) => {
+    if (map && typeof map === 'object') { NTC.site = map; try { localStorage.setItem('ntc-site', JSON.stringify(map)); } catch (e) { /* private browsing */ } }
+    const m = NTC.site;
+    const marked = selector => root.matches?.(selector) ? [root, ...root.querySelectorAll(selector)] : root.querySelectorAll(selector);
+    marked('[data-edit]').forEach((el) => {
+      const placeholder = el.hasAttribute('data-edit-placeholder');
+      if (!siteOrig.has(el)) siteOrig.set(el, { html: el.innerHTML, placeholder: el.placeholder, email: el.dataset.edit === 'contact.email' ? el.textContent : undefined, n: el.style.getPropertyValue('--n'), wrap: el.style.whiteSpace });
+      const v = m[el.dataset.edit];
+      const o = siteOrig.get(el);
+      if (el.dataset.edit === 'contact.email') el.href = 'mailto:' + (v || o.email);
       if (typeof v === 'string' && v.trim()) {
         if (el.getAttribute('data-edit-own') === v) return;
-        if (el.hasAttribute('data-edit-heart')) { const ch = [...v.trim()]; const tail = ch.splice(-2).join(''); el.innerHTML = `${NTC.esc(ch.join(''))}<span class="store-title-end">${NTC.esc(tail)}<span class="store-title-heart" aria-hidden="true">♥&#xfe0e;</span></span>`; }
+        if (placeholder) el.placeholder = v;
+        else if (el.hasAttribute('data-edit-heart')) { const ch = [...v.trim()]; const tail = ch.splice(-2).join(''); el.innerHTML = `${NTC.esc(ch.join(''))}<span class="store-title-end">${NTC.esc(tail)}<span class="store-title-heart" aria-hidden="true">♥&#xfe0e;</span></span>`; }
         else el.textContent = v;
-        if (o.n) el.style.setProperty('--n', String(Math.max(...v.split('\n').map((l) => [...l].length))));
-        el.style.whiteSpace = 'pre-line'; el.setAttribute('data-edit-own', v);
-      } else if (el.hasAttribute('data-edit-own')) { el.innerHTML = o.html; if (o.n) el.style.setProperty('--n', o.n); el.style.whiteSpace = ''; el.removeAttribute('data-edit-own'); }
+        if (o.n) el.style.setProperty('--n', String(Math.max(...v.split('\n').map(l => [...l].length))));
+        if (!placeholder) el.style.whiteSpace = 'pre-line';
+        el.setAttribute('data-edit-own', v);
+      } else if (el.hasAttribute('data-edit-own')) {
+        if (placeholder) el.placeholder = o.placeholder;
+        else el.innerHTML = o.html;
+        if (o.n) el.style.setProperty('--n', o.n);
+        el.style.whiteSpace = o.wrap;
+        el.removeAttribute('data-edit-own');
+      }
     });
-    document.querySelectorAll('[data-edit-img]').forEach((el) => {
+    marked('[data-edit-img]').forEach((el) => {
       if (!siteOrig.has(el)) siteOrig.set(el, { src: el.getAttribute('src'), width: el.getAttribute('width'), height: el.getAttribute('height') });
       const v = m[el.dataset.editImg]; const o = siteOrig.get(el);
       if (typeof v === 'string' && SITE_IMG.test(v)) { if (el.getAttribute('data-edit-own') !== v) { if (o.width && o.height) { el.style.aspectRatio = `${o.width} / ${o.height}`; el.style.objectFit = 'cover'; } el.src = NTC.asset(v); el.setAttribute('data-edit-own', v); } } // 換成她的圖：框維持原本那張的形狀，不會突然拉長（店主 11-26）
       else if (el.hasAttribute('data-edit-own')) { el.src = o.src; for (const a of ['width', 'height']) if (o[a]) el.setAttribute(a, o[a]); el.style.aspectRatio = ''; el.style.objectFit = ''; el.removeAttribute('data-edit-own'); }
     });
-    document.querySelectorAll('[data-edit-href]').forEach((el) => {
+    marked('[data-edit-href]').forEach((el) => {
       if (!siteOrig.has(el)) siteOrig.set(el, { href: el.getAttribute('href') });
       const v = m[el.dataset.editHref]; const base = el.dataset.href0 || siteOrig.get(el).href;
       if (typeof v === 'string' && SITE_LINK.test(v)) { el.setAttribute('href', NTC.linkHref(v)); el.setAttribute('data-edit-own', v); }
@@ -566,13 +612,19 @@
     });
   };
   const siteBoot = () => {
-    const tagged = () => document.querySelector('[data-edit], [data-edit-img], [data-edit-href], [data-edit-ban]');
-    if (window.NTCEventTheme?.storefront && !window.__liffGo) NTC.catalog().catch(() => {});
-    if (tagged()) { NTC.applySite(); NTC.catalog().then((c) => NTC.applySite((c.settings && c.settings.site) || {})).catch(() => {}); }
+    if (!window.NTCEventTheme?.storefront || window.__liffGo) return;
+    NTC.applySite();
+    // Cart updates, search results and sheets can be inserted after /catalog resolves.
+    new MutationObserver(records => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node.nodeType === 1 && node.isConnected) NTC.applySite(undefined, node);
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+    NTC.catalog().catch(() => {});
     // 編輯模式：後台「網站」打開 ?edit=1；換頁也一直開著，按「完成」才關（只有店家帳號存得了）
     try {
       if (/[?&]edit=1(&|$)/.test(location.search)) sessionStorage.setItem('ntc-site-edit', '1');
-      if (sessionStorage.getItem('ntc-site-edit') === '1' && !/admin\.html$/.test(location.pathname)) { const s = document.createElement('script'); s.src = 'js/site-edit.js?v=1130e'; document.body.appendChild(s); }
+      if (sessionStorage.getItem('ntc-site-edit') === '1' && !/admin\.html$/.test(location.pathname)) { const s = document.createElement('script'); s.src = 'js/site-edit.js?v=1081'; document.body.appendChild(s); }
     } catch (e) { /* no session storage: no edit mode */ }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', siteBoot); else siteBoot();

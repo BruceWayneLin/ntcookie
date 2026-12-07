@@ -14,9 +14,11 @@
   NTC.shopTileArt = (key, photo, own) => { // own: the owner's name and small lines (admin → 商品 → 分類設定)
     if (!captions[key]) return photo;
     const lines = own && own.length ? own : captions[key];
+    const lineAttrs = i => !i && key.startsWith('g-') ? NTC.recordAttrs('group', key.slice(2), 'name', '分類名稱')
+      : NTC.copyAttrs('shop.' + key + '-line-' + (i + 1), '分類橫幅・第' + (i + 1) + '行');
     return `<span class="shop-tile-art" data-art="${key}" aria-hidden="true">
       ${photo}
-      <span class="shop-tile-title"${fit(lines)}>${lines.map(line => `<span>${line}</span>`).join('')}</span>
+      <span class="shop-tile-title"${fit(lines)}>${lines.map((line, index) => `<span ${window.NTCEventTheme?.storefront ? lineAttrs(index) : ''}>${NTC.esc(line)}</span>`).join('')}</span>
     </span>`;
   };
 })();

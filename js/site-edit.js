@@ -6,9 +6,9 @@
   if (window.__ntcSiteEdit) return; window.__ntcSiteEdit = true;
   const { esc } = NTC;
   const FLAG = 'ntc-site-edit';
-  const EDITABLE = '[data-edit], [data-edit-img], [data-edit-href], [data-edit-ban]';
+  const EDITABLE = '[data-edit-record], [data-edit], [data-edit-img], [data-edit-href], [data-edit-ban]';
   const FILE = location.pathname.split('/').pop() || 'index.html';
-  const PAGE = { 'index.html': '首頁', 'shop.html': '線上商店', 'canele.html': '可麗露', 'meringue.html': '馬林糖', 'meringue-bags.html': '馬林糖', 'custom.html': '客製專區', 'reserve.html': '預約／訂購', 'category.html': '分類頁' }[FILE]
+  const PAGE = { 'index.html': '首頁', 'shop.html': '線上商店', 'canele.html': '可麗露', 'meringue.html': '馬林糖', 'meringue-bags.html': '馬林糖', 'custom.html': '客製專區', 'reserve.html': '預約／訂購', 'category.html': '分類頁', 'cookies.html': '造型餅乾', 'contact.html': '聯絡我們', 'cart.html': '購物車', 'orders.html': '我的訂單', 'order.html': '訂單明細' }[FILE]
     || (document.title.split('｜')[0] || '').trim() || FILE; // the page's name in admin → 網站 → 改過的地方
   let site = {}; // key → { t, v, l, p } as the admin sees it
   const css = document.createElement('style');
@@ -17,13 +17,25 @@
     html.se-on [data-edit], html.se-on [data-edit-img], html.se-on [data-edit-href], html.se-on [data-edit-ban] { scroll-margin-bottom: 90px; } /* never stops under the bar */
     html.se-on [data-edit-own] { outline-style: solid !important; outline-color: rgba(47, 122, 67, .95) !important; }
     html.se-on a[data-edit-href].hot { background: rgba(255, 255, 255, .22); }
-    html.se-on .cartbar, html.se-on .cm-bar, html.se-on .ckd-bar { display: none !important; }
+    html.se-on [data-edit-record] { outline: 2px dashed #246b9a !important; outline-offset: 2px; cursor: pointer; }
+    html.se-on [data-edit-empty][hidden], html.se-on .se-baked-name[hidden] { display: block !important; }
+    html.se-on [data-edit-empty]:empty::before { content: attr(data-edit-label) ' ＋'; }
+    html.se-on .se-baked-name { position: absolute; bottom: 0; inset-inline: 0; background: white; color: #47382f; }
+    /* Keep both the storefront footer and the checkout caption reachable above the editor toolbar. */
+    html.se-on :is(.cartbar.show,.cm-bar,.ckd-bar,.checkout-dock) { position: relative; inset: auto; transform: none; margin-inline: auto; }
+    html.se-on :is([data-edit],[data-edit-record]) { pointer-events: auto; }
+    html.se-on nt-copy, html.se-on :is(.cat-nm,.nm,.bag-flavor,.holiday-copy strong)[data-edit-record] { display: inline-block; min-height: 44px; min-width: 44px; align-content: center; }
+    html.se-on .toast.show[data-edit] { pointer-events: auto; }
+    html.se-on [data-edit], html.se-on [data-edit-record] { touch-action: manipulation; }
+    html.se-on :is(button, a)[data-edit], html.se-on [data-edit-empty], .se-sheet button { min-height: 44px; }
+    .se-sheet { box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere; }
+    .se-sheet [hidden] { display: none !important; }
     html.se-on body { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important; }
     .se-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; /* above the page, under the sheets (50) and the toast */ display: flex; align-items: center; gap: 8px; padding: 9px 12px calc(9px + env(safe-area-inset-bottom, 0px));
       background: #3b2116; color: #fff; font: 600 13px/1.35 system-ui, -apple-system, "PingFang TC", sans-serif; box-shadow: 0 -4px 16px rgba(0, 0, 0, .25); }
     .se-bar b { flex: none; padding: 4px 8px; border-radius: 8px; background: #c8562c; font-weight: 800; }
     .se-bar span { flex: 1; min-width: 0; }
-    .se-bar a, .se-bar button { flex: none; min-height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: #fff; color: #3b2116; font: 800 14px system-ui, -apple-system, "PingFang TC", sans-serif; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
+    .se-bar a, .se-bar button { flex: none; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: #fff; color: #3b2116; font: 800 14px system-ui, -apple-system, "PingFang TC", sans-serif; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
     .se-bar a { background: transparent; color: #fff; border: 1.5px solid rgba(255, 255, 255, .55); }
     .se-sheet .se-pv { display: block; width: 100%; max-height: 220px; object-fit: contain; margin: 0 0 12px; border-radius: 12px; background: #f3e3d8; }
     .se-sheet textarea { width: 100%; min-height: 96px; box-sizing: border-box; padding: 10px 12px; border: 1.5px solid #e3cdbf; border-radius: 12px; font: 500 16px/1.6 var(--sans, system-ui); }
@@ -33,7 +45,7 @@
   document.head.appendChild(css);
   document.documentElement.classList.add('se-on');
   const bar = document.createElement('div'); bar.className = 'se-bar'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', '編輯模式');
-  bar.innerHTML = '<b>編輯模式</b><span>點虛線框起來的字、圖、按鈕就可以改（綠框＝改過的）</span><a href="admin.html?tab=site">後台</a><button type="button">完成</button>';
+  bar.innerHTML = '<b>編輯模式</b><span>點虛線改字。藍框會更新共用資料，綠框是改過的地方。</span><a href="admin.html?tab=site">後台</a><button type="button">完成</button>';
   document.body.appendChild(bar);
   const stop = (go) => { try { sessionStorage.removeItem(FLAG); } catch (e) { /* */ } if (go) { const u = new URL(location.href); u.searchParams.delete('edit'); location.replace(u.href); } };
   bar.querySelector('button').onclick = () => stop(true);
@@ -64,16 +76,110 @@
   };
   const sheet = (html) => { const s = NTC.sheet(html, { page: true }); s.el.classList.add('se-sheet'); return s; }; // 一整頁，不是蓋在上面的一層：iPhone 鍵盤收起來之後，蓋在上面那一層會點不準
 
+  // Close a native modal while the editor is open. Its top layer otherwise makes
+  // the full-page editor inert on iOS. Reopen it with the form state intact.
+  function textSheet(el, html) {
+    const dialog = el.closest('dialog[open]');
+    if (dialog) {
+      // Some storefront dialogs remove themselves in their close listener.
+      dialog.addEventListener('close', e => e.stopImmediatePropagation(), { once: true, capture: true });
+      dialog.close();
+    }
+    const editor = sheet(html);
+    const close = () => { editor.close(); if (dialog?.isConnected && !dialog.open) dialog.showModal(); };
+    editor.el.querySelector('.close').onclick = () => { if (dialog?.isConnected && !dialog.open) dialog.showModal(); };
+    return { el: editor.el, close };
+  }
+
+  let passthrough;
   function editText(el) {
     const key = el.dataset.edit; const own = !!site[key];
-    const { el: sh, close } = sheet(`<h2>改字</h2><p class="se-where">${esc(labelOf(el))}</p>
-      <textarea id="se-v" maxlength="800">${esc(own ? site[key].v : el.innerText.trim())}</textarea>
+    const control = el.closest('a,button,summary,input,textarea,label');
+    const { el: sh, close } = textSheet(el, `<h2>改字</h2><p class="se-where">${esc(labelOf(el))}</p>
+      <textarea id="se-v" aria-label="文字內容" maxlength="800">${esc(own ? site[key].v : NTC.copyValue(el).trim())}</textarea>
       <p class="note" style="margin:6px 0 0">要換行就直接按換行。改好按「儲存」，客人馬上看得到。</p>
-      <button type="button" class="btn block" id="se-ok">儲存</button>${own ? '<button type="button" class="btn ghost block" id="se-back">用回原本的字</button>' : ''}`);
-    const ta = sh.querySelector('#se-v'); setTimeout(() => ta.focus(), 300);
-    sh.querySelector('#se-ok').onclick = async () => { const v = ta.value.replace(/\s+$/, ''); if (!v.trim()) return NTC.toast('不能空白；要用回原本的字，按「用回原本的字」');
-      NTC.loading(true, '儲存中…'); try { await save(key, 'text', v, el); close(); NTC.toast('改好了，客人現在就看得到', 2600); } catch (e) { NTC.toast(e.message, 3500); } finally { NTC.loading(false); } };
-    const back = sh.querySelector('#se-back'); if (back) back.onclick = async () => { NTC.loading(true, '儲存中…'); try { await save(key, 'text', '', el); close(); NTC.toast('用回原本的字了', 2400); } catch (e) { NTC.toast(e.message, 3500); } finally { NTC.loading(false); } };
+      <button type="button" class="btn block" id="se-ok">儲存</button>${own ? '<button type="button" class="btn ghost block" id="se-back">用回原本的字</button>' : ''}
+      ${control && !control.disabled ? '<button type="button" class="btn ghost block" id="se-use">使用這個按鈕或欄位</button>' : ''}`);
+    const ta = sh.querySelector('#se-v');
+    const commit = async value => {
+      if (sh.querySelector('#se-ok').disabled) return;
+      if (key === 'contact.email' && value && !/^[^\s@?]+@[^\s@?]+\.[^\s@?]+$/.test(value)) return NTC.toast('請填有效的客服信箱');
+      sh.querySelector('#se-ok').disabled = true;
+      NTC.loading(true, '儲存中…');
+      try { await save(key, 'text', value, el); close(); NTC.toast(value ? '改好了，客人現在就看得到' : '用回原本的字了'); }
+      catch (e) { NTC.toast(e.message, 3500); }
+      finally { NTC.loading(false); sh.querySelector('#se-ok').disabled = false; }
+    };
+    sh.querySelector('#se-ok').onclick = () => ta.value.trim() ? commit(ta.value.trimEnd()) : NTC.toast('不能空白；要用回原本的字，按「用回原本的字」');
+    const back = sh.querySelector('#se-back'); if (back) back.onclick = () => commit('');
+    const use = sh.querySelector('#se-use'); if (use) use.onclick = () => {
+      close(); passthrough = control;
+      try { control.focus(); control.click(); } finally { passthrough = null; }
+    };
+  }
+
+  async function readRecord(kind, id) {
+    const missing = () => { throw new Error('資料已更新，請重新整理後再試'); };
+    if (kind === 'product') {
+      const { products } = await NTC.api('/admin/products');
+      const row = products.find(p => p.id === id) || missing();
+      return { row, put: patch => NTC.api('/admin/products/' + encodeURIComponent(id), { method: 'PUT', body: { ...row, ...patch } }) };
+    }
+    const { settings } = await NTC.api('/admin/settings');
+    if (kind === 'event') {
+      const { events = [] } = settings;
+      const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+      const event = events.find(e => e.enabled && e.start <= today && today <= e.end);
+      if (event?.id !== id) missing();
+      const posters = event.design?.posters?.length ? event.design.posters : event.poster ? [{ image: event.poster, title: '', link: '' }] : [];
+      const row = posters[0] || event;
+      return { row, put: patch => {
+        const edited = posters.length ? { ...event, design: { ...event.design, posters: [{ ...row, ...patch }, ...posters.slice(1)] } } : { ...event, ...patch };
+        return NTC.api('/admin/events', { method: 'PUT', body: { events: events.map(e => e.id === id ? edited : e) } });
+      } };
+    }
+    if (kind === 'group') {
+      const groups = settings.cookie.groups;
+      const row = groups.find(g => g.id === id) || missing();
+      return { row, put: patch => NTC.api('/admin/settings', { method: 'PUT', body: {
+        cookie: { groups: groups.map(g => g.id === id ? { ...g, ...patch } : g) },
+      } }) };
+    }
+    const series = kind === 'series';
+    const row = (series ? settings.cookie.series : settings.categories).find(x => x.id === id) || missing();
+    const url = (series ? '/admin/cookie-series/' : '/admin/categories/') + encodeURIComponent(id);
+    return { row, put: patch => NTC.api(url, { method: 'PUT', body: series ? { series: patch } : patch }) };
+  }
+
+  async function editRecord(el, field = el.dataset.field) {
+    const { editRecord: kind, recordId: id } = el.dataset;
+    const initial = (await readRecord(kind, id)).row;
+    const readValue = row => field === 'lines' ? (row.lines || []).join('\n') : row[field] ?? '';
+    const value = readValue(initial);
+    const description = field === 'desc' || field === 'intro' || field === 'lines';
+    const label = kind === 'product' && description ? '商品資料・商品說明' : labelOf(el);
+    const limits = { product: { name: 40, desc: 300 }, series: { name: 30, desc: 1000, lines: 122 }, group: { name: 12 }, category: { name: 16, intro: 200 }, event: { name: 16, title: 30 } };
+    const limit = limits[kind][field];
+    const { el: sh, close } = textSheet(el, `<h2>${esc(label)}</h2><p class="se-where">儲存後，所有使用這筆資料的頁面都會更新。</p>
+      <textarea id="se-v" aria-label="${esc(label)}" ${limit ? `maxlength="${limit}"` : ''}>${esc(value || (field === 'title' ? el.textContent : ''))}</textarea>
+      <button type="button" id="se-ok" class="btn block">儲存</button>
+      ${kind === 'product' && field === 'name' ? '<button type="button" id="se-desc" class="btn ghost block">編輯商品說明</button>' : ''}`);
+    const other = sh.querySelector('#se-desc');
+    if (other) other.onclick = () => { close(); editRecord(el, 'desc').catch(e => NTC.toast(e.message)); };
+    const ok = sh.querySelector('#se-ok');
+    ok.onclick = async () => {
+      const next = sh.querySelector('#se-v').value.trim();
+      if (!next && !description && field !== 'title') return NTC.toast('請填寫名稱');
+      ok.disabled = true; NTC.loading(true, '儲存中…');
+      try {
+        const current = await readRecord(kind, id);
+        if (readValue(current.row) !== value || current.row.image !== initial.image) throw new Error('資料已更新，請重新開啟再改');
+        const lines = field === 'lines' ? next.split('\n').filter(Boolean) : null;
+        if (lines && (lines.length > 3 || lines.some(line => line.length > 40))) throw new Error('最多三行，每行最多 40 個字');
+        await current.put({ [field]: lines || next }); location.reload();
+      } catch (e) { NTC.toast(e.message, 3500); ok.disabled = false; }
+      finally { NTC.loading(false); }
+    };
   }
 
   // a picture: her own (data-edit-img, kept with the site's words) or a page's big picture (data-edit-ban, kept with the shop banners)
@@ -135,21 +241,32 @@
     const im = sh.querySelector('#se-img'); if (im) im.onclick = () => { close(); setTimeout(() => editImage(blockImg, false), 280); };
   }
 
-  // a tap on something with a frame opens its sheet; buttons inside a framed picture (返回, 購物車…) still work as usual.
-  // The listener sits on each framed element itself: Safari on the iPhone only turns a tap into a click on an element that listens for one.
-  const onTap = async (e) => {
-    const el = e.currentTarget;
-    if (!document.documentElement.classList.contains('se-on')) return;
-    const ctl = e.target.closest('a, button, input, select, textarea, label');
+  // Capture before storefront click handlers, including handlers on the same button.
+  // CSS cursor:pointer makes ordinary text a tap target in the LINE webview.
+  let opening = false;
+  const handleTap = async e => {
+    if (!document.documentElement.classList.contains('se-on') || passthrough || e.target.closest('.se-sheet,.se-bar')) return;
+    const ctl = e.target.closest('a,button,input,select,textarea,label,summary');
+    const el = e.target.closest(EDITABLE) || (ctl === e.target && ctl.querySelector('nt-copy[data-edit]'));
+    if (!el) return;
     if (ctl && ctl !== el && el.contains(ctl)) return;
-    e.preventDefault(); e.stopPropagation();
-    if (!(await ready)) return;
-    if (el.hasAttribute('data-edit-href')) return editLink(el);
-    if (el.hasAttribute('data-edit-ban')) return editImage(el, true);
-    if (el.hasAttribute('data-edit-img')) return editImage(el, false);
-    return editText(el);
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (opening) return;
+    opening = true;
+    try {
+      if (!(await ready) || !el.isConnected) return;
+      if (el.hasAttribute('data-edit-record')) await editRecord(el);
+      else if (el.hasAttribute('data-edit-href')) await editLink(el);
+      else if (el.hasAttribute('data-edit-ban')) editImage(el, true);
+      else if (el.hasAttribute('data-edit-img')) editImage(el, false);
+      else editText(el);
+    } catch (err) { NTC.toast(err.message, 3500); }
+    finally { opening = false; }
   };
-  const arm = () => document.querySelectorAll(EDITABLE).forEach((el) => { if (el.__seArmed || el.closest('.se-bar, .sheet')) return; el.__seArmed = true; el.addEventListener('click', onTap); });
-  arm(); new MutationObserver(arm).observe(document.body, { childList: true, subtree: true }); // pages that draw their words later (客製專區)
+  document.addEventListener('click', handleTap, true);
+  // Disabled purchase buttons still expose their copy without activating the purchase.
+  document.addEventListener('pointerup', e => {
+    if (e.target.closest('button:disabled')) handleTap(e);
+  }, true);
   NTC.catalog().then((c) => { NTC.catalogBanners = c.settings.banners || {}; }).catch(() => {});
 })();

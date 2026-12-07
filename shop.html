@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1207q"></script>
+<script src="js/event-theme.js?v=1081"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -24,9 +24,9 @@
 </head>
 <body class="storefront">
 <header class="store-header">
-  <a class="store-back" id="back" href="index.html" aria-label="回首頁"><span aria-hidden="true"></span>首頁</a>
-  <p class="store-brand" lang="en" data-edit="brand.name" data-edit-label="最上面的店名（商店、分類、預約三頁一起）">N.T Cookie</p>
-  <a class="store-orders" href="orders.html">我的訂單</a>
+  <a class="store-back" id="back" href="index.html" aria-label="回首頁"><span aria-hidden="true"></span><nt-copy data-edit="nav.home" data-edit-label="回首頁">首頁</nt-copy></a>
+  <p class="store-brand" lang="en" data-edit="brand.name" data-edit-label="頁首店名（商店、分類、預約與聯絡頁共用）">N.T Cookie</p>
+  <a class="store-orders" href="orders.html" data-edit="nav.orders" data-edit-label="訂單連結">我的訂單</a>
 </header>
 <main class="store-main">
   <section class="store-intro" aria-labelledby="store-title">
@@ -35,7 +35,7 @@
     <p class="store-lead" data-edit="shop.lead" data-edit-label="標題下面那一行">嚴選食材・細膩製作・專屬設計</p>
   </section>
   <div class="store-search" role="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input id="store-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="搜尋商品，例如：皮卡丘、抹茶、奶油" aria-label="搜尋所有商品"><button type="button" id="store-q-x" aria-label="清除搜尋" hidden>✕</button></div>
+    <input id="store-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" data-edit="shop.search-hint" data-edit-label="搜尋欄提示" data-edit-placeholder placeholder="搜尋商品，例如：皮卡丘、抹茶、奶油" aria-label="搜尋所有商品"><button type="button" id="store-q-x" aria-label="清除搜尋" hidden>✕</button></div>
   <div class="store-results" id="store-results" hidden></div>
   <div class="store-filters" role="group" aria-label="篩選甜點分類" hidden>
     <button type="button" data-filter="all" aria-controls="collections" aria-pressed="true">全部</button>
@@ -82,26 +82,26 @@
     </li>
   </ul>
   <p class="sr-only" id="filter-status" role="status"></p>
-  <a class="nt-back" id="back2" href="index.html"><i aria-hidden="true"></i>返回上一頁</a>
+  <a class="nt-back" id="back2" href="index.html"><i aria-hidden="true"></i><nt-copy data-edit="nav.back" data-edit-label="返回按鈕">返回上一頁</nt-copy></a>
 </main>
 <footer class="store-footer" aria-label="購物資訊">
-  <button type="button" id="show-shopping-info" aria-haspopup="dialog" hidden>購物須知</button>
-  <a href="contact.html">聯絡我們</a>
-  <a href="https://shopee.tw/shop/3945339" target="_blank" rel="noopener" data-edit-href="shop.link-shopee" data-edit-label="「蝦皮賣場」連到哪裡">蝦皮賣場 <span aria-hidden="true">↗</span></a>
+  <button type="button" id="show-shopping-info" aria-haspopup="dialog" hidden data-edit="shop.info" data-edit-label="購物須知標題與按鈕">購物須知</button>
+  <a href="contact.html" data-edit="shop.contact" data-edit-label="聯絡我們">聯絡我們</a>
+  <a href="https://shopee.tw/shop/3945339" target="_blank" rel="noopener" data-edit-href="shop.link-shopee" data-edit-label="「蝦皮賣場」連到哪裡"><nt-copy data-edit="shop.shopee" data-edit-label="蝦皮賣場按鈕文字">蝦皮賣場 </nt-copy><span aria-hidden="true">↗</span></a>
 </footer>
 <dialog class="store-info" id="shopping-info" aria-labelledby="shopping-title">
-  <h2 id="shopping-title">購物須知</h2>
+  <h2 id="shopping-title" data-edit="shop.info" data-edit-label="購物須知標題與按鈕">購物須知</h2>
   <div id="shopping-body">
-    <p>選擇商品後，可在購物車確認到貨日與運費。</p>
-    <p>客製造型餅乾請先提供日期、數量與參考照片，店家會回覆報價。</p>
+    <p data-edit="shop.info-delivery" data-edit-label="選擇商品後，可在購物車確認到貨日與運費。">選擇商品後，可在購物車確認到貨日與運費。</p>
+    <p data-edit="shop.info-custom" data-edit-label="客製造型餅乾訂購說明">客製造型餅乾請先提供日期、數量與參考照片，店家會回覆報價。</p>
   </div>
-  <form method="dialog"><button type="submit" autofocus>關閉</button></form>
+  <form method="dialog"><button type="submit" autofocus data-edit="shop.close" data-edit-label="關閉">關閉</button></form>
 </dialog>
-<script src="js/config.js?v=1207q"></script>
-<script src="js/app.js?v=1207a"></script>
-<script src="js/shop-tiles.js?v=1123k"></script>
-<script src="js/shop.js?v=1207k"></script>
-<script src="js/search.js?v=1206h"></script>
+<script src="js/config.js?v=1081"></script>
+<script src="js/app.js?v=1081"></script>
+<script src="js/shop-tiles.js?v=1081"></script>
+<script src="js/shop.js?v=1081"></script>
+<script src="js/search.js?v=1081"></script>
 <script>
   // top-left 「首頁」 always goes to the main menu; 返回上一頁 at the bottom goes back to wherever the customer came from
   NTC.$('#back2').addEventListener('click', (event) => {
@@ -132,7 +132,7 @@
       const cover = t.cover || ''; li = document.createElement('li'); li.className = 'store-feature';
       li.innerHTML = `<a class="store-category-card${cover ? '' : ' no-photo'}" href="${e(t.href)}">
         ${cover ? `<span class="store-category-photo"><img src="${e(NTC.asset(cover))}" alt="" loading="lazy"></span>` : ''}
-        <span class="store-category-copy"><h2>${e(t.name)}</h2>${(t.sub || []).length ? `<span class="store-category-sub">${e(t.sub.join('・'))}</span>` : ''}<span class="store-category-action">${t.kind === 'cookie' ? '選購款式' : '選購商品'}</span></span></a>`;
+        <span class="store-category-copy"><h2 ${t.kind === 'line' ? NTC.recordAttrs('category', t.id || t.key.slice(2), 'name', '分類名稱') : t.kind === 'cookie' ? NTC.recordAttrs('group', t.id || t.key.slice(2), 'name', '分類名稱') : NTC.copyAttrs('shop.' + t.key + '-name', '分類名稱')}>${e(t.name)}</h2>${(t.sub || []).length ? `<span class="store-category-sub" ${NTC.copyAttrs('shop.' + t.key + '-sub', '分類副標題')}>${e(t.sub.join('・'))}</span>` : ''}<span class="store-category-action" ${NTC.copyAttrs(t.kind === 'cookie' ? 'shop.choose-style' : 'shop.choose-product', '選購按鈕')}>${t.kind === 'cookie' ? '選購款式' : '選購商品'}</span></span></a>`;
     }
     if (t.featureBanner) {
       const link = li.querySelector('a');
@@ -154,7 +154,7 @@
     collections.replaceChildren(...list.map(tileLi));
     const have = FILTERS.filter(([c]) => [...collections.children].some((li) => li.dataset.collection === c));
     const was = filters.querySelector('[aria-pressed="true"]'); const cur = was ? was.dataset.filter : 'all';
-    filters.innerHTML = [['all', '全部'], ...have].map(([c, n]) => `<button type="button" data-filter="${c}" aria-controls="collections" aria-pressed="${c === cur}">${n}</button>`).join('');
+    filters.innerHTML = [['all', '全部'], ...have].map(([c, n]) => `<button type="button" data-filter="${c}" aria-controls="collections" aria-pressed="${c === cur}" ${NTC.copyAttrs('shop.filter-' + c, '篩選按鈕・' + n)}>${n}</button>`).join('');
     if (!filters.querySelector('[aria-pressed="true"]')) filters.firstElementChild.setAttribute('aria-pressed', 'true');
     filters.style.gridTemplateColumns = `repeat(${have.length + 1}, minmax(0, 1fr))`;
     filters.hidden = have.length < 2;
@@ -180,7 +180,7 @@
     try { const u = new URL(location.href); if (q) u.searchParams.set('q', q); else u.searchParams.delete('q'); if (u.href !== location.href) history.replaceState(history.state, '', u.href); } catch (err) { /* old browser: no address update */ } // 點進商品再按返回，搜尋結果還在
     const on = !!q; results.hidden = !on; collections.hidden = on; if (on) filters.hidden = true; else paintFilters();
     if (!on) return;
-    if (!index) { results.innerHTML = `<p class="sr-empty">${loadFailed ? '商品載入失敗，請重新整理這一頁' : '商品載入中…'}</p>`; return; }
+    if (!index) { results.innerHTML = `<p class="sr-empty" ${NTC.copyAttrs(loadFailed ? 'shop.search-error' : 'shop.search-loading', '搜尋載入提示')}>${loadFailed ? '商品載入失敗，請重新整理這一頁' : '商品載入中…'}</p>`; return; }
     results.innerHTML = NTC.search.html(NTC.search.find(index, q), q, '換個字試試，或按 ✕ 看全部分類');
   }
   const paintFilters = () => { filters.hidden = filters.children.length < 3; };
@@ -197,7 +197,7 @@
     infoButton.hidden = false;
   }
   NTC.mountCartBar();
-  NTC.$('.cartbar .go').textContent = '去結帳';
+  NTC.setCopy(NTC.$('.cartbar .go'), 'cart.checkout', '結帳按鈕', '去結帳');
   // 購物須知: written from the shop's settings; the owner can rewrite, hide or add notes in the admin (設定 → 購物須知)
   NTC.catalog().then((c) => {
     const banners = c.settings.banners || {};
@@ -225,7 +225,7 @@
     buildSearch(c, list);
     try { localStorage.setItem('ntc-shop-tiles', JSON.stringify(list.map(({ key, kind, name, sub, href, collection, banner, cover, featureBanner }) => ({ key, kind, name, sub, href, collection, banner, cover, featureBanner })))); } catch (err) { /* this phone cannot remember */ }
     const rows = NTC.shopNotes(c.settings).filter((r) => !r.hidden && (r.title || r.text));
-    NTC.$('#shopping-body').innerHTML = `<dl class="store-rules">${rows.map((r) => `<dt>${e(r.title)}</dt><dd>${e(r.text).replace(/\n/g, '<br>')}</dd>`).join('')}</dl>`;
+    NTC.$('#shopping-body').innerHTML = `<dl class="store-rules">${rows.map((r) => `<dt ${r.extra || r.key === 'fraud' || r.key === 'pay' ? '' : NTC.copyAttrs('shop.info-title-' + r.key, '購物須知標題・' + r.title)}>${e(r.title)}</dt><dd ${r.key === 'custom' ? NTC.copyAttrs('shop.note-' + r.key, '購物須知內容・' + r.title) : ''}>${e(r.text).replace(/\n/g, '<br>')}</dd>`).join('')}</dl>`;
     if (location.hash === '#notes' && typeof info.showModal === 'function') info.showModal(); // the admin's 「看客人看到的樣子」
   }).catch(() => { loadFailed = true; if (qIn.value.trim()) search(); }).finally(() => collections.setAttribute('aria-busy', 'false'));
 </script>

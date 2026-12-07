@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1207q"></script>
+<script src="js/event-theme.js?v=1081"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -284,9 +284,9 @@
 <div class="shopbar" id="shopbar" hidden></div>
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <p class="note" id="ver" style="text-align:center;margin:0 0 24px;color:var(--muted)"></p>
-<script src="js/config.js?v=1207q"></script>
-<script src="js/app.js?v=1207a"></script>
-<script src="js/shop-tiles.js?v=1123k"></script>
+<script src="js/config.js?v=1081"></script>
+<script src="js/app.js?v=1081"></script>
+<script src="js/shop-tiles.js?v=1081"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
 <script src="js/admin-events.js?v=1207o"></script>
@@ -1316,12 +1316,26 @@
   const catOf = (c) => myCats().find((x) => x.id === c);
   const catName = (c) => CATS[c] || catOf(c)?.name || '商品';
   // ================= 11-23 k：網站 — 在網頁上直接改字、圖、按鈕連結（js/site-edit.js）；這裡列出改過的地方 =================
-  const SITE_PAGES = [['index.html', '首頁', '最上面的大圖、四格分類的圖、每個按鈕連到哪裡'], ['shop.html', '線上商店', '店名、標題、小字、「蝦皮賣場」連結（分類那幾格在「商品」改）'],
-    ['canele.html', '可麗露', '最上面的大圖'], ['meringue.html', '馬林糖', '最上面的大圖、「口味選擇」字圖、最下面的介紹'], ['custom.html', '客製專區', '標題、最上面的說明'], ['reserve.html', '預約／訂購', '標題、小字']];
+  const SITE_PAGES = [
+    ['index.html', '首頁', '搜尋、活動海報標題、圖片及連結'],
+    ['shop.html', '線上商店', '店名、分類、搜尋、購物須知與頁尾'],
+    ['canele.html', '可麗露', '禮盒、口味與訂購須知'],
+    ['cookies.html', '造型餅乾', '系列、單片商品與客製說明'],
+    ['meringue.html', '小罐馬林糖', '包裝、口味與商品說明'],
+    ['meringue-bags.html', '大包裝馬林糖', '包裝、口味與商品說明'],
+    ['custom.html', '客製專區', '專區名稱與詢問表單'],
+    ['reserve.html', '預約／訂購', '到貨日提示與預約說明'],
+    ['contact.html', '聯絡我們', '聯絡方式與留言表單'],
+    ['cart.html', '購物車', '空車提示、配送與結帳欄位'],
+    ['orders.html', '我的訂單與訂單明細', '可查詢並打開一筆訂單，編輯明細頁文字'],
+  ];
   function renderSite() {
+    const pages = [...SITE_PAGES, ...(settings.categories || []).map(c => [
+      'category.html?c=' + encodeURIComponent(c.id), c.name, '分類名稱、介紹、宅配提醒與商品',
+    ])];
     const s = settings.site || {}; const rows = Object.entries(s).sort((a, b) => String(a[1].p).localeCompare(String(b[1].p)) || String(a[1].l).localeCompare(String(b[1].l)));
     app.innerHTML = `<section class="panel"><h2>網站內容</h2><p class="note" style="margin:0 0 12px">打開一頁，網頁上用<b>虛線框</b>起來的字、圖、按鈕，點一下就可以改；改好客人馬上看得到，改錯了可以「用回原本的」。改完按最下面的「完成」。</p>
-      ${SITE_PAGES.map(([u, n, d]) => `<a class="opt" href="${u}?edit=1" style="text-decoration:none"><span class="t">${n}<small>${d}</small></span><span class="r">編輯 ›</span></a>`).join('')}</section>
+      ${pages.map(([u, n, d]) => `<a class="opt" href="${esc(u + (u.includes('?') ? '&' : '?') + 'edit=1')}" style="text-decoration:none"><span class="t">${esc(n)}<small>${esc(d)}</small></span><span class="r">編輯 ›</span></a>`).join('')}</section>
       <section class="panel" id="site-list"><h2>改過的地方 <small style="font:600 13px var(--sans);color:var(--muted)">${rows.length} 個</small></h2>
       ${rows.length ? rows.map(([k, x]) => `<div class="site-row" data-k="${esc(k)}"><div class="i"><b>${esc(x.p || '')}${x.p ? '・' : ''}${esc(x.l || k)}</b><span>${x.t === 'img' ? '換成自己的圖' : x.t === 'link' ? `連到：${esc(x.v)}` : esc(x.v.length > 80 ? x.v.slice(0, 80) + '…' : x.v)}</span></div><button type="button" class="btn ghost small" data-back>用回原本的</button></div>`).join('') : '<p class="note" style="margin:0">還沒有改過，網站上都是原本的樣子。</p>'}</section>
       <section class="panel"><h2>其他在後台改的</h2><p class="note" style="margin:0">商品、價格、分類、商店頁每一格的橫幅 →「商品」。購物須知、運費、可以訂的日期、付款方式 →「設定」。</p></section>`;

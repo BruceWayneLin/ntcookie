@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1207q"></script>
+<script src="js/event-theme.js?v=1081"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -30,9 +30,9 @@
 </head>
 <body class="storefront">
 <header class="store-header">
-  <a class="store-back" id="back" href="shop.html" aria-label="回線上商店"><span aria-hidden="true"></span>商店</a>
-  <p class="store-brand" lang="en" data-edit="brand.name" data-edit-label="最上面的店名（商店、分類、預約三頁一起）">N.T Cookie</p>
-  <a class="store-orders" href="orders.html">我的訂單</a>
+  <a class="store-back" id="back" href="shop.html" aria-label="回線上商店"><span aria-hidden="true"></span><nt-copy data-edit="nav.shop" data-edit-label="回商店">商店</nt-copy></a>
+  <p class="store-brand" lang="en" data-edit="brand.name" data-edit-label="頁首店名（商店、分類、預約與聯絡頁共用）">N.T Cookie</p>
+  <a class="store-orders" href="orders.html" data-edit="nav.orders" data-edit-label="訂單連結">我的訂單</a>
 </header>
 <main class="store-main">
   <div class="cat-banner" id="cat-banner" hidden><img alt=""></div>
@@ -43,12 +43,12 @@
   </section>
   <p class="cat-ship" id="cat-ship" hidden></p>
   <ul class="cat-grid" id="cat-grid" aria-label="商品" aria-busy="true"></ul>
-  <p class="cat-empty" id="cat-empty" hidden>這個分類目前沒有上架的商品。<br><a href="shop.html">回線上商店看看其他甜點 ›</a></p>
-  <a class="nt-back" id="back2" href="shop.html"><i aria-hidden="true"></i>返回上一頁</a>
+  <p class="cat-empty" id="cat-empty" hidden><nt-copy data-edit="category.empty" data-edit-label="分類沒有商品時的說明">這個分類目前沒有上架的商品。</nt-copy><br><a href="shop.html" data-edit="category.empty-link" data-edit-label="空分類按鈕">回線上商店看看其他甜點 ›</a></p>
+  <a class="nt-back" id="back2" href="shop.html"><i aria-hidden="true"></i><nt-copy data-edit="nav.back" data-edit-label="返回按鈕">返回上一頁</nt-copy></a>
 </main>
-<script src="js/config.js?v=1207q"></script>
-<script src="js/app.js?v=1207a"></script>
-<script src="js/shop.js?v=1207k"></script>
+<script src="js/config.js?v=1081"></script>
+<script src="js/app.js?v=1081"></script>
+<script src="js/shop.js?v=1081"></script>
 <script>
   NTC.$('#back2').addEventListener('click', (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -60,7 +60,16 @@
     const e = NTC.esc; const id = new URLSearchParams(location.search).get('c') || '';
     const cat = (c.settings.categories || []).find((k) => k.id === id);
     const list = cat ? c.products.filter((p) => p.category === id) : [];
-    NTC.$('#cat-title').textContent = cat ? cat.name : '線上商店';
+    const title = NTC.$('#cat-title');
+    if (cat) {
+      title.textContent = cat.name;
+      NTC.markRecord(title, 'category', id, 'name', '分類名稱');
+      const lead = NTC.$('#cat-lead');
+      NTC.markRecord(lead, 'category', id, 'intro', '分類介紹');
+      lead.innerHTML = e(cat.intro || '').replace(/\n/g, '<br>');
+      lead.hidden = !cat.intro || !list.length;
+      if (lead.hidden) lead.setAttribute('data-edit-empty', '');
+    } else NTC.setCopy(title, 'category.fallback', '預設分類標題', '線上商店');
     if (!cat || !list.length) { NTC.$('#cat-empty').hidden = false; return; }
     document.title = `${cat.name}｜N.T Cookie × N.T Canelé`;
     const photo = c.settings.banners?.[`c-${id}`] || cat.photo;
@@ -85,8 +94,11 @@
       cover.className = 'seasonal-poster';
       (basePhoto ? banner : NTC.$('.store-intro')).append(cover);
     }
-    if (cat.intro) { const lead = NTC.$('#cat-lead'); lead.innerHTML = e(cat.intro).replace(/\n/g, '<br>'); lead.hidden = false; }
-    const ship = NTC.$('#cat-ship'); ship.textContent = `${cat.temp === 'frozen' ? '❄️ 冷凍宅配寄送' : '常溫宅配寄送'}・到貨日與運費在購物車確認`; ship.hidden = false;
+    const frozen = cat.temp === 'frozen';
+    const ship = NTC.$('#cat-ship');
+    ship.innerHTML = NTC.inlineCopy(frozen ? 'category.ship-frozen' : 'category.ship-ambient', '宅配方式', frozen ? '❄️ 冷凍宅配寄送' : '常溫宅配寄送')
+      + NTC.inlineCopy('category.ship-note', '到貨日與運費提醒', '・到貨日與運費在購物車確認');
+    ship.hidden = false;
     NTC.renderProductList(NTC.$('#cat-grid'), list.map((p) => ({ ...p, unit: p.unit || cat.unit })));
   }).catch((err) => NTC.toast(err.message, 4000))
     .finally(() => NTC.$('#cat-grid').setAttribute('aria-busy', 'false'));

@@ -286,6 +286,7 @@
     const title = document.createElement('strong');
     // 標題只在「・」或空白後面換行，不會剩一個字掉到下一行（12-07 SE：「盒」自己一行）
     bannerTitle(ev, poster).split(/(?<=[・·\s])/u).forEach((part, i) => { if (i) title.append(document.createElement('wbr')); title.append(part); });
+    if (ev.id) NTC.markRecord(title, 'event', ev.id, poster ? 'title' : 'name', poster ? '首頁海報標題' : '活動名稱');
     if (Array.from(title.textContent).length > 16) card.classList.add('holiday-long-title');
     const detail = document.createElement('span');
     if (poster && offer.product) {
@@ -297,7 +298,7 @@
       detail.append(original, ' → ', price);
       card.setAttribute('aria-label', title.textContent + '，原價 ' + original.textContent + '，活動價 ' + price.textContent);
     } else {
-      detail.textContent = '活動優惠中 ›';
+      NTC.setCopy(detail, 'home.event-offer', '活動優惠連結', '活動優惠中 ›');
     }
     text.append(title, detail);
     card.append(text);

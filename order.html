@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1207q"></script>
+<script src="js/event-theme.js?v=1081"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -31,13 +31,13 @@
 <body>
 <header class="topbar">
   <a class="circle-btn" href="index.html" aria-label="回首頁"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg></a>
-  <h1>訂單明細</h1>
+  <h1 data-edit="order.title" data-edit-label="訂單明細">訂單明細</h1>
   <a class="circle-btn" href="orders.html" aria-label="我的訂單"><svg viewBox="0 0 24 24"><path d="M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1z"/><path d="M9 8h6M9 12h6"/></svg></a>
 </header>
 <main class="wrap" id="app"><div class="spinner"></div></main>
-<button type="button" class="nt-back" onclick="if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back(); else location.href = 'orders.html'"><i aria-hidden="true"></i>返回上一頁</button>
-<script src="js/config.js?v=1207q"></script>
-<script src="js/app.js?v=1207a"></script>
+<button type="button" class="nt-back" onclick="if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back(); else location.href = 'orders.html'"><i aria-hidden="true"></i><nt-copy data-edit="nav.back" data-edit-label="返回按鈕">返回上一頁</nt-copy></button>
+<script src="js/config.js?v=1081"></script>
+<script src="js/app.js?v=1081"></script>
 <script>
 (async function () {
   const { $, esc, money } = NTC;
@@ -47,20 +47,20 @@
   let o; let cat;
   const load = async () => { const r = await NTC.api(`/orders/${encodeURIComponent(no)}?t=${encodeURIComponent(t)}`); o = r.order; };
   try { [cat] = await Promise.all([NTC.catalog(), load()]); }
-  catch (e) { app.innerHTML = `<div class="empty"><p style="font:900 18px var(--serif)">${esc(e.message)}</p><a class="btn small" href="orders.html">我的訂單</a></div>`; return; }
+  catch (e) { app.innerHTML = `<div class="empty"><p style="font:900 18px var(--serif)">${esc(e.message)}</p><a class="btn small" href="orders.html" data-edit="nav.orders" data-edit-label="我的訂單">我的訂單</a></div>`; return; }
 
   // 訂單明細是下單當下的優惠；訪客回到這支手機的訂單列表也能看到。
   NTC.rememberOrderPricing(o);
   const pay = q.get('pay');
-  const copyBtn = (v) => `<button class="copy" data-copy="${esc(v)}">複製</button>`;
+  const copyBtn = (v) => `<button class="copy" data-copy="${esc(v)}" data-edit="order.copy" data-edit-label="複製">複製</button>`;
   const COPY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8.5" rx="1.6"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v6A1.5 1.5 0 0 0 4 10.5h.5"/></svg>';
-  const copyNoBtn = (v) => `<button type="button" class="copy-no" data-copy="${esc(v)}" data-what="訂單編號" aria-label="複製訂單編號 ${esc(v)}">${COPY_ICON}複製</button>`;
+  const copyNoBtn = (v) => `<button type="button" class="copy-no" data-copy="${esc(v)}" data-what="訂單編號" aria-label="複製訂單編號 ${esc(v)}">${COPY_ICON}<nt-copy data-edit="order.copy" data-edit-label="複製按鈕">複製</nt-copy></button>`;
   const wireCopy = (root) => root.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = async (e) => {
     e.preventDefault(); e.stopPropagation();
     const v = b.dataset.copy;
     if (await NTC.copyText(v)) {
       NTC.toast(`已複製${b.dataset.what || ''}${b.dataset.what ? ' ' + v : ''}`);
-      if (b.classList.contains('copy-no')) { b.classList.add('done'); b.lastChild.textContent = '已複製'; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('done'); b.lastChild.textContent = '複製'; }, 1600); }
+      if (b.classList.contains('copy-no')) { b.classList.add('done'); NTC.setCopy(b.lastElementChild, 'order.copied', '複製完成', '已複製'); clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('done'); NTC.setCopy(b.lastElementChild, 'order.copy', '複製按鈕', '複製'); }, 1600); }
     } else NTC.toast(`請長按選取：${v}`, 4000);
   }));
   const PAY_NAMES = { linepay: 'LINE Pay', ecpay: '信用卡', transfer: '銀行轉帳' };
@@ -68,22 +68,22 @@
   function payBlock() {
     const p = o.payment;
     if (p.status === 'refunded' || p.refunded) return `<p><b>${p.status === 'refunded' ? '已全額退款' : '已部分退款'}　${money(p.refunded)}</b></p><p class="note">原付款 ${money(o.total)}，退款後實付 ${money(o.total - p.refunded)}。退款入帳時間依發卡銀行作業為準。</p>`;
-    if (o.status === 'cancelled') return `<p style="margin:0 0 6px;font-weight:700">這筆訂單已被店家取消。</p>${o.adminMessage ? '' : ''}<p class="note" style="margin:0 0 12px">如有任何問題，請聯絡客服。</p><a class="btn line block small" href="${NTC.chatUrl(`您好，我想詢問被取消的訂單 ${o.orderNo}`)}">聯絡客服</a>`;
+    if (o.status === 'cancelled') return `<p style="margin:0 0 6px;font-weight:700">這筆訂單已被店家取消。</p>${o.adminMessage ? '' : ''}<p class="note" style="margin:0 0 12px" data-edit="order.cancel-help" data-edit-label="如有任何問題，請聯絡客服。">如有任何問題，請聯絡客服。</p><a class="btn line block small" href="${NTC.chatUrl(`您好，我想詢問被取消的訂單 ${o.orderNo}`)}" data-edit="order.support" data-edit-label="聯絡客服">聯絡客服</a>`;
     if (p.status === 'paid') return `<p style="font:900 18px var(--serif);color:var(--ok);margin:0">✓ 已付款</p><p class="note" style="margin:6px 0 0">${esc(p.label)}・${new Date(p.paidAt).toLocaleString('zh-TW', { hour12: false })}</p>`;
     let h = '';
     if (pay === 'fail') h += '<p class="err" style="margin:0 0 10px">付款沒有成功，可以再試一次或換其他付款方式。</p>';
     if (pay === 'cancel') h += '<p class="err" style="margin:0 0 10px">付款已取消，訂單還保留著，可以再付款。</p>';
     if (p.method === 'transfer') {
       const b = o.bank || {};
-      h += `<p class="note" style="margin:0 0 10px">請在 <b>${esc(p.deadline || '')}</b> 前轉帳 <b style="color:var(--red)">${money(o.total)}</b> 到以下帳戶，轉好後填帳號末五碼：</p>
-        <dl class="kv"><dt>銀行</dt><dd>${esc(b.name)}${b.code ? `（${esc(b.code)}）` : ''}</dd>
-        <dt>帳號</dt><dd>${esc(b.account)} ${copyBtn(b.account)}</dd>${b.holder ? `<dt>戶名</dt><dd>${esc(b.holder)}</dd>` : ''}
-        <dt>金額</dt><dd>${money(o.total)} ${copyBtn(o.total)}</dd></dl>
+      h += `<p class="note" style="margin:0 0 10px"><nt-copy data-edit="order.transfer-before" data-edit-label="匯款期限標籤">請在 </nt-copy><b>${esc(p.deadline || '')}</b><nt-copy data-edit="order.transfer-by" data-edit-label="匯款金額提示"> 前轉帳 </nt-copy><b style="color:var(--red)">${money(o.total)}</b><nt-copy data-edit="order.transfer-note" data-edit-label="匯款後回報說明"> 到以下帳戶，轉好後填帳號末五碼：</nt-copy></p>
+        <dl class="kv"><dt data-edit="order.bank" data-edit-label="銀行標籤">銀行</dt><dd>${esc(b.name)}${b.code ? `（${esc(b.code)}）` : ''}</dd>
+        <dt data-edit="order.bank-account" data-edit-label="帳號標籤">帳號</dt><dd>${esc(b.account)} ${copyBtn(b.account)}</dd>${b.holder ? `<dt data-edit="order.bank-holder" data-edit-label="戶名標籤">戶名</dt><dd>${esc(b.holder)}</dd>` : ''}
+        <dt data-edit="order.transfer-amount" data-edit-label="匯款金額標籤">金額</dt><dd>${money(o.total)} ${copyBtn(o.total)}</dd></dl>
         ${(() => { const f = NTC.shopNotes(cat.settings).find((r) => r.key === 'fraud'); return f && !f.hidden && f.text ? `<p class="note" id="fraud-note" style="margin:10px 0 0;padding:9px 11px;border-radius:10px;background:#fff6ec">⚠️ <b>${esc(f.title)}</b>　${esc(f.text).replace(/\n/g, '<br>')}</p>` : ''; })()}
-        ${p.last5 ? `<div style="margin:12px 0 0;padding:10px 12px;border-radius:12px;background:#eef4fb"><b>✓ 已回報匯款</b>（末五碼 ${esc(p.last5)}）<br><span class="note">店家確認收到後，這裡會變成「已付款」。想讓店家更快看到，可以按下面的按鈕用 LINE 通知。</span>
-          <a class="btn line block small" style="margin-top:10px" href="${NTC.chatUrl(`您好，我已經匯款了\n訂單：${o.orderNo}\n金額：${money(o.total)}\n帳號末五碼：${p.last5}`)}">用 LINE 通知店家我已匯款</a></div>` : ''}
-        <div class="row" style="margin-top:12px"><input id="last5" inputmode="numeric" maxlength="5" placeholder="帳號末五碼" style="flex:1;border:1.5px solid #e6d2c6;border-radius:12px;padding:12px;font-size:16px" value="${esc(p.last5 || '')}">
-        <button class="btn small" id="sendLast5">${p.last5 ? '更新' : '回報已匯款'}</button></div>`;
+        ${p.last5 ? `<div style="margin:12px 0 0;padding:10px 12px;border-radius:12px;background:#eef4fb"><b>✓ 已回報匯款</b>（末五碼 ${esc(p.last5)}）<br><span class="note" data-edit="order.confirm-transfer" data-edit-label="回報匯款後的說明">店家確認收到後，這裡會變成「已付款」。想讓店家更快看到，可以按下面的按鈕用 LINE 通知。</span>
+          <a class="btn line block small" style="margin-top:10px" href="${NTC.chatUrl(`您好，我已經匯款了\n訂單：${o.orderNo}\n金額：${money(o.total)}\n帳號末五碼：${p.last5}`)}" data-edit="order.notify-transfer" data-edit-label="用 LINE 通知店家我已匯款">用 LINE 通知店家我已匯款</a></div>` : ''}
+        <div class="row" style="margin-top:12px"><input id="last5" inputmode="numeric" maxlength="5" data-edit="order.last-five" data-edit-label="輸入提示" data-edit-placeholder placeholder="帳號末五碼" style="flex:1;border:1.5px solid #e6d2c6;border-radius:12px;padding:12px;font-size:16px" value="${esc(p.last5 || '')}">
+        <button class="btn small" id="sendLast5" ${NTC.copyAttrs(p.last5 ? 'order.update' : 'order.report-transfer', '回報匯款按鈕')}>${p.last5 ? '更新' : '回報已匯款'}</button></div>`;
     } else if (p.method === 'ecpay' && p.info) {
       const i = p.info;
       h += i.kind === 'atm'
@@ -103,38 +103,38 @@
     const needsDelivery = o.lines.some((l) => l.temp !== 'none');
     const fresh = !o.payment.refunded && (q.get('new') === '1' || pay === 'ok');
     app.innerHTML = `
-      ${o.statusLinkCode ? `<section class="panel shipping-opt-in"><h2>${o.status === 'shipped' ? '您的訂單已出貨' : '用 LINE 接收訂單通知'}</h2>
-        <p>請點下方按鈕，加入官方帳號好友，並在聊天室送出預填訊息。您會收到目前的訂單狀態，往後每次狀態變更也會在該聊天室通知您。</p>
-        <a class="btn line block" rel="noreferrer" href="${esc(NTC.chatUrl('開啟訂單通知 ' + o.orderNo + ' ' + o.statusLinkCode))}">用 LINE 接收訂單通知</a></section>` : ''}
-      ${fresh && o.payment.method === 'transfer' && o.payment.status !== 'paid' ? `<div class="panel" style="background:#fff6ec"><b>請記下訂單編號 <span class="order-no">${esc(o.orderNo)}</span></b>${copyNoBtn(o.orderNo)}<p class="note" style="margin:4px 0 10px">匯款後回到這一頁填末五碼。找不到這頁時：官網選單 →「我的訂單」→ 用訂單編號＋手機查詢；或按下面把訂單傳到 LINE 聊天室留著。</p>
-        <a class="btn line block small" href="${NTC.chatUrl(`您好，我下了一張訂單\n訂單：${o.orderNo}\n金額：${money(o.total)}\n${location.href.replace(/&new=1|&pay=[a-z]+/g, '')}`)}">把訂單傳到 LINE（店家也會看到）</a></div>` : ''}
-      ${fresh && o.payment.status === 'paid' ? `<div class="panel" style="text-align:center;background:#f3faf4"><p style="font:900 22px var(--serif);margin:4px 0">付款成功，謝謝您 ♡</p>${needsDelivery ? '<p class="note" style="margin:0">我們會依預約日期為您製作。</p>' : ''}</div>`
-        : fresh ? `<div class="panel" style="text-align:center"><p style="font:900 22px var(--serif);margin:4px 0">訂單已送出 ♡</p>${needsDelivery ? '<p class="note" style="margin:0">完成付款後就會開始安排製作。</p>' : ''}</div>` : ''}
+      ${o.statusLinkCode ? `<section class="panel shipping-opt-in"><h2 ${o.status === 'shipped' ? '' : NTC.copyAttrs('order.notify', '訂單通知標題')}>${o.status === 'shipped' ? '您的訂單已出貨' : '用 LINE 接收訂單通知'}</h2>
+        <p data-edit="order.notify-note" data-edit-label="開啟 LINE 訂單通知的說明">請點下方按鈕，加入官方帳號好友，並在聊天室送出預填訊息。您會收到目前的訂單狀態，往後每次狀態變更也會在該聊天室通知您。</p>
+        <a class="btn line block" rel="noreferrer" href="${esc(NTC.chatUrl('開啟訂單通知 ' + o.orderNo + ' ' + o.statusLinkCode))}" data-edit="order.notify" data-edit-label="用 LINE 接收訂單通知">用 LINE 接收訂單通知</a></section>` : ''}
+      ${fresh && o.payment.method === 'transfer' && o.payment.status !== 'paid' ? `<div class="panel" style="background:#fff6ec"><b><nt-copy data-edit="order.remember" data-edit-label="訂單編號提示">請記下訂單編號 </nt-copy><span class="order-no">${esc(o.orderNo)}</span></b>${copyNoBtn(o.orderNo)}<p class="note" style="margin:4px 0 10px" data-edit="order.remember-note" data-edit-label="匯款後查詢訂單說明">匯款後回到這一頁填末五碼。找不到這頁時：官網選單 →「我的訂單」→ 用訂單編號＋手機查詢；或按下面把訂單傳到 LINE 聊天室留著。</p>
+        <a class="btn line block small" href="${NTC.chatUrl(`您好，我下了一張訂單\n訂單：${o.orderNo}\n金額：${money(o.total)}\n${location.href.replace(/&new=1|&pay=[a-z]+/g, '')}`)}" data-edit="order.share" data-edit-label="把訂單傳到 LINE（店家也會看到）">把訂單傳到 LINE（店家也會看到）</a></div>` : ''}
+      ${fresh && o.payment.status === 'paid' ? `<div class="panel" style="text-align:center;background:#f3faf4"><p style="font:900 22px var(--serif);margin:4px 0">付款成功，謝謝您 ♡</p>${needsDelivery ? '<p class="note" style="margin:0" data-edit="order.paid-note" data-edit-label="我們會依預約日期為您製作。">我們會依預約日期為您製作。</p>' : ''}</div>`
+        : fresh ? `<div class="panel" style="text-align:center"><p style="font:900 22px var(--serif);margin:4px 0" data-edit="order.submitted" data-edit-label="訂單已送出 ♡">訂單已送出 ♡</p>${needsDelivery ? '<p class="note" style="margin:0" data-edit="order.submitted-note" data-edit-label="完成付款後就會開始安排製作。">完成付款後就會開始安排製作。</p>' : ''}</div>` : ''}
       <section class="panel">
         <div class="row"><b class="order-no" style="font:900 18px var(--serif);letter-spacing:.04em">${esc(o.orderNo)}</b>${copyNoBtn(o.orderNo)}<span class="sp"></span><span class="status-pill ${esc(o.status)}">${esc(o.statusLabel)}</span></div>
-        <p class="note" style="margin:6px 0 0">下單時間 ${new Date(o.createdAt).toLocaleString('zh-TW', { hour12: false })}</p>
+        <p class="note" style="margin:6px 0 0">${NTC.inlineCopy('order.placed-at', '下單時間標籤', '下單時間 ')}${new Date(o.createdAt).toLocaleString('zh-TW', { hour12: false })}</p>
         ${o.statusLineLinked || o.shippingLineLinked ? `<p class="note" style="margin:6px 0 0">已開啟 LINE${o.statusLineLinked ? '訂單通知' : '出貨通知'}。</p>` : ''}
-        ${o.adminMessage ? `<p style="margin:10px 0 0;padding:10px 12px;background:#fff6ec;border-radius:12px;font-size:14px">店家留言：${esc(o.adminMessage)}</p>` : ''}
+        ${o.adminMessage ? `<p style="margin:10px 0 0;padding:10px 12px;background:#fff6ec;border-radius:12px;font-size:14px"><nt-copy data-edit="order.shop-message" data-edit-label="店家留言標籤">店家留言：</nt-copy>${esc(o.adminMessage)}</p>` : ''}
       </section>
-      <section class="panel"><h2>付款</h2>${payBlock()}</section>
-      <section class="panel"><h2>商品</h2>
+      <section class="panel"><h2 data-edit="order.payment" data-edit-label="付款">付款</h2>${payBlock()}</section>
+      <section class="panel"><h2 data-edit="order.products" data-edit-label="商品">商品</h2>
         ${o.lines.map((l) => `<div class="line-item">${l.photo ? `<img class="th" src="${esc(NTC.asset(l.photo))}" alt="" loading="lazy">` : ''}<div class="info"><div class="nm">${esc(l.name)} × ${l.qty}</div>${l.detail ? `<div class="dt">${esc(l.detail)}</div>` : ''}${(l.photos || []).length ? `<div class="ths">${l.photos.map((u) => `<img src="${esc(NTC.asset(u))}" alt="" loading="lazy">`).join('')}</div>` : ''}</div><div class="pr">${NTC.priceHtml(l.subtotal, l.listPrice == null ? null : l.listPrice * l.qty)}</div></div>`).join('')}
         <div class="totals" style="margin-top:6px">
           ${NTC.orderOffer(o)}
-          <div class="row"><span>商品小計</span><span class="sp"></span><span>${NTC.priceHtml(o.subtotal, NTC.originalSubtotal(o.lines))}</span></div>
-          ${needsDelivery ? `<div class="row"><span>運費（${esc(o.shipping.label)}）</span><span class="sp"></span><span>${o.shipping.fee ? money(o.shipping.fee) : '免運'}</span></div>` : ''}
-          <div class="row"><b>合計</b><span class="sp"></span><span class="grand">${money(o.total)}</span></div></div>
+          <div class="row"><span data-edit="order.subtotal" data-edit-label="商品小計">商品小計</span><span class="sp"></span><span>${NTC.priceHtml(o.subtotal, NTC.originalSubtotal(o.lines))}</span></div>
+          ${needsDelivery ? `<div class="row"><span><nt-copy data-edit="order.shipping" data-edit-label="運費標籤">運費</nt-copy>（${esc(o.shipping.label)}）</span><span class="sp"></span><span>${o.shipping.fee ? money(o.shipping.fee) : '免運'}</span></div>` : ''}
+          <div class="row"><b data-edit="order.total" data-edit-label="合計">合計</b><span class="sp"></span><span class="grand">${money(o.total)}</span></div></div>
       </section>
-      <section class="panel"><h2>${needsDelivery ? '收件' : '聯絡資料'}</h2>
-        <dl class="kv">${needsDelivery ? `<dt>日期</dt><dd>${NTC.fmtDate(o.date)}</dd>` : ''}<dt>${needsDelivery ? '收件人' : '聯絡人'}</dt><dd>${esc(o.contact.name)}</dd><dt>手機</dt><dd>${esc(o.contact.phone)}</dd>${o.contact.address ? `<dt>地址</dt><dd>${esc(o.contact.address)}</dd>` : ''}<dt>備註</dt><dd style="font-weight:500;white-space:pre-wrap">${o.note ? esc(o.note) : '<span class="muted">（無）</span>'}</dd></dl>
+      <section class="panel"><h2>${needsDelivery ? NTC.copyHtml('order.delivery', '聯絡資料標題', '收件') : NTC.copyHtml('order.contact-heading', '聯絡資料標題', '聯絡資料')}</h2>
+        <dl class="kv">${needsDelivery ? `<dt data-edit="order.date" data-edit-label="日期">日期</dt><dd>${NTC.fmtDate(o.date)}</dd>` : ''}<dt>${needsDelivery ? NTC.copyHtml('order.recipient', '收件人標籤', '收件人') : NTC.copyHtml('order.contact-name', '收件人標籤', '聯絡人')}</dt><dd>${esc(o.contact.name)}</dd><dt data-edit="order.phone" data-edit-label="手機">手機</dt><dd>${esc(o.contact.phone)}</dd>${o.contact.address ? `<dt data-edit="order.address" data-edit-label="地址">地址</dt><dd>${esc(o.contact.address)}</dd>` : ''}<dt data-edit="order.note" data-edit-label="備註">備註</dt><dd style="font-weight:500;white-space:pre-wrap">${o.note ? esc(o.note) : '<span class="muted" data-edit="order.no-note" data-edit-label="（無）">（無）</span>'}</dd></dl>
       </section>
-      <div class="row" style="gap:10px"><a class="btn ghost block" href="${NTC.chatUrl(`您好，我想詢問訂單 ${o.orderNo}`)}">聯絡店家</a><a class="btn block" href="index.html">繼續逛逛</a></div>`;
+      <div class="row" style="gap:10px"><a class="btn ghost block" href="${NTC.chatUrl(`您好，我想詢問訂單 ${o.orderNo}`)}" data-edit="order.contact" data-edit-label="聯絡店家">聯絡店家</a><a class="btn block" href="index.html" data-edit="order.browse" data-edit-label="繼續逛逛">繼續逛逛</a></div>`;
     wireCopy(app);
     const s5 = $('#sendLast5');
     if (s5) s5.onclick = async () => {
       const v = $('#last5').value.trim();
-      if (!/^\d{5}$/.test(v)) { NTC.toast('請填 5 個數字'); return; }
-      NTC.loading(true); try { o = (await NTC.api(`/orders/${o.orderNo}/transfer`, { method: 'POST', body: { t, last5: v } })).order; render(); NTC.toast('已回報，謝謝您'); } catch (e) { NTC.toast(e.message); } finally { NTC.loading(false); }
+      if (!/^\d{5}$/.test(v)) { NTC.toast('請填 5 個數字', 2200, 'order.transfer-digits'); return; }
+      NTC.loading(true); try { o = (await NTC.api(`/orders/${o.orderNo}/transfer`, { method: 'POST', body: { t, last5: v } })).order; render(); NTC.toast('已回報，謝謝您', 2200, 'order.transfer-thanks'); } catch (e) { NTC.toast(e.message); } finally { NTC.loading(false); }
     };
     const go = async (method) => {
       const cardError = method === 'ecpay' && NTC.cardMinimumError(o.total);

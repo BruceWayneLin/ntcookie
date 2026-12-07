@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1207q"></script>
+<script src="js/event-theme.js?v=1081"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -64,7 +64,7 @@
   <header class="meringue-banner">
     <div class="meringue-toolbar">
       <button class="circle-btn" id="back" type="button" aria-label="返回上一頁"><span aria-hidden="true">←</span></button>
-      <span class="meringue-brand">N.T Cookie × N.T Canelé</span>
+      <span class="meringue-brand" data-edit="brand.full" data-edit-label="頁首店名">N.T Cookie × N.T Canelé</span>
       <a class="circle-btn" id="banner-cart" href="cart.html" aria-label="購物車"><span class="badge" data-cart-count></span></a>
       <button class="circle-btn" id="menu" type="button" aria-label="選單"><span aria-hidden="true">☰</span></button>
     </div>
@@ -72,8 +72,8 @@
   </header>
   <h2 class="meringue-flavors"><img data-edit-img="meringue.flavor-head" data-edit-label="「口味選擇」那張字圖" src="assets/v2/02-meringue/flavor-heading.webp" width="638" height="81" alt="口味選擇"></h2>
   <nav class="pack-nav" id="packs" aria-label="選擇包裝">
-    <span aria-current="page">小罐裝<span>約 30 顆</span></span>
-    <a class="pack-large" href="meringue-bags.html#packs">大包裝<span>至少 50 顆</span></a>
+    <span aria-current="page"><nt-copy data-edit="meringue.jar" data-edit-label="小罐裝">小罐裝</nt-copy><span data-edit="meringue.jar-note" data-edit-label="約 30 顆">約 30 顆</span></span>
+    <a class="pack-large" href="meringue-bags.html#packs"><nt-copy data-edit="meringue.bag" data-edit-label="大包裝">大包裝</nt-copy><span data-edit="meringue.bag-note" data-edit-label="至少 50 顆">至少 50 顆</span></a>
   </nav>
   <!-- design 548–1496: the flavour cards (live from the shop's product list) -->
   <div class="seg grid-rows" id="grid" aria-busy="true" style="height:calc(948 * var(--u));background-image:url(assets/v2/page-meringue-mid.webp)"></div>
@@ -83,10 +83,10 @@
     <p data-edit="meringue.copy-text" data-edit-label="最下面介紹的內容">每款馬林糖搭配專屬的香酥餅乾底，<br>一口咬下，兩種酥脆。</p>
   </section>
 </main>
-<div class="product-footer"><button type="button" class="nt-back" onclick="window.NTC && NTC.back ? NTC.back() : history.back()"><i aria-hidden="true"></i>返回上一頁</button></div>
-<script src="js/config.js?v=1207q"></script>
-<script src="js/app.js?v=1207a"></script>
-<script src="js/shop.js?v=1207k"></script>
+<div class="product-footer"><button type="button" class="nt-back" onclick="window.NTC && NTC.back ? NTC.back() : history.back()"><i aria-hidden="true"></i><nt-copy data-edit="nav.back" data-edit-label="返回按鈕">返回上一頁</nt-copy></button></div>
+<script src="js/config.js?v=1081"></script>
+<script src="js/app.js?v=1081"></script>
+<script src="js/shop.js?v=1081"></script>
 <script>
   NTC.$('#back').onclick = NTC.back;
   NTC.$('#menu').onclick = NTC.openMenu;

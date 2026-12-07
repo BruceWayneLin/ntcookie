@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1207q"></script>
+<script src="js/event-theme.js?v=1081"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -19,14 +19,14 @@
 <body class="checkout">
 <header class="topbar">
   <button class="circle-btn" id="back" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-  <h1>購物車・結帳</h1>
+  <h1 data-edit="cart.title" data-edit-label="購物車・結帳">購物車・結帳</h1>
   <a class="circle-btn" href="orders.html" aria-label="我的訂單"><svg viewBox="0 0 24 24"><path d="M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1z"/><path d="M9 8h6M9 12h6"/></svg></a>
 </header>
 <main class="wrap" id="app"><div class="spinner" role="status"><span class="sr-only">載入購物車中</span></div></main>
 
-<script src="js/config.js?v=1207q"></script>
-<script src="js/app.js?v=1207a"></script>
-<script src="js/shop.js?v=1207k"></script>
+<script src="js/config.js?v=1081"></script>
+<script src="js/app.js?v=1081"></script>
+<script src="js/shop.js?v=1081"></script>
 <script>
 (async function () {
   const { $, esc, money, asset } = NTC;
@@ -35,8 +35,8 @@
   let cat;
   try { cat = await NTC.catalog(); }
   catch (e) {
-    app.innerHTML = `<section class="checkout-state"><h2>購物車暫時無法載入</h2><p>${esc(e.message)}</p>
-      <button class="checkout-primary" id="retry" type="button">重新載入</button></section>`;
+    app.innerHTML = `<section class="checkout-state"><h2 data-edit="cart.load-error" data-edit-label="購物車暫時無法載入">購物車暫時無法載入</h2><p>${esc(e.message)}</p>
+      <button class="checkout-primary" id="retry" type="button" data-edit="cart.retry" data-edit-label="重新載入">重新載入</button></section>`;
     $('#retry').onclick = () => location.reload();
     return;
   }
@@ -66,10 +66,30 @@
   };
   await loadMe();
 
-  const dateLabel = esc(S.dateLabel || '希望到貨日期');
-  const dateText = () => dates.ok(form.date) ? NTC.fmtDate(form.date) : '尚未選擇';
+  const dateLabel = NTC.copyHtml('delivery.date-label', '到貨日期標籤', S.dateLabel || '希望到貨日期');
+  const dateText = () => dates.ok(form.date) ? NTC.fmtDate(form.date) : NTC.copyHtml('cart.no-date', '尚未選擇日期', '尚未選擇');
   const orderMoney = (value) => 'NT' + money(value);
+  // Only fixed validation messages are editable. Quantities, customer text and server errors stay live.
+  const itemErrorKeys = new Map([
+    ['補差額目前無法訂購，請移除', 'cart.topup-unavailable'],
+    ['補差額數量請填 1 至 99999 的整數', 'cart.topup-quantity'],
+    ['這個系列目前沒有開放訂購，請移除', 'cart.series-unavailable'],
+    ['這片目前售完，請移除', 'cart.cookie-sold'],
+    ['這個商品已下架，請移除', 'cart.item-unavailable'],
+    ['這個商品目前售完，請移除', 'cart.item-sold'],
+    ['裡面有口味已下架或售完，請移除後重新組合', 'cart.mix-unavailable'],
+    ['請檢查購物車商品', 'cart.check-items'],
+  ]);
   const error = (id) => `<p class="err checkout-error" id="${id}-error" hidden></p>`;
+
+  function itemName(line) {
+    const product = cat.byId[line.it.productId];
+    if (product) {
+      const name = `<nt-copy ${NTC.productAttrs(product)}>${esc(product.name)}</nt-copy>`;
+      return product.category === 'canele' ? name + NTC.inlineCopy('cart.single-label', '單一口味禮盒標籤', '・單一口味禮盒') : name;
+    }
+    return line.it.type === 'product' ? NTC.copyHtml('cart.removed-item', '已下架商品的名稱', line.name) : esc(line.name);
+  }
 
   function render() {
     const items = NTC.cart.items();
@@ -77,8 +97,8 @@
     if (!items.length) {
       app.innerHTML = `<section class="checkout-state">
         <img src="assets/v2/01-canele/photo-01-original.webp" width="192" height="120" alt="">
-        <h2>購物車是空的</h2><p>挑一份手作甜點，為今天加點甜。</p>
-        <a class="checkout-primary" href="shop.html">繼續逛逛</a>
+        <h2 data-edit="cart.empty" data-edit-label="購物車是空的">購物車是空的</h2><p data-edit="cart.empty-note" data-edit-label="挑一份手作甜點，為今天加點甜。">挑一份手作甜點，為今天加點甜。</p>
+        <a class="checkout-primary" href="shop.html" data-edit="cart.browse" data-edit-label="繼續逛逛">繼續逛逛</a>
       </section>`;
       return;
     }
@@ -90,42 +110,42 @@
     const splitShipping = frozen && parts.length > 1;
     const productList = `<section class="checkout-section" id="cart-items">
       <div class="checkout-section-head">
-        <h2 id="items-heading" tabindex="-1" aria-describedby="items-error">${S.pauseOrders ? '' : '<span aria-hidden="true">1</span>'}選購商品</h2>
-        <a class="checkout-text-link" href="shop.html">繼續選購</a>
+        <h2 id="items-heading" tabindex="-1" aria-describedby="items-error">${S.pauseOrders ? '' : '<span aria-hidden="true" data-edit="cart.step-1" data-edit-label="結帳步驟 1 標記">1</span>'}<nt-copy data-edit="cart.items" data-edit-label="購物車商品標題">選購商品</nt-copy></h2>
+        <a class="checkout-text-link" href="shop.html" data-edit="cart.continue" data-edit-label="繼續選購">繼續選購</a>
       </div>
       ${error('items')}
       <div id="lines">${pc.lines.map((line) => `
         <div class="line-item" data-i="${line.idx}">
           ${line.photo ? `<img class="th" src="${esc(asset(line.photo))}" width="58" height="58" alt="">` : ''}
           <div class="info">
-            <div class="checkout-item-heading"><span class="nm">${esc(line.name)}</span><span class="pr">${NTC.priceHtml(line.price, line.listPrice, line.qty, 'NT')}</span></div>
-            ${line.detail ? `<div class="dt">${esc(line.detail)}</div>` : ''}
+            <div class="checkout-item-heading"><span class="nm">${itemName(line)}</span><span class="pr">${NTC.priceHtml(line.price, line.listPrice, line.qty, 'NT')}</span></div>
+            ${line.detail ? `<div class="dt" ${cat.byId[line.it.productId]?.category === 'canele' ? NTC.copyAttrs('cart.single-detail', '單一口味禮盒內容') : ''}>${esc(line.detail)}</div>` : ''}
             <div class="checkout-item-controls">
               <div class="st" role="group" aria-label="${esc(line.name)}數量"></div>
-              <button class="rm checkout-text-link" type="button" aria-label="移除${esc(line.name)}">移除</button>
+              <button class="rm checkout-text-link" type="button" aria-label="移除${esc(line.name)}" data-edit="cart.remove" data-edit-label="移除">移除</button>
             </div>
-            ${line.error ? `<p class="err checkout-line-error">${esc(line.error)}</p>` : ''}
+            ${line.error ? `<p class="err checkout-line-error" ${itemErrorKeys.has(line.error) ? NTC.copyAttrs(itemErrorKeys.get(line.error), '商品數量與庫存提示') : ''}>${esc(line.error)}</p>` : ''}
           </div>
         </div>`).join('')}</div>
       <dl class="checkout-breakdown">
-        <div><dt>商品小計</dt><dd>${NTC.priceHtml(pc.subtotal, pc.originalSubtotal, 1, 'NT')}</dd></div>
-        <div><dt>宅配運費</dt><dd>${!pc.needsDelivery ? '無需配送（NT$0）' : fee ? orderMoney(fee) : '免運'}</dd></div>
+        <div><dt data-edit="cart.subtotal" data-edit-label="商品小計">商品小計</dt><dd>${NTC.priceHtml(pc.subtotal, pc.originalSubtotal, 1, 'NT')}</dd></div>
+        <div><dt data-edit="cart.shipping" data-edit-label="宅配運費">宅配運費</dt><dd>${!pc.needsDelivery ? '無需配送（NT$0）' : fee ? orderMoney(fee) : '免運'}</dd></div>
       </dl>
       ${parts.length ? `<details class="checkout-shipping"${form.shippingOpen ? ' open' : ''}>
-        <summary>配送明細</summary>
+        <summary data-edit="cart.shipping-details" data-edit-label="配送明細">配送明細</summary>
         <dl>${parts.map((part) => `<div><dt>${esc(part.label)}${part.parcels > 1 ? `（${part.parcels} 件）` : ''}</dt><dd>${part.fee ? orderMoney(part.fee) : '免運'}</dd></div>`).join('')}</dl>
         ${frozen && frozen.parcels > 1 ? `<p class="note">冷凍宅配每件最多 ${frozen.max} 盒，超過會分箱計費。</p>` : ''}
       </details>` : ''}
-      ${splitShipping ? '<p class="note checkout-shipping-note">冷凍與常溫甜點會分開寄送。</p>' : ''}
+      ${splitShipping ? '<p class="note checkout-shipping-note" data-edit="cart.split" data-edit-label="冷凍與常溫甜點會分開寄送。">冷凍與常溫甜點會分開寄送。</p>' : ''}
       ${pc.needsDelivery && S.freeShippingOver > 0 ? `<p class="note checkout-shipping-note">滿 ${orderMoney(S.freeShippingOver)} 免運${pc.lines.some((l) => l.line === 'topup') ? '（補差額不列入計算）' : ''}。</p>` : ''}
-      ${S.pauseOrders ? `<p class="checkout-paused-total">${pc.needsDelivery ? '合計（含運）' : '合計'} <strong>${orderMoney(pc.total)}</strong></p>` : ''}
+      ${S.pauseOrders ? `<p class="checkout-paused-total">${pc.needsDelivery ? NTC.copyHtml('cart.total-shipping', '總額標籤', '合計（含運）') : NTC.copyHtml('cart.total', '總額標籤', '合計')} <strong>${orderMoney(pc.total)}</strong></p>` : ''}
     </section>`;
 
     if (S.pauseOrders) {
       app.innerHTML = `<section class="checkout-pause">
-        <h2>目前暫停線上接單</h2>
-        <p>${esc(S.notice || '購物車仍會保留。有問題或想查詢檔期，歡迎用 LINE 聯絡我們。')}</p>
-        <a class="checkout-primary" href="${NTC.chatUrl('您好，我想詢問訂購')}">用 LINE 聯絡店家</a>
+        <h2 data-edit="cart.paused" data-edit-label="目前暫停線上接單">目前暫停線上接單</h2>
+        <p data-edit="cart.paused-note" data-edit-label="暫停接單說明">${esc(S.notice || '購物車仍會保留。有問題或想查詢檔期，歡迎用 LINE 聯絡我們。')}</p>
+        <a class="checkout-primary" href="${NTC.chatUrl('您好，我想詢問訂購')}" data-edit="cart.contact-shop" data-edit-label="用 LINE 聯絡店家">用 LINE 聯絡店家</a>
       </section>${productList}`;
       wireLines(pc);
       return;
@@ -137,41 +157,41 @@
       <form id="checkout-form" novalidate>
         ${productList}
         <section class="checkout-section">
-          <div class="checkout-section-head"><h2><span aria-hidden="true">2</span>${pc.needsDelivery ? '配送資料' : '聯絡資料'}</h2></div>
+          <div class="checkout-section-head"><h2><span aria-hidden="true" data-edit="cart.step-2" data-edit-label="結帳步驟 2 標記">2</span>${pc.needsDelivery ? NTC.copyHtml('cart.delivery', '資料欄標題', '配送資料') : NTC.copyHtml('cart.contact', '資料欄標題', '聯絡資料')}</h2></div>
           ${pc.needsDelivery ? `<details id="arrival" class="checkout-disclosure checkout-arrival" ${form.dateOpen ? 'open' : ''}>
-            <summary aria-describedby="arrival-error"><span>${dateLabel}<strong id="arrival-date">${dateText()}</strong></span><span class="checkout-summary-action" id="arrival-action">${dates.ok(form.date) ? '更改' : '選擇日期'}</span></summary>
-            <p class="note checkout-date-note">${esc(S.dateNote || '每一份甜點都是接單後手工製作。')}</p>
+            <summary aria-describedby="arrival-error"><span>${dateLabel}<strong id="arrival-date">${dateText()}</strong></span><span class="checkout-summary-action" id="arrival-action">${dates.ok(form.date) ? NTC.copyHtml('cart.change-date', '選擇日期按鈕', '更改') : NTC.copyHtml('cart.pick-date', '選擇日期按鈕', '選擇日期')}</span></summary>
+            <p class="note checkout-date-note" data-edit="delivery.date-note" data-edit-label="到貨日期說明">${esc(S.dateNote || '每一份甜點都是接單後手工製作。')}</p>
             <div id="cal"></div>
           </details>
           ${error('arrival')}` : ''}
           <div class="checkout-member" id="member">${me
             ? `<div class="who">${me.picture ? `<img src="${esc(me.picture)}" alt="">` : ''}<span>已用 LINE「${esc(me.name)}」登入</span></div>`
-            : `<span>${pays.length ? '<strong>想用 LINE 收到訂單進度？</strong><br>可現在登入，也可在下單後到訂單頁開啟通知。' : '可直接填寫，也可用 LINE 帶入資料。'}</span><button class="checkout-text-link" id="lineLogin" type="button">LINE 登入</button>`}</div>
-          <label class="field" for="f-name"><span>${pc.needsDelivery ? '收件人姓名' : '聯絡人姓名'}</span><input id="f-name" autocomplete="name" value="${esc(form.contact.name)}" maxlength="40" placeholder="請填真實姓名" aria-describedby="${pc.needsDelivery ? 'f-name-help ' : ''}f-name-error" required>
-            ${pc.needsDelivery ? '<small class="note" id="f-name-help">請填真實姓名，方便宅配核對。</small>' : ''}</label>
+            : `<span>${pays.length ? '<strong data-edit="cart.line-prompt" data-edit-label="想用 LINE 收到訂單進度？">想用 LINE 收到訂單進度？</strong><br><nt-copy data-edit="cart.line-help" data-edit-label="登入通知說明">可現在登入，也可在下單後到訂單頁開啟通知。</nt-copy>' : NTC.copyHtml('cart.line-autofill', '聯絡資料登入說明', '可直接填寫，也可用 LINE 帶入資料。')}</span><button class="checkout-text-link" id="lineLogin" type="button" data-edit="cart.line-login" data-edit-label="LINE 登入">LINE 登入</button>`}</div>
+          <label class="field" for="f-name"><span>${pc.needsDelivery ? NTC.copyHtml('cart.recipient', '姓名標籤', '收件人姓名') : NTC.copyHtml('cart.contact-name', '姓名標籤', '聯絡人姓名')}</span><input id="f-name" autocomplete="name" value="${esc(form.contact.name)}" maxlength="40" data-edit="cart.name-hint" data-edit-label="請填真實姓名" data-edit-placeholder placeholder="請填真實姓名" aria-describedby="${pc.needsDelivery ? 'f-name-help ' : ''}f-name-error" required>
+            ${pc.needsDelivery ? '<small class="note" id="f-name-help" data-edit="cart.name-note" data-edit-label="請填真實姓名，方便宅配核對。">請填真實姓名，方便宅配核對。</small>' : ''}</label>
           ${error('f-name')}
-          <label class="field" for="f-phone"><span>手機</span><input id="f-phone" type="tel" autocomplete="tel" value="${esc(form.contact.phone)}" maxlength="20" placeholder="09xx-xxx-xxx" aria-describedby="f-phone-error" required></label>
+          <label class="field" for="f-phone"><span data-edit="cart.phone" data-edit-label="手機">手機</span><input id="f-phone" type="tel" autocomplete="tel" value="${esc(form.contact.phone)}" maxlength="20" data-edit="cart.phone-hint" data-edit-label="手機輸入提示" data-edit-placeholder placeholder="09xx-xxx-xxx" aria-describedby="f-phone-error" required></label>
           ${error('f-phone')}
-          <label class="field" for="f-addr"><span>${pc.needsDelivery ? '收件地址' : '地址（選填）'}</span><input id="f-addr" autocomplete="street-address" value="${esc(form.contact.address)}" maxlength="160" placeholder="縣市＋區＋路名門牌" aria-describedby="f-addr-error" ${pc.needsDelivery ? 'required' : ''}></label>
+          <label class="field" for="f-addr"><span>${pc.needsDelivery ? NTC.copyHtml('cart.address', '地址標籤', '收件地址') : NTC.copyHtml('cart.optional-address', '地址標籤', '地址（選填）')}</span><input id="f-addr" autocomplete="street-address" value="${esc(form.contact.address)}" maxlength="160" data-edit="cart.address-hint" data-edit-label="縣市＋區＋路名門牌" data-edit-placeholder placeholder="縣市＋區＋路名門牌" aria-describedby="f-addr-error" ${pc.needsDelivery ? 'required' : ''}></label>
           ${error('f-addr')}
           <details id="order-note" class="checkout-disclosure checkout-note"${form.noteOpen ? ' open' : ''}>
-            <summary><span>留言給店家 <small>（選填）</small></span></summary>
-            <label class="field"><span class="sr-only">留言給店家</span><textarea id="f-note" maxlength="500" rows="2" placeholder="${pc.lines.some((line) => line.temp === 'cookie') ? '例如：造型餅乾想加的名字、送禮需求' : '例如：送禮用、想放卡片、其他需求'}">${esc(form.note)}</textarea></label>
+            <summary><span><nt-copy data-edit="cart.note" data-edit-label="給店家的留言">留言給店家 </nt-copy><small data-edit="cart.optional" data-edit-label="（選填）">（選填）</small></span></summary>
+            <label class="field"><span class="sr-only">留言給店家</span><textarea id="f-note" maxlength="500" rows="2" ${NTC.copyAttrs(pc.lines.some(line => line.temp === 'cookie') ? 'cart.cookie-note-hint' : 'cart.note-hint', '訂單備註提示')} data-edit-placeholder placeholder="${pc.lines.some((line) => line.temp === 'cookie') ? '例如：造型餅乾想加的名字、送禮需求' : '例如：送禮用、想放卡片、其他需求'}">${esc(form.note)}</textarea></label>
           </details>
         </section>
         <section class="checkout-section" aria-labelledby="payment-heading">
-          <div class="checkout-section-head"><h2 id="payment-heading" tabindex="-1"><span aria-hidden="true">3</span>${pays.length ? '付款方式' : '送出訂購需求'}</h2></div>
+          <div class="checkout-section-head"><h2 id="payment-heading" tabindex="-1"><span aria-hidden="true" data-edit="cart.step-3" data-edit-label="結帳步驟 3 標記">3</span>${pays.length ? NTC.copyHtml('cart.payment-method', '結帳方式標題', '付款方式') : NTC.copyHtml('cart.request', '結帳方式標題', '送出訂購需求')}</h2></div>
           ${pays.length ? `<fieldset class="checkout-payment">
             <legend class="sr-only">付款方式</legend>
-            ${pays.map(([key, title, description]) => `<label><input type="radio" name="payment" value="${key}" ${key === form.payment ? 'checked' : ''} ${key === 'ecpay' && cardError ? 'aria-describedby="card-minimum"' : ''}><span><strong>${title}</strong><small>${description}</small></span></label>`).join('')}
-          </fieldset><p class="note checkout-payment-note">下單後可在「我的訂單」查看進度。</p>`
-            : '<p class="note checkout-payment-note">透過 LINE 將這筆訂購需求傳給店家。確認後，店家會提供付款方式。</p>'}
+            ${pays.map(([key, title, description]) => `<label><input type="radio" name="payment" value="${key}" ${key === form.payment ? 'checked' : ''} ${key === 'ecpay' && cardError ? 'aria-describedby="card-minimum"' : ''}><span><strong ${key === 'transfer' ? NTC.copyAttrs('cart.transfer', '轉帳選項名稱') : ''}>${title}</strong><small ${key === 'transfer' ? NTC.copyAttrs('cart.transfer-note', '轉帳選項說明') : ''}>${description}</small></span></label>`).join('')}
+          </fieldset><p class="note checkout-payment-note" data-edit="cart.payment-note" data-edit-label="下單後可在「我的訂單」查看進度。">下單後可在「我的訂單」查看進度。</p>`
+            : '<p class="note checkout-payment-note" data-edit="cart.message-note" data-edit-label="使用 LINE 送出訂購需求的說明">透過 LINE 將這筆訂購需求傳給店家。確認後，店家會提供付款方式。</p>'}
           <p id="card-minimum" class="err checkout-error" role="alert" ${form.payment === 'ecpay' && cardError ? '' : 'hidden'}>${cardError}</p>
           <p id="formErr" class="err checkout-error" tabindex="-1" role="alert" hidden></p>
         </section>
         <div class="checkout-dock">
-          <div class="checkout-total"><span>${pc.needsDelivery ? '合計（含運）' : '合計'}</span><strong>${orderMoney(pc.total)}</strong></div>
-          <button type="submit" class="checkout-primary" id="${pays.length ? 'submit' : 'chatOrder'}">${pays.length ? '確認下單' : '用 LINE 傳送'}</button>
+          <div class="checkout-total"><span>${pc.needsDelivery ? NTC.copyHtml('cart.total-shipping', '總額標籤', '合計（含運）') : NTC.copyHtml('cart.total', '總額標籤', '合計')}</span><strong>${orderMoney(pc.total)}</strong></div>
+          <button type="submit" class="checkout-primary" id="${pays.length ? 'submit' : 'chatOrder'}">${pays.length ? NTC.copyHtml('cart.submit', '送出訂單按鈕', '確認下單') : NTC.copyHtml('cart.send-line', '送出訂單按鈕', '用 LINE 傳送')}</button>
         </div>
       </form>`;
 
@@ -179,8 +199,8 @@
     if (pc.needsDelivery) NTC.calendar($('#cal'), { settings: S, fullDates: cat.fullDates, value: form.date, onChange: (date) => {
       form.date = date;
       NTC.date.set(date);
-      $('#arrival-date').textContent = dateText();
-      $('#arrival-action').textContent = '更改';
+      $('#arrival-date').innerHTML = dateText();
+      NTC.setCopy($('#arrival-action'), 'cart.change-date', '更改日期按鈕', '更改');
       $('#arrival').open = false;
       clearError('arrival');
       $('#arrival summary').focus({ preventScroll: true });
@@ -214,9 +234,9 @@
       if (line.line === 'topup') {
         stepper.innerHTML = `<button type="button" class="checkout-text-link">更改數量（${esc(line.qty)}）</button>`;
         stepper.firstElementChild.onclick = () => {
-          const { el, close } = NTC.sheet(`<form><h2>更改補差額</h2>
-            <label class="field"><span>數量（每單位 NT$1）</span><input type="number" inputmode="numeric" min="1" max="${NTC.topupMax}" step="1" required value="${esc(line.qty)}"></label>
-            <button class="btn block" type="submit">更新數量</button></form>`);
+          const { el, close } = NTC.sheet(`<form><h2 data-edit="cart.topup-title" data-edit-label="更改補差額">更改補差額</h2>
+            <label class="field"><span data-edit="cart.topup-units" data-edit-label="數量（每單位 NT$1）">數量（每單位 NT$1）</span><input type="number" inputmode="numeric" min="1" max="${NTC.topupMax}" step="1" required value="${esc(line.qty)}"></label>
+            <button class="btn block" type="submit" data-edit="cart.update-quantity" data-edit-label="更新數量">更新數量</button></form>`);
           const input = el.querySelector('input'); input.focus(); input.select();
           el.querySelector('form').onsubmit = (event) => {
             event.preventDefault(); keep(); NTC.cart.setQty(line.idx, input.valueAsNumber, NTC.topupMax);
@@ -263,10 +283,10 @@
     $(`#${id}`)?.removeAttribute('aria-invalid');
   }
 
-  function fail(message, id) {
+  function fail(message, id, key) {
     const field = id ? $(`#${id}`) : null;
     const error = id ? $(`#${id}-error`) : $('#formErr');
-    error.textContent = message;
+    NTC.setCopy(error, key || (id === 'items' && itemErrorKeys.get(message)), '結帳欄位提示', message);
     error.hidden = false;
     if (field instanceof HTMLInputElement) field.setAttribute('aria-invalid', 'true');
     if (id === 'arrival') field.open = true;
@@ -283,10 +303,10 @@
     form.contact = { name: name.trim(), phone: phone.trim(), address: address.trim() };
     if (!pc.valid) fail(pc.lines.find((line) => line.error)?.error || '請檢查購物車商品', 'items');
     else if (pc.needsDelivery && !dates.ok(form.date)) fail(`請選擇${S.dateLabel || '希望到貨日期'}`, 'arrival');
-    else if (!form.contact.name) fail(pc.needsDelivery ? '請填收件人姓名' : '請填聯絡人姓名', 'f-name');
-    else if (!/^[0-9+\-() ]{8,20}$/.test(form.contact.phone)) fail('請填正確的手機號碼', 'f-phone');
-    else if (pc.needsDelivery && !form.contact.address) fail('請填收件地址', 'f-addr');
-    else if (pays.length && !form.payment) fail('請選擇付款方式');
+    else if (!form.contact.name) fail(pc.needsDelivery ? '請填收件人姓名' : '請填聯絡人姓名', 'f-name', pc.needsDelivery ? 'cart.recipient-required' : 'cart.name-required');
+    else if (!/^[0-9+\-() ]{8,20}$/.test(form.contact.phone)) fail('請填正確的手機號碼', 'f-phone', 'cart.phone-required');
+    else if (pc.needsDelivery && !form.contact.address) fail('請填收件地址', 'f-addr', 'cart.address-required');
+    else if (pays.length && !form.payment) fail('請選擇付款方式', null, 'cart.payment-required');
     else if (form.payment === 'ecpay' && NTC.cardMinimumError(pc.total)) $('#checkout-form input[value="ecpay"]').focus();
     else return true;
     return false;
@@ -300,7 +320,7 @@
       `運費 ${fee ? money(fee) : '免運'}／合計 ${money(total)}`, pc.needsDelivery && `${S.dateLabel || '日期'}：${NTC.fmtDate(form.date)}`,
       `${pc.needsDelivery ? '收件人' : '聯絡人'}：${form.contact.name} ${form.contact.phone}`, form.contact.address && `地址：${form.contact.address}`, form.note ? `備註：${form.note}` : ''].filter(Boolean).join('\n');
     if (NTC.inLine() && window.liff.sendMessages) {
-      window.liff.sendMessages([{ type: 'text', text }]).then(() => { NTC.toast('已傳到聊天室，我們會盡快回覆您 ♡', 3500); setTimeout(() => window.liff.closeWindow(), 1500); })
+      window.liff.sendMessages([{ type: 'text', text }]).then(() => { NTC.toast('已傳到聊天室，我們會盡快回覆您 ♡', 3500, 'cart.sent-chat'); setTimeout(() => window.liff.closeWindow(), 1500); })
         .catch(() => { location.href = NTC.chatUrl(text); });
       return;
     }
@@ -311,7 +331,7 @@
     sending = true;
     $('#submit').disabled = true;
     persist();
-    NTC.loading(true, '送出訂單中…');
+    NTC.loading(true, '送出訂單中…', 'cart.submitting');
     try {
       const r = await NTC.api('/orders', { method: 'POST', body: {
         items: NTC.cart.items(), date: pc.needsDelivery ? form.date : '', contact: form.contact, note: form.note,
