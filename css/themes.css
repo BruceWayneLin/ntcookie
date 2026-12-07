@@ -51,7 +51,6 @@ html[data-event="sale"], .event-swatch[data-event="sale"] {
 .holiday-art svg, .holiday-icon svg { display: block; width: 100%; height: 100%; fill: none; stroke: #694938; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .holiday-art svg { stroke: color-mix(in srgb, #694938 72%, var(--holiday-accent, #ba9871)); }
 .holiday-motif, .holiday-fleck { display: block; position: absolute; }
-/* Weather is the only artwork allowed to pass over storefront content. */
 .holiday-weather { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
 .holiday-weather .holiday-fleck {
   left: var(--x); top: 0; width: var(--size); height: var(--size);
@@ -85,89 +84,71 @@ html[data-event="white-day"] .holiday-weather i:empty { background: #cfaabc; }
   50% { transform: translate(13px,calc(var(--fall-distance, 102vh) * .5)) rotate(10deg); }
   to { transform: translate(-5px,var(--fall-distance, 102vh)) rotate(32deg); }
 }
-/* A paper label sits beside or below the drawing. Only its links take taps. */
-.holiday-overlay { position: absolute; inset: 0 0 auto; height: 0; pointer-events: none; z-index: 31; }
-.holiday-entry, .holiday-accent { position: absolute; }
-.holiday-entry {
-  display: flex; width: max-content; align-items: center; gap: 3px;
-  color: var(--brown, #634534); font: 700 12px/1.3 var(--sans);
-}
-.holiday-entry[data-shape="stack"] { flex-direction: column; gap: 1px; }
-.holiday-caption {
-  display: flex; align-items: center; gap: 3px; max-width: 10em;
-  background: #fff9ef; border: 1px solid var(--holiday-accent); border-radius: 9px 3px 9px 3px;
-}
-.holiday-entry .event-ribbon {
-  display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding: 5px 7px; color: inherit; text-decoration: none;
-}
-.holiday-entry a { pointer-events: auto; }
-.holiday-entry a.event-ribbon::after { content: ' ›'; }
-.holiday-entry img { display: block; width: 24px; height: 27px; margin: 2px; object-fit: contain; }
-.holiday-entry[data-shape="compact"] .holiday-caption { font-size: 11px; }
-.holiday-entry[data-shape="compact"] .event-ribbon { padding: 1px 4px; }
+/* All three layers stay outside the storefront's layout. */
+.holiday-overlay { position: absolute; inset: 0 0 auto; height: 0; pointer-events: none; }
 .holiday-overlay .holiday-motif {
-  position: relative; display: block; flex: none; width: min(var(--extent, 48px), calc(var(--extent, 48px) * var(--ratio))); aspect-ratio: var(--ratio);
+  width: min(var(--extent), calc(var(--extent) * var(--ratio)));
 }
-.holiday-overlay .holiday-motif[data-motif="moustache"] { width: 124px; }
-
-.holiday-entry[data-shape="compact"], .holiday-entry[data-shape="seal"] { flex-direction: row; gap: 2px; }
-.holiday-entry:is([data-shape="compact"],[data-shape="seal"]) .holiday-motif[data-motif="moustache"] { width: 104px; }
-.holiday-entry[data-shape="seal"] .holiday-caption { flex-direction: column; gap: 1px; }
-.holiday-entry[data-shape="seal"] .event-ribbon { font-size: 11px; padding: 2px; writing-mode: vertical-rl; max-height: 4em; }
-.holiday-entry[data-shape="seal"] img { width: 18px; height: 18px; }
-.holiday-entry[data-shape="ticket"] { --extent: 45.5px; gap: 1px; }
-.holiday-entry[data-shape="ticket"] .holiday-caption { flex-direction: column; gap: 0; }
-.holiday-entry[data-shape="ticket"] .event-ribbon { font-size: 11px; padding: 1px 3px; }
-.holiday-entry[data-shape="ticket"] img { width: 24px; height: 20px; margin: 1px; }
-.holiday-entry[data-shape="ticket"] .holiday-motif[data-motif="moustache"] { width: 101px; }
-.holiday-entry[data-shape="paired"] { display: block; --extent: 45.5px; }
-.holiday-entry[data-shape="paired"] .holiday-motif[data-motif="moustache"] { width: 100px; height: 41px; }
-.holiday-entry[data-shape="paired"] .holiday-caption { display: contents; }
-.holiday-entry[data-shape="paired"] .holiday-caption > * {
-  position: absolute; left: var(--label-x); top: var(--label-y); width: max-content; max-width: 7em;
-  background: #fff9ef; border: 1px solid var(--holiday-accent); border-radius: 5px;
+.holiday-overlay svg {
+  display: block; width: 100%; height: auto; fill: none; stroke: #694938;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
 }
-.holiday-entry[data-shape="paired"] .event-ribbon { font-size: 11px; padding: 0 1px; max-width: 45px; }
-.holiday-entry[data-shape="paired"] img { width: 17px; height: 21px; margin: 0; }
-.holiday-entry:is([data-shape="label"],[data-shape="vertical-label"],[data-shape="links"]) .holiday-motif { display: none; }
-.holiday-entry[data-shape="vertical-label"] .holiday-caption { gap: 0; border: 0; }
-.holiday-entry[data-shape="vertical-label"] .event-ribbon { writing-mode: vertical-rl; font-size: 11px; max-height: 46px; padding: 1px; }
-.holiday-entry[data-shape="vertical-label"] img { width: 11px; height: 22px; margin: 0; }
-.holiday-entry:is([data-shape="row"],[data-shape="stack"]) {
-  padding: 3px 6px; border: 1px solid var(--holiday-accent); border-radius: 14px 5px;
-  background: linear-gradient(135deg, #fffdf8, #fcf0df); gap: 4px;
+.holiday-mascot {
+  position: fixed; z-index: 5; --extent: 112px; right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(12px + max(var(--bottom-clearance, 0px), env(safe-area-inset-bottom, 0px)));
+  filter: drop-shadow(0 2px 2px #553d2e38); pointer-events: none;
 }
-.holiday-entry:is([data-shape="row"],[data-shape="stack"]) .holiday-caption { border: 0; background: none; }
-.holiday-entry a:has(> img + span) { display: flex; align-items: center; font-size: 11px; text-decoration: none; }
-.holiday-entry a > span { max-width: 6em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.holiday-overlay[data-intensity="light"] .holiday-accent { opacity: .75; }
-.holiday-entry[data-shape="links"] .holiday-caption { display: contents; }
-.holiday-entry[data-shape="links"] .event-ribbon {
-  writing-mode: vertical-rl; max-height: 46px; padding: 2px; font-size: 11px;
-  background: #fff9ef; border: 1px solid var(--holiday-accent); border-radius: 6px;
+.holiday-mascot[data-motif="moustache"] { --extent: 132px; }
+.holiday-edges { display: none; }
+@media (min-width: 1100px) {
+  .holiday-mascot { --extent: 180px; right: calc(28px + env(safe-area-inset-right, 0px)); }
+  .holiday-mascot[data-motif="moustache"] { --extent: 204px; }
+  .holiday-edges { display: block; position: fixed; z-index: 2; inset: 0; --gutter: calc((100% - 760px) / 2); }
+  .holiday-edges .holiday-motif {
+    --extent: min(88px, var(--gutter) * .38); left: calc(var(--gutter) / 2);
+    top: calc(12% + var(--n) * 6%); transform: translateX(-50%) rotate(-7deg);
+  }
+  .holiday-edges .holiday-motif:nth-child(even) {
+    left: auto; right: calc(var(--gutter) / 2); transform: translateX(50%) rotate(7deg);
+  }
+  .holiday-edges .holiday-motif:first-child { --extent: min(178px, var(--gutter) * .72); top: 13%; }
+  .holiday-edges .holiday-motif:nth-child(3) { top: 42%; }
+  .holiday-edges .holiday-motif:nth-child(4) { top: 58%; }
+  .holiday-overlay[data-intensity="light"] .holiday-edges { opacity: .77; }
 }
-.holiday-entry[data-shape="links"] a:has(img) { position: absolute; width: 16px; top: var(--label-y); left: var(--label-x); }
-.holiday-entry[data-shape="links"] img { width: 16px; height: 24px; margin: 0; }
-.home-search > svg[data-holiday-glyph] { visibility: hidden; }
-.holiday-entry[data-shape="search"] { flex-direction: column; gap: 0; --extent: 45.5px; }
-.holiday-entry[data-shape="search"] .holiday-caption { display: contents; }
-.holiday-entry[data-shape="search"] .event-ribbon {
-  max-width: 47px; padding: 0 1px; background: #fff9ef; border-radius: 3px;
-  font: 700 10.5px/1 var(--sans);
+.holiday-entry {
+  position: absolute; z-index: 31; display: flex; align-items: center; width: max-content; max-width: 16em;
+  gap: 3px; padding: 2px 6px; border-radius: 4px 9px 9px 4px; white-space: nowrap;
+  background: var(--brown, #674733); color: #fffaf1; box-shadow: inset 2px 0 var(--holiday-accent);
+  font: 700 13px/1.25 var(--sans);
 }
-.holiday-entry[data-shape="search"] a:has(img) { position: absolute; width: 13px; top: var(--label-y); left: var(--label-x); }
-.holiday-entry[data-shape="search"] img { width: 13px; height: 22px; margin: 0; }
-.holiday-overlay svg { display: block; width: 100%; height: 100%; fill: none; stroke: #694938; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.holiday-overlay .holiday-accent { position: absolute; }
-.holiday-overlay [hidden] { display: none; }
+.holiday-entry a {
+  display: flex; align-items: center; gap: 3px; min-width: 0; color: inherit; text-decoration: none; pointer-events: auto;
+}
+.holiday-entry .event-ribbon, .holiday-entry a > span {
+  display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.holiday-entry img { display: block; flex: none; width: 22px; height: 24px; object-fit: contain; }
+.holiday-entry a:has(img) { flex-shrink: 0; max-width: 100%; }
+.holiday-entry .event-ribbon::after { content: ' ›'; }
+.holiday-entry[data-size="small"] { max-width: 16em; padding: 1px 4px; font-size: 11px; }
+.holiday-entry[data-size="small"] img { width: 16px; height: 17px; }
+.holiday-entry[data-size="slim"] { gap: 2px; max-width: 12em; padding: 0 4px; font: 700 11px/13px var(--sans); }
+.holiday-entry[data-size="slim"] img { width: 16px; height: 13px; }
+.holiday-entry[data-size="short"] { gap: 1px; padding: 0 3px; font: 700 11px/14px var(--sans); }
+.holiday-entry[data-size="short"] img { width: 13px; height: 14px; }
+@media (min-width: 1100px) {
+  .holiday-entry[data-size="regular"] { min-height: 44px; padding: 4px 12px; font-size: 14px; }
+  .holiday-entry[data-size="regular"] a { min-height: 36px; }
+  .holiday-entry[data-size="regular"] .event-ribbon { line-height: 36px; }
+}
 .product-footer { display: flow-root; position: relative; }
 @media (max-width: 960px) {
   .topbar:has(> a[href="orders.html"], > a[href="cart.html"]) h1, .meringue-brand {
     flex: 0 1 auto; margin-inline: auto;
   }
 }
-html[data-event] body:has(dialog[open], .sheet[aria-modal="true"]) :is(.holiday-art, .holiday-overlay) { visibility: hidden; }
+html[data-event] body:has(dialog[open], .sheet[aria-modal="true"]) :is(.holiday-art, .holiday-entry, .holiday-edges) { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .holiday-weather { display: none; } .holiday-art .holiday-fleck { animation: none; } }
 /* 只有活動海報整張顯示；店主其他上傳的照片照原本的裁切（活動海報的 /img/ 網址由 event-theme.js 逐張加上） */
 img[src*="assets/events/"] { object-fit: contain !important; object-position: center !important; filter: none !important; }
