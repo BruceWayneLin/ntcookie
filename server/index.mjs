@@ -212,6 +212,7 @@ const cleanEvents = (list) => { const ids = new Set(); return (Array.isArray(lis
     cats: scope === 'some' ? [...new Set((Array.isArray(e?.cats) ? e.cats : []).map((c) => str(c, 20)).filter(Boolean))].slice(0, 40) : [],
     productIds: scope === 'some' ? [...new Set((Array.isArray(e?.productIds) ? e.productIds : []).map((c) => str(c, 40)).filter(Boolean))].slice(0, 300) : [],
     note: str(e?.note, 60), banners: cleanBanners(e?.banners),
+    freeShipQty: Math.min(99, Math.max(0, int(e?.freeShipQty))), // 活動商品同一張訂單（同一個地址）滿幾盒免運；0＝不免運
     poster: typeof e?.poster === 'string' && e.poster.length <= 300 && IMG_URL.test(e.poster) ? e.poster : '', // 活動海報（整張照原圖顯示，不裁切）
     prices: Object.fromEntries(Object.entries(e?.prices && typeof e.prices === 'object' && !Array.isArray(e.prices) ? e.prices : {})
       .map(([k, v]) => [str(k, 40), int(v)]).filter(([k, v]) => k && v > 0 && v <= 999999).slice(0, 300)), // 指定商品的活動價（例：850 → 780），比折數優先
@@ -221,7 +222,7 @@ const checkEvents = (list) => { for (const e of list) {
   if (!e.start || !e.end) throw bad(`「${e.name}」請填活動期間`);
   if (e.end < e.start) throw bad(`「${e.name}」結束日不能早於開始日`);
   if (e.scope === 'some' && e.pct && !e.cats.length && !e.productIds.length) throw bad(`「${e.name}」請選要打折的分類或商品`);
-  if (!e.pct && !Object.keys(e.prices).length && e.scope === 'some') throw bad(`「${e.name}」請填折數或活動價`);
+  if (!e.pct && !Object.keys(e.prices).length && !e.freeShipQty && e.scope === 'some') throw bad(`「${e.name}」請填折數、活動價或滿幾盒免運`);
 } return list; };
 // 今天（台灣日期）正在進行的活動，沒有就 null
 const activeEvent = (s, today = twDate()) => cleanEvents(s?.events).find((e) => e.enabled && e.start && e.end && e.start <= today && today <= e.end) || null;
@@ -229,6 +230,8 @@ const activeEvent = (s, today = twDate()) => cleanEvents(s?.events).find((e) => 
 // 指定商品活動價只在比原價低的時候算數（店主後來把原價調得比活動價低，就不用活動價，免得變成「漲價」）
 const fixedOf = (ev, productId, price) => (productId && ev.prices[productId] && (price == null || ev.prices[productId] < int(price)) ? ev.prices[productId] : 0);
 const eventCovers = (ev, category, productId, price) => !!(ev && category !== 'topup' && (fixedOf(ev, productId, price) || (ev.pct && (ev.scope === 'all' || ev.cats.includes(category) || (productId && ev.productIds.includes(productId))))));
+// 活動商品（有活動價、或在活動範圍內）算「滿幾盒免運」的盒數；補差額不算
+const eventShipCounts = (ev, category, productId) => !!(ev && ev.freeShipQty && category !== 'topup' && ((productId && ev.prices[productId]) || ev.scope === 'all' || ev.cats.includes(category) || (productId && ev.productIds.includes(productId))));
 const eventPrice = (price, ev, productId) => fixedOf(ev, productId, price) || Math.max(1, Math.round(int(price) * ev.pct / 100));
 // 給客人看的商品：活動期間的價錢已經是折後價，listPrice＝原價（頁面畫刪除線用）
 const eventProduct = (p, ev) => { if (!eventCovers(ev, p.category, p.id, p.price)) return p;
@@ -321,7 +324,7 @@ function publicSettings(s, admin = false, products = null) {
     categories: catsOf(s), // 店主自己開的商品分類
     packs: cleanPacks(s.packs), // 馬林糖兩種包裝在頁面上的名稱
     banners: { ...cleanBanners(s.banners), ...(ev ? ev.banners : {}) }, // 商店頁的橫幅（店主換過的那幾張；活動期間換成活動橫幅）
-    event: ev ? { id: ev.id, name: ev.name, theme: ev.theme, pct: ev.pct, start: ev.start, end: ev.end, note: ev.note, poster: ev.design.posters[0]?.image || ev.poster || '', design: ev.design } : null, // 正在進行的節慶活動：網站主題、折扣
+    event: ev ? { id: ev.id, name: ev.name, theme: ev.theme, pct: ev.pct, start: ev.start, end: ev.end, note: ev.note, freeShipQty: ev.freeShipQty, poster: ev.design.posters[0]?.image || ev.poster || '', design: ev.design } : null, // 正在進行的節慶活動：網站主題、折扣
     tiles: cleanTiles(s.tiles), // 商店頁每一格分類的順序、隱藏、名稱（11-23 j）
     site: Object.fromEntries(Object.entries(cleanSite(s.site)).map(([k, x]) => [k, x.v])), // 店主在網頁上改過的字、圖、連結（11-23 k）
     preview: admin ? { closed: !!s.pauseOrders, testMode: !!s.testMode } : undefined, // 店家登入時：客人實際看到的狀態
@@ -430,7 +433,7 @@ const tierFee = (tiers, n) => (tiers.find((t) => n <= t.upTo) || tiers[tiers.len
 const ambientTiers = (s) => { const a = s.shipping?.ambient || {}; const t = cleanTiers(a.tiers); return t.length ? t : [{ upTo: 999, fee: int(a.fee) }]; };
 const TEMP = { canele: 'frozen', meringue: 'ambient', cookie: 'cookie' };
 // keep in sync with NTC.shipping in js/app.js
-function calcShipping(lines, subtotal, settings) {
+function calcShipping(lines, subtotal, settings, eventFree = null) {
   const sh = settings.shipping; const parts = [];
   const boxes = lines.filter((l) => l.temp === 'frozen').reduce((a, l) => a + l.qty, 0);
   if (boxes) {
@@ -452,7 +455,9 @@ function calcShipping(lines, subtotal, settings) {
   } else if (jars) parts.push({ kind: 'ambient', label: sh.ambient.label, units: jars, parcels: 1, fee: tierFee(ambientTiers(settings), jars) });
   const freeOver = int(settings.freeShippingOver);
   if (freeOver > 0 && subtotal >= freeOver) parts.forEach((p) => { p.fee = 0; });
-  return { label: parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋'), fee: parts.reduce((a, p) => a + p.fee, 0), parts };
+  const free = eventFree && eventFree.qty > 0 && eventFree.boxes >= eventFree.qty && parts.length ? { name: eventFree.name, qty: eventFree.qty } : undefined;
+  if (free) parts.forEach((p) => { p.fee = 0; }); // 節慶活動：活動商品滿 N 盒，這張訂單（同一個地址）全部免運
+  return { label: parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋'), fee: parts.reduce((a, p) => a + p.fee, 0), parts, eventFree: free };
 }
 function priceOrder(reqItems, products, settings, { admin = false } = {}) {
   const byId = new Map(products.map((p) => [p.id, p]));
@@ -516,7 +521,8 @@ function priceOrder(reqItems, products, settings, { admin = false } = {}) {
   const subtotal = lines.reduce((a, l) => a + l.subtotal, 0);
   const deliveryLines = lines.filter((l) => l.temp !== 'none');
   const deliverySubtotal = deliveryLines.reduce((a, l) => a + l.subtotal, 0);
-  const shipping = calcShipping(deliveryLines, deliverySubtotal, settings);
+  const shipBoxes = ev?.freeShipQty ? deliveryLines.filter((l) => l.unit === '盒' && eventShipCounts(ev, l.type === 'canele-assorted' ? 'canele' : byId.get(l.productId)?.category, l.type === 'canele-assorted' ? null : l.productId)).reduce((a, l) => a + l.qty, 0) : 0;
+  const shipping = calcShipping(deliveryLines, deliverySubtotal, settings, ev?.freeShipQty ? { name: ev.name, qty: ev.freeShipQty, boxes: shipBoxes } : null);
   const event = ev && lines.some((l) => l.listPrice) ? { id: ev.id, name: ev.name, pct: ev.pct } : undefined;
   return { lines, subtotal, shipping, needsDelivery: deliveryLines.length > 0, total: subtotal + shipping.fee, event };
 }

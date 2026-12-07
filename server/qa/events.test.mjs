@@ -108,6 +108,23 @@ try {
   c = await api('GET', '/catalog');
   ok('legacy poster → posters[0], default spots page+category, ribbon on, christmas default decorations', dl?.decorations.join() === 'tree,snow,lights,garland' && dl?.posters[0]?.image === 'assets/banner.webp' && dl.posterSpots.join() === 'page,category' && dl.ribbon === true && c.json.settings.event.poster === 'assets/banner.webp', dl);
 
+  // 滿 N 盒免運（同一張訂單＝同一個地址）：只算活動商品的盒數
+  r = await api('PUT', '/admin/events', { events: [{ id: 'xm', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(3), pct: 0, scope: 'some', productIds: [can.id], prices: { [can.id]: Math.max(1, can.listPrice || can.price) - 1 }, freeShipQty: 6 }] }, ADMIN);
+  ok('freeShipQty saved and public', r.status === 200 && (await api('GET', '/catalog')).json.settings.event?.freeShipQty === 6, r.json);
+  const shipOrder = async (items) => { const x = await api('POST', '/orders', { items, date: ymd(12), contact, payment: 'transfer' }); return x.status === 200 ? (await api('GET', `/orders/${x.json.orderNo}?t=${x.json.token}`)).json.order : x.json; };
+  let so = await shipOrder([{ type: 'product', productId: can.id, qty: 5 }]);
+  ok('5 event boxes → normal shipping', so.shipping?.fee > 0 && !so.shipping.eventFree, so.shipping);
+  so = await shipOrder([{ type: 'product', productId: can.id, qty: 6 }, { type: 'product', productId: mer.id, qty: 1 }]);
+  ok('6 event boxes → whole order ships free, eventFree recorded', so.shipping?.fee === 0 && so.shipping.eventFree?.qty === 6 && so.total === so.subtotal, so.shipping);
+  so = await shipOrder([{ type: 'product', productId: can.id, qty: 5 }, { type: 'product', productId: mer.id, qty: 3 }]);
+  ok('non-event items do not count toward the 6', so.shipping?.fee > 0 && !so.shipping.eventFree, so.shipping);
+  r = await api('PUT', '/admin/events', { events: [{ id: 'xm', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(3), pct: 0, scope: 'some', productIds: [can.id], prices: { [can.id]: Math.max(1, can.listPrice || can.price) - 1 }, freeShipQty: 0 }] }, ADMIN);
+  ok('freeShipQty 0 saved', r.status === 200, r.json);
+  so = await shipOrder([{ type: 'product', productId: can.id, qty: 6 }]);
+  r = await api('PUT', '/admin/events', { events: [{ id: 'xm', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(3), pct: 0, scope: 'some', productIds: [can.id], freeShipQty: 6 }] }, ADMIN);
+  ok('free-shipping-only event (no discount) can be saved', r.status === 200, r.json);
+  ok('freeShipQty 0 → no free shipping', so.shipping?.fee > 0 && !so.shipping.eventFree, so.shipping);
+
   // off or out of range → nothing
   r = await api('PUT', '/admin/events', { events: [{ id: 'mom', name: '母親節', theme: 'mothers-day', enabled: false, start: ymd(0), end: ymd(0), pct: 85 }, { id: 'later', name: '父親節', theme: 'fathers-day', enabled: true, start: ymd(2), end: ymd(4), pct: 80 }] }, ADMIN);
   c = await api('GET', '/catalog');
