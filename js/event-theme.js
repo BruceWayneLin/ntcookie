@@ -143,6 +143,7 @@
     'button,a,input,select,textarea,label,summary,[role="button"],[aria-current="page"]',
     'h1,h2,h3,h4,h5,h6,.pr,.sum,.cat-pr,.sr-pr,[class*="price"],.store-kicker',
     '.pcard,.cm-card,.ckd-card,.store-collections,.cat-grid,.cm-grid,.ckd-grid,.cartbar,.cm-bar,.ckd-bar,.ck-bar,.checkout-dock,.se-bar',
+    '#strip,[class*="strip"],[class*="tabs"],[role="tablist"]', // 12-07：可麗露頁「每盒 6 顆同一口味」那條、分頁籤也不能蓋
   ].join(',');
   function firstScreen() {
     const width = document.documentElement.clientWidth;
@@ -200,7 +201,7 @@
   // At fixed intrinsic dimensions, a free rectangle can always slide up
   // until it touches either the zone edge or the bottom of an obstacle.
   function findRoom(zones, obstacles, w, h) {
-    const pad = 1;
+    const pad = 6; // 跟旁邊的東西至少留 6px，不貼在別人身上（12-07：貼著「我的訂單」）
     for (const z of zones) {
       if (z.right - z.left < w + 2 * pad || z.bottom - z.top < h + 2 * pad) continue;
       const walls = obstacles.filter(o => o.right > z.left && o.left < z.right &&
