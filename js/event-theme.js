@@ -497,11 +497,7 @@
     }
     const signature = signatureOf(ev.theme, design.decorations);
     if (signature) stopPaper = mountPaper(signature, design);
-    if (design.ribbon && !showBanner) {
-      const badge = entryBadge(ev, design, offer.href);
-      append(document.body, badge);
-      stopPlacement = placeEntry(badge);
-    }
+    // 12-07：浮動的「聖誕節 ›」小標籤拿掉了（每頁版面不同，總會壓到別的東西）；入口＝首頁活動橫幅＋商店的活動分類
     // 包含上傳到 /img/ 的海報；後續才開啟的商品視窗也沿用同一張原圖。
     if (design.posters.length) {
       const css = document.createElement('style');

@@ -222,11 +222,6 @@
       const title = document.createElement('strong');
       title.textContent = ev.name || names[ev.theme];
       stage.append(title);
-      if (ev.design.ribbon) {
-        const ribbon = document.createElement('small');
-        ribbon.textContent = NTCEventTheme.ribbonLabel(ev);
-        stage.append(ribbon);
-      }
       card.querySelector('[data-preview-theme]').href = 'shop.html?eventPreview=' + encodeURIComponent(ev.theme);
       card.querySelector('.holiday-icon').innerHTML = icon(defaults[ev.theme]?.[0] || 'tags');
     }
@@ -269,8 +264,7 @@
           <label>裝飾濃度<select name="intensity">${options([['normal','標準'], ['light','輕柔']], d.intensity)}</select></label>
           <div class="event-color"><label>點綴色<input type="color" name="accent" value="${esc(d.accent || '#b99265')}"></label>
           <button type="button" data-clear-accent>用回主題色</button></div>
-          <label class="event-check"><input type="checkbox" name="ribbon"${d.ribbon ? ' checked' : ''}>顯示頁首活動緞帶</label>
-          <label>緞帶文字<input name="ribbonText" maxlength="60" value="${esc(d.ribbonText)}" placeholder="留白使用活動名稱與折數"></label></details>
+</details>
           <details class="event-section event-poster"><summary>海報</summary>
           <p class="note">最多 6 張，每張限 2 MB 的 JPG、PNG 或 WebP 原圖。</p>
           <fieldset><legend>顯示位置</legend><div class="event-checks">${designChecks('posterSpots', spots, d.posterSpots)}</div></fieldset>
