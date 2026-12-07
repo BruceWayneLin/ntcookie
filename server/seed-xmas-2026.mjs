@@ -21,7 +21,7 @@ await api('PUT', '/admin/products/xmas-canele-box', { category: 'xmas', name: '�
   desc: `每盒 6 顆：${FLAVORS}`, active: true, soldOut: false, sort: 10, keywords: '聖誕 聖誕節 可麗露 禮盒 杜拜巧克力 原味 焦糖' });
 const { settings } = await api('GET', '/admin/settings');
 const xmas = { id: 'xmas-2026', name: '聖誕節', theme: 'christmas', enabled: true, start: '2026-12-06', end: '2026-12-25', pct: 0, scope: 'some',
-  prices: { 'xmas-canele-box': 780 }, poster: POSTER, note: '聖誕限定・六入禮盒 原價 NT$850 → 聖誕優惠價 NT$780', banners: { 'c-xmas': POSTER } };
+  prices: { 'xmas-canele-box': 780 }, freeShipQty: 6, poster: POSTER, note: '聖誕限定・六入禮盒 原價 NT$850 → 聖誕優惠價 NT$780', banners: { 'c-xmas': POSTER } };
 const events = [xmas, ...(settings.events || []).filter((e) => e.id !== xmas.id)];
 const r = await api('PUT', '/admin/events', { events });
 const cat = await api('GET', '/catalog');

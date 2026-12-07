@@ -15,7 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=1125b">
 <link rel="stylesheet" href="css/shop-tiles.css?v=1011">
-<link rel="stylesheet" href="css/admin-events.css?v=1207b">
+<link rel="stylesheet" href="css/admin-events.css?v=1207u">
 <link rel="stylesheet" href="css/admin-mkt.css?v=1206b">
 <style>
   :root { --page: 760px; }
@@ -285,11 +285,11 @@
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <p class="note" id="ver" style="text-align:center;margin:0 0 24px;color:var(--muted)"></p>
 <script src="js/config.js?v=1081"></script>
-<script src="js/app.js?v=1207t"></script>
+<script src="js/app.js?v=1207u"></script>
 <script src="js/shop-tiles.js?v=1081"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
-<script src="js/admin-events.js?v=1207o"></script>
+<script src="js/admin-events.js?v=1207u"></script>
 <script src="js/admin-mkt.js?v=1206a"></script>
 <script>
 (async function () {
@@ -306,7 +306,7 @@
   // 只收數字（全形的數字轉成一般的）；選項的價格欄自己有一套（還會去掉開頭的 0）
   document.addEventListener('input', (e) => { const t = e.target; if (!t || t.tagName !== 'INPUT' || t.inputMode !== 'numeric' || t.classList.contains('o-price')) return;
     const digits = t.value.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248));
-    const v = t.name === 'fixedPrice' ? digits : digits.replace(/\D/g, ''); if (v !== t.value) t.value = v; }, true);
+    const v = ['fixedPrice', 'freeShipQty'].includes(t.name) ? digits : digits.replace(/\D/g, ''); if (v !== t.value) t.value = v; }, true);
   // 鍵盤收起來之後，把畫面動 1 點再放回去：iPhone 這時候貼在畫面邊上的那幾列（上面的返回、下面的「更新」）畫的位置和點得到的位置可能對不上，動一下就對齊了
   document.addEventListener('focusout', (e) => { const t = e.target; if (!t || !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
     setTimeout(() => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; // 換到另一格：鍵盤還開著
@@ -597,7 +597,7 @@
       <div class="panel" style="padding:12px">
         <button type="button" class="btn small" id="o-copy">複製訂單</button>
         ${o.lines.map((l, i) => `<div class="row oline" style="padding:6px 0;align-items:flex-start">${l.photo ? `<button type="button" class="o-th" data-big="${i}" aria-label="放大看 ${esc(l.name)}"><img src="${esc(asset(l.photo))}" alt="" loading="lazy"></button>` : ''}<div style="flex:1;min-width:0"><b>${esc(l.name)}</b>${l.line === 'topup' ? '' : ` × ${l.qty}`}${l.detail ? `<div class="note">${esc(l.detail)}</div>` : ''}</div><b>${NTC.priceHtml(l.subtotal, l.listPrice == null ? null : l.listPrice * l.qty)}</b>${(l.photos || []).length ? `<div class="o-ths">${l.photos.map((u) => `<img src="${esc(asset(u))}" alt="" loading="lazy">`).join('')}</div>` : ''}</div>`).join('')}
-        <div class="row" style="border-top:1px dashed #ead7cc;margin-top:6px;padding-top:6px"><span>運費 ${esc(o.shipping.label)}</span><span class="sp"></span><span>${money(o.shipping.fee)}</span></div>
+        <div class="row" style="border-top:1px dashed #ead7cc;margin-top:6px;padding-top:6px"><span>運費 ${esc(o.shipping.label)}</span><span class="sp"></span><span>${o.shipping.eventFree ? NTC.eventFreeShippingHtml(o.shipping.eventFree) : money(o.shipping.fee)}</span></div>
         ${NTC.orderOffer(o)}<div class="row"><b>合計</b><span class="sp"></span><b style="color:var(--red);font-size:18px">${money(o.total)}</b></div></div>
       <dl class="kv order-kv" style="margin-bottom:12px"><dt>配送日期</dt><dd>${isTopupOnly ? '無需配送' : `${NTC.fmtDate(o.date)} <input type="date" id="o-date" value="${esc(o.date)}" style="margin-left:6px;border:1px solid #e6d2c6;border-radius:8px;padding:2px 4px">`}</dd>
         <dt>${isTopupOnly ? '姓名' : '收件人'}</dt><dd>${esc(o.contact.name)}</dd><dt>手機</dt><dd><a href="tel:${esc(o.contact.phone)}">${esc(o.contact.phone)}</a></dd>${o.contact.address ? `<dt>地址</dt><dd>${esc(o.contact.address)}</dd>` : ''}

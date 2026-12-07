@@ -25,7 +25,7 @@
 <main class="wrap" id="app"><div class="spinner" role="status"><span class="sr-only" data-edit="cart.loading" data-edit-label="購物車載入提示">載入購物車中</span></div></main>
 
 <script src="js/config.js?v=1081"></script>
-<script src="js/app.js?v=1207t"></script>
+<script src="js/app.js?v=1207u"></script>
 <script src="js/shop.js?v=1207t"></script>
 <script>
 (async function () {
@@ -121,7 +121,7 @@
 
     const pc = NTC.priceCart(items, cat);
     const cardError = NTC.cardMinimumError(pc.total);
-    const { fee, parts } = pc.shipping;
+    const { fee, parts, eventBoxes, eventFree } = pc.shipping;
     const frozen = parts.find((part) => part.kind === 'frozen');
     const splitShipping = frozen && parts.length > 1;
     const productList = `<section class="checkout-section" id="cart-items">
@@ -147,6 +147,9 @@
         <div><dt data-edit="cart.subtotal" data-edit-label="商品小計">商品小計</dt><dd>${NTC.priceHtml(pc.subtotal, pc.originalSubtotal, 1, 'NT')}</dd></div>
         <div><dt data-edit="cart.shipping" data-edit-label="宅配運費">宅配運費</dt><dd>${!pc.needsDelivery ? NTC.copyParts('cart.no-shipping')`無需配送（${orderMoney(0)}）` : fee ? orderMoney(fee) : NTC.inlineCopy('delivery.free', '免運', '免運')}</dd></div>
       </dl>
+      ${eventBoxes > 0 ? `<p class="note checkout-shipping-note">${eventFree
+        ? NTC.copyParts('cart.event-free')`${eventFree.name}活動・滿 ${eventFree.qty} 盒免運 ✓`
+        : NTC.copyParts('cart.event-remaining')`${S.event.name}活動：再 ${S.event.freeShipQty - eventBoxes} 盒就免運`}</p>` : ''}
       ${parts.length ? `<details class="checkout-shipping"${form.shippingOpen ? ' open' : ''}>
         <summary data-edit="cart.shipping-details" data-edit-label="配送明細">配送明細</summary>
         <dl>${parts.map((part) => `<div><dt>${NTC.inlineCopy('delivery.' + part.kind, '配送方式', part.label)}${part.parcels > 1 ? NTC.copyParts('cart.parcels')`（${part.parcels} 件）` : ''}</dt><dd>${part.fee ? orderMoney(part.fee) : NTC.inlineCopy('delivery.free', '免運', '免運')}</dd></div>`).join('')}</dl>
