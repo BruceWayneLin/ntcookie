@@ -36,6 +36,8 @@
 .event-section > :not(summary), .poster-item > label, .event-banners > label { margin-block: 0 12px; }
 .event-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; }
 .event-pair output { align-self: center; font-size: 14px; color: var(--ink2); }
+.event-fields label.event-free-ship { display: flex; flex-wrap: wrap; align-items: center; }
+.event-fields .event-free-ship input { width: 3.5em; }
 .event-fields .event-check, .event-fields .event-checks label { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
 .event-fields input[type=checkbox] { width: 19px; height: 19px; margin: 0; accent-color: var(--brown); flex: none; }
 .event-custom { margin: 18px 0; }

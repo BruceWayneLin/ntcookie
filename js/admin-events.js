@@ -39,7 +39,7 @@
       start = end ? addDays(end, theme === 'christmas' ? -24 : -13) : '';
     }
     return { id: 'holiday-' + theme, name: names[theme], theme, start, end, enabled: false,
-      pct: 0, scope: 'all', cats: [], productIds: [], note: '', banners: {}, prices: {}, poster: '' };
+      pct: 0, freeShipQty: 0, scope: 'all', cats: [], productIds: [], note: '', banners: {}, prices: {}, poster: '' };
   }
   const fold = pct => pct ? String(pct % 10 === 0 ? pct / 10 : pct) : '';
   const percent = text => /^[1-9]\d?$/.test(text) ? Number(text) * (text.length === 1 ? 10 : 1) : 0;
@@ -58,7 +58,7 @@
     if (ev.end < ev.start) return ['end', '結束日不能早於開始日'];
     if (input && !ev.pct) return ['fold', '折數請填 1～9 或 10～99，留白為不打折'];
     if (ev.scope === 'some' && ev.pct && !ev.cats.length && !ev.productIds.length) return ['scope', '請選要打折的分類或商品'];
-    if (ev.scope === 'some' && !ev.pct && !Object.keys(ev.prices).length) return ['scope', '請填折數或活動價'];
+    if (ev.scope === 'some' && !ev.pct && !Object.keys(ev.prices).length && !ev.freeShipQty) return ['scope', '請填折數、活動價或滿幾盒免運'];
     if (ev.scope === 'some' && ev.productIds.length > 300) return ['scope', '每個活動最多可選 300 項商品，也可以直接勾選分類'];
     return null;
   }
@@ -245,6 +245,7 @@
       const keys = new Map(bannerKeys);
       for (const key of Object.keys(ev.banners)) if (!keys.has(key)) keys.set(key, key);
       const d = ev.design;
+      const showScope = ev.scope === 'some' && (ev.pct || ev.freeShipQty);
       card.innerHTML = `<div class="event-row">
         <button type="button" data-edit-event aria-expanded="false" aria-controls="fields-${esc(ev.id)}"><i class="holiday-icon" aria-hidden="true"></i><span><strong></strong><small class="event-dates"></small></span></button>
         <span class="event-status"></span><label class="event-toggle"><input type="checkbox" role="switch" name="enabled"${ev.enabled ? ' checked' : ''}></label></div>
@@ -274,10 +275,11 @@
           <details class="event-section"><summary>優惠</summary>
           <div class="event-pair"><label>優惠折數<input name="fold" inputmode="numeric" value="${fold(ev.pct)}" placeholder="例：9、85"></label><output></output></div>
           <label>適用範圍<select name="scope">${options([['all', '全部商品（補差額除外）'], ['some', '指定分類或商品']], ev.scope)}</select></label>
-          <div class="event-scope"${ev.pct && ev.scope === 'some' ? '' : ' hidden'}>${ev.pct && ev.scope === 'some' ? scopeChoices(ev) : ''}</div>
+          <div class="event-scope"${showScope ? '' : ' hidden'}>${showScope ? scopeChoices(ev) : ''}</div>
           <details class="event-prices"${Object.keys(ev.prices).length ? ' open' : ''}><summary>指定商品活動價</summary>
             <p class="note">商品若也有折數，會以這裡的活動價為準。</p>
-            <label>新增商品<select name="priceProduct"></select></label><div class="event-price-rows"></div></details></details>
+            <label>新增商品<select name="priceProduct"></select></label><div class="event-price-rows"></div></details>
+          <label class="event-free-ship">活動商品同一張訂單滿 <input name="freeShipQty" inputmode="numeric" pattern="[0-9]{1,2}" value="${esc(ev.freeShipQty ?? 0)}"> 盒免運<small>（0＝不免運）</small></label></details>
           ${holiday ? '' : '<button type="button" data-delete>刪除自訂活動</button>'}</div>`;
       updateSummary(card, ev);
       preview(card, ev);
@@ -362,6 +364,7 @@
         events.splice(Number(value), 0, ev);
         updateList();
       } else if (input.name === 'fold') ev.pct = percent(value);
+      else if (input.name === 'freeShipQty') ev.freeShipQty = Number(value);
       else if (fields.has(input.name)) {
         if (ev[input.name] === value) return;
         ev[input.name] = value;
@@ -372,9 +375,9 @@
         d.decorations = [...defaults[value]];
         card.querySelectorAll('[data-pick="decorations"]').forEach(c => { c.checked = d.decorations.includes(c.value); });
       }
-      if (input.name === 'scope' || input.name === 'fold') {
+      if (['scope', 'fold', 'freeShipQty'].includes(input.name)) {
         const choices = card.querySelector('.event-scope');
-        choices.hidden = !ev.pct || ev.scope === 'all';
+        choices.hidden = !(ev.pct || ev.freeShipQty) || ev.scope === 'all';
         if (!choices.hidden && !choices.childElementCount) choices.innerHTML = scopeChoices(ev);
       }
       updateSummary(card, ev);
@@ -467,8 +470,8 @@
       for (const ev of events) {
         const card = cards.get(ev.id);
         const error = validationError(ev, card.querySelector('[name="fold"]').value);
-        let invalid = card.querySelector('[name="fixedPrice"]:invalid');
-        let message = invalid?.validationMessage;
+        let invalid = card.querySelector('[name="fixedPrice"]:invalid, [name="freeShipQty"]:invalid');
+        let message = invalid?.name === 'freeShipQty' ? '免運盒數請填 0～99 的整數' : invalid?.validationMessage;
         if (!invalid && error) { invalid = card.querySelector(`[name="${error[0]}"]`); message = error[1]; }
         if (!invalid) {
           invalid = [...card.querySelectorAll('[name="posterLink"]')].find(el => el.value && !pageLink.test(el.value));

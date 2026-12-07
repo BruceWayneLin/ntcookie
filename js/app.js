@@ -83,6 +83,8 @@
     const label = event ? NTC.esc(event.name) + (event.pct ? NTC.copyParts('order.discount')`優惠（${discountNumber(event.pct)} 折）` : NTC.inlineCopy('price.offer', '活動價', '活動價')) : NTC.inlineCopy('order.offer', '活動優惠', '活動優惠');
     return `<span class="event-offer">${label}${savings > 0 ? NTC.copyParts('order.savings')`・已省 ${NTC.money(savings)}` : ''}</span>`;
   };
+  NTC.eventFreeShippingHtml = ({ name, qty }) => NTC.inlineCopy('delivery.free', '免運', '免運')
+    + NTC.copyParts('delivery.event-threshold')`（${name}滿 ${qty} 盒）`;
   // 11-23 h: copy, with a fallback for in-app browsers that block the clipboard API
   NTC.copyText = async (v) => {
     try { await navigator.clipboard.writeText(v); return true; } catch (e) { /* fall through */ }
@@ -311,8 +313,19 @@
       const at = [...(sh.ambient.tiers && sh.ambient.tiers.length ? sh.ambient.tiers : [{ upTo: 999, fee: sh.ambient.fee || 0 }])].sort((a, b) => a.upTo - b.upTo);
       parts.push({ kind: 'ambient', label: sh.ambient.label, units: jars, parcels: 1, fee: (at.find((t) => jars <= t.upTo) || at[at.length - 1]).fee });
     }
-    if (s.freeShippingOver > 0 && subtotal >= s.freeShippingOver) parts.forEach((p) => { p.fee = 0; });
-    return { fee: parts.reduce((a, p) => a + p.fee, 0), parts, label: parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋') };
+    const event = s.event;
+    const eventBoxes = event?.freeShipQty ? lines.reduce((count, line) => {
+      if (line.unit !== '盒' || line.category === 'topup') return count;
+      const id = line.it?.type === 'product' ? line.it.productId : null;
+      // A list price identifies a discounted event item even when /catalog omits the scope.
+      const eligible = line.listPrice != null || event.scope === 'all' || event.cats?.includes(line.category)
+        || (id && (event.prices?.[id] || event.productIds?.includes(id)));
+      return eligible ? count + line.qty : count;
+    }, 0) : 0;
+    const eventFree = event?.freeShipQty > 0 && eventBoxes >= event.freeShipQty && parts.length
+      ? { name: event.name, qty: event.freeShipQty } : undefined;
+    if (eventFree || (s.freeShippingOver > 0 && subtotal >= s.freeShippingOver)) parts.forEach((p) => { p.fee = 0; });
+    return { fee: parts.reduce((a, p) => a + p.fee, 0), parts, label: parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋'), eventBoxes, eventFree };
   };
 
   // price the cart with the live catalog (the server prices it again when the order is placed)
@@ -343,7 +356,7 @@
           idx, it, ok, temp: isC || (p && (s.categories || []).find((k) => k.id === p.category)?.temp === 'frozen') ? 'frozen' : 'ambient', photo: p ? (p.photo || p.card) : '', price: p ? p.price : 0, listPrice: p?.listPrice, // 店主自己開的分類可以選冷凍
           line: p && !['canele', 'meringue'].includes(p.category) ? p.category : undefined,
           name: p ? (isC ? `${p.name}・單一口味禮盒` : p.name) : '已下架的商品',
-          detail: isC ? '每盒 6 顆・皆為相同口味' : '', unit: p ? (p.unit || (isC ? '盒' : '個')) : '',
+          detail: isC ? '每盒 6 顆・皆為相同口味' : '', unit: isC ? '盒' : p ? (p.unit || '個') : '',
           min: isC ? (s.canele.singleMinBoxes || 1) : 1,
           error: !p ? '這個商品已下架，請移除' : p.soldOut ? '這個商品目前售完，請移除' : '',
         });
@@ -361,6 +374,7 @@
       }
     });
     lines.forEach(line => {
+      line.category = line.it.type === 'product' ? cat.byId[line.it.productId]?.category : 'canele';
       line.qty = line.it.qty;
       line.subtotal = line.price * line.qty;
       if (!line.error && line.qty < line.min) Object.assign(line, issue('cart.box-min')`這個禮盒 ${line.min} 盒起訂`);
