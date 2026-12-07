@@ -369,7 +369,22 @@
     function schedule() {
       if (!frame) frame = requestAnimationFrame(fit);
     }
+    // 角落吉祥物停在按鈕、連結、價錢、標題或文字上面時變淡，底下的字看得清楚（12-07 QA：蓋到「LINE 登入」、$780）
+    const busy = 'a,button,input,select,textarea,label,h1,h2,h3,h4,del,s,.price,.pr,.cat-pr,[class*="-price"]';
+    const hasText = el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    function dimMascot() {
+      if (!mascot) return;
+      const m = mascot.getBoundingClientRect();
+      if (!m.width) return;
+      let over = false;
+      for (let i = 1; i < 5 && !over; i++) for (let j = 1; j < 5 && !over; j++) {
+        const el = document.elementFromPoint(m.left + m.width * i / 5, m.top + m.height * j / 5);
+        if (el && !el.closest('[data-season-layer]') && (el.closest(busy) || hasText(el))) over = true;
+      }
+      mascot.classList.toggle('is-over-content', over);
+    }
     function onScroll() {
+      dimMascot();
       if (!badge || badge.hidden) return;
       const r = badge.getBoundingClientRect();
       const pinned = [...document.querySelectorAll(bottomBars + ',.toast.show')];

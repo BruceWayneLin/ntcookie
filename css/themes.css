@@ -96,8 +96,9 @@ html[data-event="white-day"] .holiday-weather i:empty { background: #cfaabc; }
 .holiday-mascot {
   position: fixed; z-index: 5; --extent: 112px; right: calc(12px + env(safe-area-inset-right, 0px));
   bottom: calc(12px + max(var(--bottom-clearance, 0px), env(safe-area-inset-bottom, 0px)));
-  filter: drop-shadow(0 2px 2px #553d2e38); pointer-events: none;
+  filter: drop-shadow(0 2px 2px #553d2e38); pointer-events: none; transition: opacity .25s;
 }
+.holiday-mascot.is-over-content { opacity: .22; } /* 停在字、按鈕、價錢上：變淡 */
 .holiday-mascot[data-motif="moustache"] { --extent: 132px; }
 .holiday-edges { display: none; }
 @media (min-width: 1100px) {
