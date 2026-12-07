@@ -3,7 +3,7 @@
 // 會員：LIFF ID token（LINE Login channel）驗證後綁定 userId。
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
-  DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, DeleteCommand, QueryCommand,
+  DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand, DeleteCommand, QueryCommand, TransactWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
 import crypto from 'node:crypto';
 import { gzipSync } from 'node:zlib';
@@ -71,7 +71,7 @@ async function lockSettings() {
   throw new HttpError(503, '系統忙碌中，請再按一次');
 }
 const unlockSettings = (id) => ddb.send(new DeleteCommand({ TableName: TABLE, Key: { pk: 'LOCK', sk: 'settings' }, ConditionExpression: '#i = :i', ExpressionAttributeNames: { '#i': 'id' }, ExpressionAttributeValues: { ':i': id } })).catch(() => {});
-const SETTINGS_WRITES = /^\/admin\/(settings|cookie-series|cookie-trash|categories|tiles|site|banners|requests|events)(\/|$)/;
+const SETTINGS_WRITES = /^\/admin\/(settings|cookie-series|cookie-trash|categories|tiles|site|site-records|banners|requests|events)(\/|$)/;
 const putRaw = (item) => ddb.send(new PutCommand({ TableName: TABLE, Item: item }));
 // every settings save also keeps the admins' rich menu in step (see syncAdminMenus)
 const put = async (item) => { const r = await putRaw(item); if (item.pk === 'SETTINGS') await syncAdminMenus(item).catch(() => {}); return r; };
@@ -249,13 +249,13 @@ const cleanTile = (t) => { const o = {};
 const cleanTiles = (m) => Object.fromEntries(Object.entries(m && typeof m === 'object' && !Array.isArray(m) ? m : {})
   .filter(([k]) => TILE_KEY.test(k)).map(([k, v]) => [k, cleanTile(v)]).filter(([, v]) => Object.keys(v).length).slice(0, 80));
 // 網站上的字、圖、連結（11-23 k）：店主在網頁上直接改（編輯模式）。key＝<頁>.<位置>，例如 shop.title、home.hero；t＝text／img／link；l、p＝後台列表顯示的「哪一頁・哪裡」
-const SITE_KEY = /^[a-z0-9-]{1,20}\.[a-z0-9-]{1,30}$/;
+const SITE_KEY = /^(?:[a-z0-9-]{1,20}\.[a-z0-9-]{1,30}|cookie-field\.[a-z]{1,2}-[A-Za-z0-9-]{1,40})$/;
 const SITE_LINK = /^(https?:\/\/[^\s"'<>]+|[a-z0-9-]+\.html(\?[^\s"'<>]*)?(#[\w-]*)?|line(:[^\n]{0,200})?)$/;
 const siteVal = (t, v) => (t === 'text' ? String(v ?? '').replace(/\r\n?/g, '\n').replace(/\s+$/, '').slice(0, 800) : str(v, 400));
 const cleanSite = (m) => Object.fromEntries(Object.entries(m && typeof m === 'object' && !Array.isArray(m) ? m : {})
   .filter(([k, x]) => SITE_KEY.test(k) && x && typeof x === 'object' && typeof x.v === 'string')
   .map(([k, x]) => { const t = ['text', 'img', 'link'].includes(x.t) ? x.t : 'text'; return [k, { t, v: siteVal(t, x.v), l: str(x.l, 40), p: str(x.p, 30) }]; })
-  .filter(([, x]) => x.v.trim() && (x.t === 'img' ? IMG_URL.test(x.v) : x.t === 'link' ? SITE_LINK.test(x.v) : true)).slice(0, 300));
+  .filter(([, x]) => x.v.trim() && (x.t === 'img' ? IMG_URL.test(x.v) : x.t === 'link' ? SITE_LINK.test(x.v) : true)));
 const catIds = (s) => new Set([...BUILT_IN, ...catsOf(s).map((c) => c.id)]);
 const cleanSeries = (x, i, groupIds) => {
   const photos = [...new Set((Array.isArray(x.photos) ? x.photos : []).map((u) => str(u, 300)).filter((u) => IMG_URL.test(u)))].slice(0, 9);
@@ -335,6 +335,77 @@ const PRODUCT_FIELDS = ['id', 'category', 'name', 'price', 'unit', 'photo', 'car
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 const listProducts = async () => (await queryAll({ KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': 'PRODUCT' } }))
   .map((p) => pick(p, PRODUCT_FIELDS)).sort((a, b) => (a.sort ?? 999) - (b.sort ?? 999) || a.id.localeCompare(b.id));
+
+// A storefront edit changes the shared record and keeps its first value for the Website tab.
+const RECORD_LIMITS = { product: { name: 40, desc: 300 }, category: { name: 16, intro: 200 },
+  event: { name: 16, title: 30 }, group: { name: 12 }, series: { name: 30, desc: 1000, lines: 122 } };
+const recordConflict = () => new HttpError(409, '資料已更新，請重新整理後再試');
+async function siteRecord(settings, kind, id, field, image) {
+  if (!Object.hasOwn(RECORD_LIMITS, kind) || !Object.hasOwn(RECORD_LIMITS[kind], field)) throw bad('位置代號不正確');
+  if (kind === 'product') return get('PRODUCT', id);
+  if (kind === 'event') {
+    const event = (settings.events || []).find(e => e.id === id);
+    if (field === 'name' || !event) return event;
+    if (!event.design?.posters?.length && event.poster) {
+      event.design = { ...event.design, posters: [{ image: event.poster, title: '', link: '' }] };
+    }
+    return event.design?.posters?.find(p => p.image === image);
+  }
+  const rows = kind === 'category' ? settings.categories : kind === 'group' ? settings.cookie.groups : settings.cookie.series;
+  return (rows || []).find(row => row.id === id);
+}
+async function writeSiteRecord(settings, kind, id, field, body) {
+  const history = settings.siteRecords || {};
+  const image = field === 'title' ? str(body.image, 300) : '';
+  const key = [kind, id, field, ...(image ? [crypto.createHash('sha256').update(image).digest('hex')] : [])].join('.');
+  const previous = history[key];
+  const row = await siteRecord(settings, kind, id, field, image);
+  const before = field === 'lines' ? (row?.lines || []).join('\n') : row?.[field] ?? '';
+  if (body.reset) {
+    if (!previous) return { settings: adminView(settings) }; // a retried reset
+    if (previous.v !== body.expected) throw recordConflict();
+    if (!row || before !== previous.v) {
+      const siteRecords = { ...history };
+      delete siteRecords[key];
+      const next = { ...settings, siteRecords };
+      await put(next);
+      return { settings: adminView(next), superseded: true };
+    }
+  } else {
+    if (!row || body.expected !== before) throw recordConflict();
+    if (kind === 'event') {
+      const active = activeEvent(settings);
+      if (active?.id !== id || (image && active.design.posters[0]?.image !== image)) throw recordConflict();
+    }
+  }
+  const input = body.reset ? previous.original : String(body.value ?? '').trim();
+  const lines = field === 'lines' ? input.split('\n').map(line => line.trim()).filter(Boolean) : null;
+  const value = lines ? lines.join('\n') : input;
+  if (!body.reset && (value.length > RECORD_LIMITS[kind][field] || (field === 'name' && !value))) throw bad('文字長度不正確');
+  if (kind === 'category' && field === 'name' && settings.categories.some(c => c.id !== id && c.name === value)) throw bad('分類名稱已經存在');
+  if (lines && (lines.length > 3 || lines.some(line => line.length > 40))) throw bad('最多三行，每行最多 40 個字');
+  const original = previous?.v === before ? previous.original : before;
+  const siteRecords = { ...history };
+  if (value === original) delete siteRecords[key];
+  else siteRecords[key] = { kind, id, field, image, original, v: value, p: str(body.p, 30), l: str(body.l, 80) };
+  const next = { ...settings, siteRecords };
+  if (kind === 'product') {
+    // The product and its undo information must either both change or both stay as they were.
+    const exists = row[field] !== undefined;
+    try {
+      await ddb.send(new TransactWriteCommand({ TransactItems: [
+        { Update: { TableName: TABLE, Key: { pk: 'PRODUCT', sk: id }, UpdateExpression: 'SET #f = :v, updatedAt = :now',
+          ConditionExpression: 'attribute_exists(pk) AND ' + (exists ? '#f = :old' : 'attribute_not_exists(#f)'),
+          ExpressionAttributeNames: { '#f': field }, ExpressionAttributeValues: { ':v': value, ':now': new Date().toISOString(), ...(exists ? { ':old': row[field] } : {}) } } },
+        { Put: { TableName: TABLE, Item: next } },
+      ] }));
+    } catch (e) { if (e.CancellationReasons?.some(r => r.Code === 'ConditionalCheckFailed')) throw recordConflict(); throw e; }
+  } else {
+    row[field] = lines || value;
+    await put(next);
+  }
+  return { settings: adminView(next) };
+}
 
 // ---------------------------------------------------------------- 店家密碼登入（不靠 LINE 也進得了後台）
 // 密碼只存雜湊；登入成功發一張簽章過的通行證（60 天），改密碼後舊通行證全部失效。
@@ -2140,9 +2211,13 @@ async function route(event) {
         await put(next);
         return json(200, { category: one, settings: adminView(next) });
       }
+      if (method === 'PUT' && seg[1] === 'site-records' && seg.length === 5) {
+        return json(200, await writeSiteRecord(settings, seg[2], seg[3], seg[4], parseBody(event)));
+      }
       // 網站上的一個地方（11-23 k）：改字／換圖／改連結；value 空的＝用回網站原本的
       if (method === 'PUT' && seg[1] === 'site' && seg[2]) {
-        const key = decodeURIComponent(seg[2]).toLowerCase(); if (!SITE_KEY.test(key)) throw bad('位置代號不正確');
+        const raw = decodeURIComponent(seg[2]);
+        const key = raw.startsWith('cookie-field.') ? raw : raw.toLowerCase(); if (!SITE_KEY.test(key)) throw bad('位置代號不正確');
         const b = parseBody(event); const t = ['text', 'img', 'link'].includes(b.t) ? b.t : 'text'; const v = siteVal(t, b.value);
         const site = cleanSite(settings.site);
         if (!v.trim()) delete site[key];
@@ -2151,7 +2226,6 @@ async function route(event) {
           if (t === 'link' && !SITE_LINK.test(v)) throw bad('連結要是 https:// 開頭的網址，或網站裡的一頁');
           site[key] = { t, v, l: str(b.l, 40), p: str(b.p, 30) };
         }
-        if (Object.keys(site).length > 300) throw bad('改過的地方太多了，先把用不到的用回原本的');
         const next = { ...settings, site, pk: 'SETTINGS', sk: 'main' };
         await put(next);
         return json(200, { settings: adminView(next) });

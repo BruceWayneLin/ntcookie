@@ -44,7 +44,7 @@
 <section aria-label="口味選擇" class="bags-grid" id="bags" aria-busy="true"></section>
 <div class="product-footer"><a class="nt-back" data-return-to-jars href="meringue.html#packs"><i aria-hidden="true"></i><nt-copy data-edit="nav.back" data-edit-label="返回按鈕">返回上一頁</nt-copy></a></div>
 </main>
-<script src="js/config.js?v=1081"></script><script src="js/app.js?v=1081"></script><script src="js/shop.js?v=1081"></script>
+<script src="js/config.js?v=1081"></script><script src="js/app.js?v=1207t"></script><script src="js/shop.js?v=1207t"></script>
 <script>
 const jarsUrl = new URL('meringue.html#packs', location.href);
 const referrer = document.referrer ? new URL(document.referrer) : null;
@@ -109,7 +109,7 @@ NTC.catalog().then(catalog => {
       NTC.setCopy(size, 'meringue.bag-size', '商品包裝標籤', '（大包裝）');
       const price = document.createElement('span');
       price.className = 'bag-price';
-      price.innerHTML = NTC.priceHtml(product.price, original) + '／包';
+      price.innerHTML = NTC.priceHtml(product.price, original) + NTC.inlineCopy('meringue.per-bag', '／包', '／包');
       caption.append(name, size, price);
       button.append(caption);
     }

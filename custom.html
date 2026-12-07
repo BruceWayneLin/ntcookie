@@ -40,8 +40,8 @@
   </section>
 </main>
 <script src="js/config.js?v=1081"></script>
-<script src="js/app.js?v=1081"></script>
-<script src="js/shop.js?v=1081"></script>
+<script src="js/app.js?v=1207t"></script>
+<script src="js/shop.js?v=1207t"></script>
 <script>
 (function () {
   const { $, esc } = NTC;
@@ -124,7 +124,7 @@
         <label class="field"><span data-edit="custom.text-label" data-edit-label="餅乾上要寫的字（選填）">餅乾上要寫的字（選填）</span><input id="text" maxlength="200" data-edit="custom.text-hint" data-edit-label="餅乾文字輸入範例" data-edit-placeholder placeholder="例：陳小花 115.12.25、4 months"></label>
         <div class="grid2"><label class="field"><span data-edit="custom.quantity" data-edit-label="大約幾片">大約幾片</span><input id="qty" type="number" inputmode="numeric" min="1" data-edit="custom.quantity-hint" data-edit-label="數量輸入提示" data-edit-placeholder placeholder="例：12"></label>
           <label class="field"><span data-edit="custom.date" data-edit-label="希望收到的日期">希望收到的日期</span><input id="date" type="date" min="${min}"></label></div>
-        <p class="note" style="margin:-4px 0 0">${esc(S.dateNote || '')}</p></section>
+        <p class="note" style="margin:-4px 0 0" data-edit="delivery.date-note" data-edit-label="到貨日期說明">${esc(S.dateNote || '')}</p></section>
       <section class="panel"><h2><nt-copy data-edit="custom.photos" data-edit-label="參考照片標題">參考照片 </nt-copy><small style="font:500 13px var(--sans);color:var(--muted)" data-edit="custom.photo-limit" data-edit-label="（最多 5 張）">（最多 5 張）</small></h2>
         <div class="ph-grid" id="thumbs"></div>
         <label class="btn ghost block" id="pick"><nt-copy data-edit="custom.pick" data-edit-label="＋ 選擇照片">＋ 選擇照片</nt-copy><input type="file" accept="image/*" multiple id="file" hidden></label></section>
@@ -145,7 +145,7 @@
       const files = [...e.target.files].slice(0, 5 - photos.length); e.target.value = '';
       if (!files.length) return;
       NTC.loading(true, '處理照片…', 'custom.processing');
-      try { for (const f of files) photos.push(await shrink(f)); } catch (err) { NTC.toast(err.message, 3000); } finally { NTC.loading(false); paintThumbs(); }
+      try { for (const f of files) photos.push(await shrink(f)); } catch (err) { NTC.toast(err.message, 3000, err.message.startsWith('照片太大') ? 'custom.photo-large' : 'custom.photo-read'); } finally { NTC.loading(false); paintThumbs(); }
     };
     paintThumbs();
     $('#send').onclick = async () => {
@@ -153,7 +153,7 @@
         name: $('#name').value.trim(), phone: $('#phone').value.trim(), photos };
       if (!body.design) { NTC.toast('請描述想要的圖案', 2200, 'custom.design-required'); $('#design').focus(); return; }
       if (!body.name || !body.phone) { NTC.toast('請填姓名和手機', 2200, 'custom.contact-required'); return; }
-      if (body.date && body.date < min) { NTC.toast(`日期最早可以選 ${min}`); return; }
+      if (body.date && body.date < min) { NTC.toastHtml(NTC.copyParts('custom.earliest')`日期最早可以選 ${min}`); return; }
       NTC.loading(true, photos.length ? '上傳照片中…' : '送出中…', photos.length ? 'custom.uploading' : 'custom.sending');
       try {
         const r = await NTC.api('/inquiries', { method: 'POST', body, asLine: true });
@@ -174,7 +174,7 @@
 
   NTC.refreshCart();
   loadTopup().catch((e) => { NTC.setCopy($('#topup-status'), null, '', e.message); });
-  loadInquiry().catch((e) => { app.innerHTML = `<p class="ck-note">${esc(e.message)}</p>`; });
+  loadInquiry().catch((e) => { app.innerHTML = `<p class="ck-note">${NTC.errorHtml(e.message)}</p>`; });
 })();
 </script>
 </body>

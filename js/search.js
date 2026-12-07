@@ -56,16 +56,16 @@
     const price = r => {
       if (!r.lo) return '';
       if (r.lo === r.hi && r.oldLo === r.oldHi) return NTC.priceHtml(r.lo, r.oldLo);
-      const original = r.oldLo == null ? '' : `<del class="list-price"><span class="sr-only">原價</span>${range(r.oldLo, r.oldHi)}</del>`;
+      const original = r.oldLo == null ? '' : `<del class="list-price"><span class="sr-only" data-edit="price.original" data-edit-label="原價">原價</span>${range(r.oldLo, r.oldHi)}</del>`;
       return original + range(r.lo, r.hi);
     };
     const subtitle = r => {
-      if (r.kind === 'series') return NTC.inlineCopy('shop.search-cookie', '餅乾系列搜尋副標題', '造型餅乾') + '・' + r.pieces.length + ' 款';
+      if (r.kind === 'series') return NTC.inlineCopy('shop.search-cookie', '餅乾系列搜尋副標題', '造型餅乾') + '・' + r.pieces.length + ' ' + NTC.inlineCopy('shop.search-styles', '款', '款');
       if (!['meringue', 'canele', 'topup'].includes(r.category)) return `<nt-copy ${NTC.recordAttrs('category', r.category, 'name', '分類名稱')}>${e(r.sub)}</nt-copy>`;
       const key = r.category === 'meringue' && r.unit === '包' ? 'bags' : r.category;
       return NTC.copyHtml('shop.search-' + key, '商品搜尋結果副標題', r.sub);
     };
-    return `<p class="sr-count" role="status">${NTC.inlineCopy('shop.search-found', '搜尋結果數量標籤', '找到')} ${hits.length} 個商品</p><ul>${hits.slice(0, MAX).map(({ r, got }) => `<li><a href="${e(r.href)}">${r.photo ? `<img src="${e(NTC.asset(r.photo))}" alt="" loading="lazy">` : '<span class="sr-ph"></span>'}<span class="sr-t"><b ${NTC.recordAttrs(r.kind, r.id, 'name', r.kind === 'series' ? '系列名稱' : '商品名稱')}>${e(r.name)}</b><small>${subtitle(r)}${r.soldOut ? '・<span class="sr-so" data-edit="product.sold" data-edit-label="售完">售完</span>' : ''}</small>${got.length ? `<small class="sr-got">${NTC.inlineCopy('shop.search-contains', '符合的餅乾款式標籤', '有：')}${got.slice(0, 4).map(p => `<nt-copy ${NTC.productAttrs(p)}>${e(p.name)}</nt-copy>`).join('、')}${got.length > 4 ? ` 等 ${got.length} 款` : ''}</small>` : ''}${price(r) ? `<span class="sr-pr">${price(r)}</span>` : ''}</span></a></li>`).join('')}</ul>${hits.length > MAX ? `<p class="sr-more">${NTC.inlineCopy('shop.search-first', '搜尋結果顯示上限', '先列出前')} ${MAX} ${NTC.inlineCopy('shop.search-narrow', '縮小搜尋範圍提示', '個，多打幾個字可以找得更準')}</p>` : ''}`;
+    return `<p class="sr-count" role="status">${NTC.inlineCopy('shop.search-found', '搜尋結果數量標籤', '找到')} ${hits.length} ${NTC.inlineCopy('shop.search-items', '個商品', '個商品')}</p><ul>${hits.slice(0, MAX).map(({ r, got }) => `<li><a href="${e(r.href)}">${r.photo ? `<img src="${e(NTC.asset(r.photo))}" alt="" loading="lazy">` : '<span class="sr-ph"></span>'}<span class="sr-t"><b ${NTC.recordAttrs(r.kind, r.id, 'name', r.kind === 'series' ? '系列名稱' : '商品名稱')}>${e(r.name)}</b><small>${subtitle(r)}${r.soldOut ? '・<span class="sr-so" data-edit="product.sold" data-edit-label="售完">售完</span>' : ''}</small>${got.length ? `<small class="sr-got">${NTC.inlineCopy('shop.search-contains', '符合的餅乾款式標籤', '有：')}${got.slice(0, 4).map(p => `<nt-copy ${NTC.productAttrs(p)}>${e(p.name)}</nt-copy>`).join('、')}${got.length > 4 ? NTC.copyParts('shop.search-others')` 等 ${got.length} 款` : ''}</small>` : ''}${price(r) ? `<span class="sr-pr">${price(r)}</span>` : ''}</span></a></li>`).join('')}</ul>${hits.length > MAX ? `<p class="sr-more">${NTC.inlineCopy('shop.search-first', '搜尋結果顯示上限', '先列出前')} ${MAX} ${NTC.inlineCopy('shop.search-narrow', '縮小搜尋範圍提示', '個，多打幾個字可以找得更準')}</p>` : ''}`;
   }
 
   window.NTC.search = { index, find, html };

@@ -285,7 +285,7 @@
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <p class="note" id="ver" style="text-align:center;margin:0 0 24px;color:var(--muted)"></p>
 <script src="js/config.js?v=1081"></script>
-<script src="js/app.js?v=1081"></script>
+<script src="js/app.js?v=1207t"></script>
 <script src="js/shop-tiles.js?v=1081"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
@@ -1333,16 +1333,22 @@
     const pages = [...SITE_PAGES, ...(settings.categories || []).map(c => [
       'category.html?c=' + encodeURIComponent(c.id), c.name, '分類名稱、介紹、宅配提醒與商品',
     ])];
-    const s = settings.site || {}; const rows = Object.entries(s).sort((a, b) => String(a[1].p).localeCompare(String(b[1].p)) || String(a[1].l).localeCompare(String(b[1].l)));
+    const s = { ...settings.site, ...settings.siteRecords }; const rows = Object.entries(s).sort((a, b) => String(a[1].p).localeCompare(String(b[1].p)) || String(a[1].l).localeCompare(String(b[1].l)));
     app.innerHTML = `<section class="panel"><h2>網站內容</h2><p class="note" style="margin:0 0 12px">打開一頁，網頁上用<b>虛線框</b>起來的字、圖、按鈕，點一下就可以改；改好客人馬上看得到，改錯了可以「用回原本的」。改完按最下面的「完成」。</p>
       ${pages.map(([u, n, d]) => `<a class="opt" href="${esc(u + (u.includes('?') ? '&' : '?') + 'edit=1')}" style="text-decoration:none"><span class="t">${esc(n)}<small>${esc(d)}</small></span><span class="r">編輯 ›</span></a>`).join('')}</section>
       <section class="panel" id="site-list"><h2>改過的地方 <small style="font:600 13px var(--sans);color:var(--muted)">${rows.length} 個</small></h2>
-      ${rows.length ? rows.map(([k, x]) => `<div class="site-row" data-k="${esc(k)}"><div class="i"><b>${esc(x.p || '')}${x.p ? '・' : ''}${esc(x.l || k)}</b><span>${x.t === 'img' ? '換成自己的圖' : x.t === 'link' ? `連到：${esc(x.v)}` : esc(x.v.length > 80 ? x.v.slice(0, 80) + '…' : x.v)}</span></div><button type="button" class="btn ghost small" data-back>用回原本的</button></div>`).join('') : '<p class="note" style="margin:0">還沒有改過，網站上都是原本的樣子。</p>'}</section>
+      ${rows.length ? rows.map(([k, x]) => `<div class="site-row" data-k="${esc(k)}"><div class="i"><b>${esc(x.p || '')}${x.p ? '・' : ''}${esc(x.l || k)}${x.kind ? '（' + esc(x.id) + '）' : ''}</b><span>${x.t === 'img' ? '換成自己的圖' : x.t === 'link' ? `連到：${esc(x.v)}` : esc(x.v.length > 80 ? x.v.slice(0, 80) + '…' : x.v)}</span></div><button type="button" class="btn ghost small" data-back>用回原本的</button></div>`).join('') : '<p class="note" style="margin:0">還沒有改過，網站上都是原本的樣子。</p>'}</section>
       <section class="panel"><h2>其他在後台改的</h2><p class="note" style="margin:0">商品、價格、分類、商店頁每一格的橫幅 →「商品」。購物須知、運費、可以訂的日期、付款方式 →「設定」。</p></section>`;
     app.querySelectorAll('.site-row [data-back]').forEach((b) => (b.onclick = async () => { const k = b.closest('.site-row').dataset.k; const x = s[k];
       if (!confirm(`「${x.l || k}」要用回網站原本的${x.t === 'img' ? '圖' : x.t === 'link' ? '連結' : '字'}嗎？`)) return;
       NTC.loading(true, '儲存中…');
-      try { settings = (await NTC.api(`/admin/site/${encodeURIComponent(k)}`, { method: 'PUT', body: { t: x.t, value: '' } })).settings; renderSite(); NTC.toast('用回原本的了，客人現在看到的是原本的樣子', 3000); }
+      try {
+        const url = x.kind ? '/admin/site-records/' + [x.kind, x.id, x.field].map(encodeURIComponent).join('/') : '/admin/site/' + encodeURIComponent(k);
+        const body = x.kind ? { reset: true, expected: x.v, image: x.image } : { t: x.t, value: '' };
+        const result = await NTC.api(url, { method: 'PUT', body });
+        settings = result.settings;
+        if (x.kind === 'product') products = [];
+        renderSite(); NTC.toast(result.superseded ? '這筆資料已在別處更新，已保留最新內容' : '用回原本的了，客人現在看到的是原本的樣子', 3000); }
       catch (e) { NTC.toast(e.message, 3500); } finally { NTC.loading(false); } }));
   }
   // ================= 11-23 j：商品＝商店頁上的每一格分類，照商店頁的順序（NTC.shopTiles 在 js/app.js；商店頁、選單用同一份） =================

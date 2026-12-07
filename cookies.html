@@ -41,8 +41,8 @@
 <div class="ckd-bar" id="bar" hidden></div>
 <p class="sr-only" id="cookie-selection-status" role="status"></p>
 <script src="js/config.js?v=1081"></script>
-<script src="js/app.js?v=1081"></script>
-<script src="js/shop.js?v=1081"></script>
+<script src="js/app.js?v=1207t"></script>
+<script src="js/shop.js?v=1207t"></script>
 <script>
 (function () {
   const { $, esc, money, asset } = NTC;
@@ -50,7 +50,6 @@
   // 分類是店主在後台自己建的（cookie.groups）；character、birthday 是首頁兩張大卡片連過來的
   const DEF_GROUPS = [{ id: 'character', name: '卡通・收涎' }, { id: 'birthday', name: '慶生・抓週' }];
   const groupsAll = () => (cat.settings.cookie?.groups?.length ? cat.settings.cookie.groups : DEF_GROUPS);
-  const titleOf = (g) => (/餅乾$/.test(g.name) ? g.name : `${g.name}造型餅乾`);
   let gSel = q.get('g');
   const app = $('#app'); const bar = $('#bar');
   $('#back').onclick = NTC.back;
@@ -67,11 +66,11 @@
   const singleIds = () => new Set((cat.settings.cookie.series || []).filter((x) => x.single).map((x) => x.id));
   const waived = (items, chosen = []) => { const ids = singleIds(); return items.some((i) => ids.has(cat.byId[i.productId]?.series)) || chosen.some((p) => ids.has(p.series)); };
   const cartCookiePieces = (items) => items.filter((item) => cat.byId[item.productId]?.category === 'cookie').reduce((total, item) => total + item.qty, 0);
-  const minimumRule = () => `<p class="ckd-minimum-rule"><b>${minPieces()} 片起訂</b><nt-copy data-edit="cookies.mix" data-edit-label="，可跨系列搭配">，可跨系列搭配</nt-copy></p>`;
+  const minimumRule = () => `<p class="ckd-minimum-rule"><b>${NTC.copyParts('cookies.min')`${minPieces()} 片起訂`}</b><nt-copy data-edit="cookies.mix" data-edit-label="，可跨系列搭配">，可跨系列搭配</nt-copy></p>`;
   const shippingNote = () => {
     const c = cat.settings.cookie; const t = [...c.shipping.tiers].sort((a, b) => a.upTo - b.upTo);
     const from = (i) => (i ? t[i - 1].upTo + 1 : minPieces());
-    const ship = t.map((x, i) => (i === t.length - 1 && i > 0 ? `${from(i)} 片以上 ${money(x.fee)}` : from(i) >= x.upTo ? `${x.upTo} 片 ${money(x.fee)}` : `${from(i)}–${x.upTo} 片 ${money(x.fee)}`)).join('・');
+    const ship = t.map((x, i) => (i === t.length - 1 && i > 0 ? `${from(i)} ${NTC.inlineCopy('cookies.pieces-over', '片以上', '片以上')} ${money(x.fee)}` : from(i) >= x.upTo ? `${x.upTo} ${NTC.inlineCopy('unit.piece', '片', '片')} ${money(x.fee)}` : `${from(i)}–${x.upTo} ${NTC.inlineCopy('unit.piece', '片', '片')} ${money(x.fee)}`)).join('・');
     return `<p class="ckd-note">${NTC.inlineCopy('cookies.ship-label', '餅乾宅配方式', c.shipping.label)}：${ship}</p>`;
   };
 
@@ -85,7 +84,11 @@
     const g = gObj.id;
     const list = series.filter((x) => inG(x, g));
     if (list.length === 1 && tabs.length < 2) return renderSeries(list[0]);
-    document.title = `${titleOf(gObj)}｜N.T Cookie × N.T Canelé`; setPill(titleOf(gObj)); NTC.markRecord($('#pill'), 'group', gObj.id, 'name', '分類名稱');
+    const pill = $('#pill');
+    delete pill.dataset.editRecord;
+    pill.innerHTML = NTC.editRequested() ? `<span>${NTC.groupTitleHtml(gObj)}</span>` : NTC.groupTitleHtml(gObj);
+    pill.style.setProperty('--n', [...pill.textContent].length);
+    document.title = `${pill.textContent}｜N.T Cookie × N.T Canelé`;
     bar.hidden = true; document.body.classList.remove('ckd-has-bar');
     if (!list.length) {
       app.innerHTML = `${tabsHtml(tabs, g)}<section class="ckd-banner empty"><div class="tx"><h2 style="--n:9" data-edit="cookies.coming" data-edit-label="線上選購準備中">線上選購準備中</h2><div class="hr"><span>♡</span></div>
@@ -112,7 +115,7 @@
   const infoHtml = (x) => {
     const ph = x.photos?.length > 1 ? x.photos : [];
     if (!ph.length && !x.desc) return '';
-    return `<div class="ckd-info">${ph.length ? `<div class="ckd-gal" role="list">${ph.map((u, i) => `<button type="button" role="listitem" data-src="${esc(asset(u))}" aria-label="放大第 ${i + 1} 張照片"><img src="${esc(asset(u))}" alt="${esc(x.name)} 照片 ${i + 1}" loading="lazy"></button>`).join('')}</div>` : ''}${x.desc ? `<p class="ckd-desc" ${NTC.recordAttrs('series', x.id, 'desc', '系列說明')}>${esc(x.desc).replace(/\n/g, '<br>')}</p>` : ''}</div>`;
+    return `<div class="ckd-info">${ph.length ? `<div class="ckd-gal" role="list">${ph.map((u, i) => `<button type="button" role="listitem" data-series="${esc(x.id)}" data-name="${esc(x.name)}" data-photo-number="${i + 1}" data-src="${esc(asset(u))}" aria-label="放大第 ${i + 1} 張照片"><img src="${esc(asset(u))}" alt="${esc(x.name)} 照片 ${i + 1}" loading="lazy"></button>`).join('')}</div>` : ''}${x.desc ? `<p class="ckd-desc" ${NTC.recordAttrs('series', x.id, 'desc', '系列說明')}>${esc(x.desc).replace(/\n/g, '<br>')}</p>` : ''}</div>`;
   };
   function showPhoto(buttons, start) {
     const view = document.createElement('dialog');
@@ -137,6 +140,10 @@
       name.textContent = labels[i];
       const card = buttons[i].closest('.ckd-card');
       if (card) NTC.markRecord(name, 'product', card.dataset.id, 'name', '商品名稱');
+      else {
+        const { series, name: seriesName, photoNumber } = buttons[i].dataset;
+        name.innerHTML = `<nt-copy ${NTC.recordAttrs('series', series, 'name', '系列名稱')}>${esc(seriesName)}</nt-copy> ${NTC.inlineCopy('cookies.photo', '照片標籤', '照片')} ${esc(photoNumber)}`;
+      }
       count.textContent = buttons.length > 1 ? `${i + 1} / ${buttons.length}` : '';
       previous.disabled = i === 0;
       next.disabled = i === buttons.length - 1;
@@ -214,7 +221,7 @@
       return `<section class="ckd-acc" data-sid="${esc(x.id)}">
         <button type="button" class="ckd-acc-head" aria-expanded="false">
           ${x.photo ? `<span class="ph"><img src="${esc(asset(x.photo))}" alt=""></span>` : ''}
-          <span class="t"><b ${NTC.recordAttrs('series', x.id, 'name', '系列名稱')} style="--n:${[...x.name].length}">${esc(x.name)}</b><small>${ps.length} 款・單片 ${NTC.priceHtml(lowest?.price, lowest?.listPrice)} 起${x.single ? '・1 片可訂' : ''}${x.active ? '' : '・<em data-edit="cookies.unlisted" data-edit-label="未上架">未上架</em>'}</small></span>
+          <span class="t"><b ${NTC.recordAttrs('series', x.id, 'name', '系列名稱')} style="--n:${[...x.name].length}">${esc(x.name)}</b><small>${NTC.copyParts('cookies.series-styles')`${ps.length} 款・單片 `}${NTC.priceHtml(lowest?.price, lowest?.listPrice)} ${NTC.inlineCopy('cookies.from', '價格說明', '起')}${x.single ? NTC.inlineCopy('cookies.single-piece', '起訂量說明', '・1 片可訂') : ''}${x.active ? '' : '・<em data-edit="cookies.unlisted" data-edit-label="未上架">未上架</em>'}</small></span>
           <span class="cnt" hidden></span><span class="chev" aria-hidden="true"></span></button>
         <div class="ckd-acc-body" hidden></div></section>`;
     }).join('')}</div>${shippingNote()}<a class="ckd-custom" href="custom.html${g === 'birthday' ? '?for=慶生' : ''}"><nt-copy data-edit="cookies.other" data-edit-label="想要其他圖案？">想要其他圖案？</nt-copy><b data-edit="cookies.custom-link" data-edit-label="客製詢問 ›">客製詢問 ›</b></a>${backBtn}`;
@@ -255,34 +262,34 @@
 
   function paintBar(ps) {
     const chosen = ps.filter((p) => (pick[p.id] || 0) > 0);
-    app.querySelectorAll('.ckd-acc').forEach((sec) => { const k = cat.products.filter((p) => p.series === sec.dataset.sid).reduce((a, p) => a + (pick[p.id] || 0), 0); const c = sec.querySelector('.cnt'); c.hidden = !k; c.textContent = k ? `已選 ${k}` : ''; });
+    app.querySelectorAll('.ckd-acc').forEach((sec) => { const k = cat.products.filter((p) => p.series === sec.dataset.sid).reduce((a, p) => a + (pick[p.id] || 0), 0); const c = sec.querySelector('.cnt'); c.hidden = !k; c.innerHTML = k ? NTC.copyParts('cookies.picked')`已選 ${k}` : ''; });
     const n = chosen.reduce((a, p) => a + pick[p.id], 0); const sum = chosen.reduce((a, p) => a + pick[p.id] * p.price, 0);
     const original = chosen.some(p => p.listPrice != null) ? chosen.reduce((a, p) => a + pick[p.id] * (p.listPrice ?? p.price), 0) : null;
     const items = NTC.cart.items(); const inCart = items.reduce((a, i) => a + i.qty, 0);
     const cartPieces = cartCookiePieces(items);
     const min = waived(items, chosen) ? 1 : minPieces();
     const left = min - cartPieces - n;
-    const cartNote = cartPieces ? `購物車已有 ${cartPieces} 片・` : '';
-    const reached = cartPieces >= min ? `已達 ${min} 片起訂` : `加入後達 ${min} 片起訂`;
+    const cartNote = cartPieces ? NTC.copyParts('cookies.cart-count')`購物車已有 ${cartPieces} 片・` : '';
+    const reached = cartPieces >= min ? NTC.copyParts('cookies.min-reached')`已達 ${min} 片起訂` : NTC.copyParts('cookies.min-after')`加入後達 ${min} 片起訂`;
     const minimumText = n
-      ? cartNote + (left > 0 ? `距 ${min} 片起訂還差 ${left} 片` : reached)
-      : cartPieces && left > 0 ? `${cartNote}還差 ${left} 片達起訂量` : '';
+      ? cartNote + (left > 0 ? NTC.copyParts('cookies.need-more')`距 ${min} 片起訂還差 ${left} 片` : reached)
+      : cartPieces && left > 0 ? cartNote + NTC.copyParts('cookies.shortfall')`還差 ${left} 片達起訂量` : '';
     const minimumHint = minimumText ? `<p class="ckd-minimum-hint" id="cookie-minimum">${minimumText}</p>` : '';
     const selectionStatus = $('#cookie-selection-status');
-    const announcement = n ? `本次已選 ${n} 片。${minimumText}` : '';
-    if (selectionStatus.textContent !== announcement) selectionStatus.textContent = announcement;
+    const announcement = n ? NTC.copyParts('cookies.selection')`本次已選 ${n} 片。` + minimumText : '';
+    selectionStatus.innerHTML = announcement;
     const cart = inCart ? NTC.priceCart(items, cat) : null;
     const CART = '<svg viewBox="0 0 48 44"><path d="M3 5h7l6 24h22l5-17H13"/><circle cx="19" cy="37" r="3.3"/><circle cx="35" cy="37" r="3.3"/></svg>';
     const listPage = !!app.querySelector('.ckd-acc');
     if (!n && !inCart && listPage) { bar.hidden = true; document.body.classList.remove('ckd-has-bar'); return; } // series list with nothing picked: no floating button over the text
     bar.hidden = false; document.body.classList.add('ckd-has-bar');
     if (n) { // picked something on this page → add it
-      bar.innerHTML = `<div class="ckd-chip"><span data-cookie-selection><nt-copy data-edit="cookies.selected" data-edit-label="選購數量標籤">本次已選 </nt-copy><b>${n}</b> 片・${NTC.priceHtml(sum, original)}</span>${inCart ? `<a href="cart.html">${NTC.inlineCopy('nav.cart', '購物車連結', '購物車')} ${inCart} 件 ›</a>` : ''}</div>
+      bar.innerHTML = `<div class="ckd-chip"><span data-cookie-selection><nt-copy data-edit="cookies.selected" data-edit-label="選購數量標籤">本次已選 </nt-copy><b>${n}</b> ${NTC.inlineCopy('unit.piece', '片', '片')}・${NTC.priceHtml(sum, original)}</span>${inCart ? `<a href="cart.html">${NTC.inlineCopy('nav.cart', '購物車連結', '購物車')} ${inCart} ${NTC.inlineCopy('unit.item', '件', '件')} ›</a>` : ''}</div>
         ${minimumHint}
         <button type="button" class="ckd-add" id="add" aria-label="加入購物車"><img src="assets/cookies/ui/add.webp" alt="加入購物車"></button>`;
       $('#add').onclick = () => add(chosen);
     } else if (inCart) { // nothing picked, cart has items → a real button to the cart
-      bar.innerHTML = `${minimumHint}<a class="ckd-go" href="cart.html">${CART}<span data-edit="cookies.checkout" data-edit-label="前往購物車結帳">前往購物車結帳</span><small>${inCart} 件・${NTC.priceHtml(cart.subtotal, cart.originalSubtotal)}</small></a>`;
+      bar.innerHTML = `${minimumHint}<a class="ckd-go" href="cart.html">${CART}<span data-edit="cookies.checkout" data-edit-label="前往購物車結帳">前往購物車結帳</span><small>${inCart} ${NTC.inlineCopy('unit.item', '件', '件')}・${NTC.priceHtml(cart.subtotal, cart.originalSubtotal)}</small></a>`;
     } else {
       bar.innerHTML = `<button type="button" class="ckd-add off" id="add" aria-label="加入購物車"><img src="assets/cookies/ui/add.webp" alt="加入購物車"></button>`;
       $('#add').onclick = () => NTC.toast('請先點 ＋ 選擇想要的餅乾', 2200, 'cookies.choose-first');
@@ -296,7 +303,7 @@
       const n = chosen.reduce((a, p) => a + pick[p.id], 0);
       pick = {}; render();
       const ck = cartCookiePieces(NTC.cart.items()); const min = waived(NTC.cart.items()) ? 1 : minPieces();
-      NTC.toast(ck < min ? `已加入 ${n} 片，再選 ${min - ck} 片就能結帳（${min} 片起訂）` : `已加入 ${n} 片到購物車 ♡`, 3200);
+      NTC.toastHtml(ck < min ? NTC.copyParts('cookies.added-short')`已加入 ${n} 片，再選 ${min - ck} 片就能結帳（${min} 片起訂）` : NTC.copyParts('cookies.added')`已加入 ${n} 片到購物車 ♡`, 3200);
     };
     if (!needText.length) return done();
     // 名字 and 日期 are asked separately. The date is the baby's birthday: the customer types year, month and day (no calendar),
@@ -314,9 +321,9 @@
       if (!y || !m || !d) return { error: '年、月、日都要輸入', at: !y ? 'y' : !m ? 'm' : 'd' };
       const year = y.length === 4 && +y >= 1912 && +y <= 2100 ? +y : y.length <= 3 && +y >= 90 && +y <= 189 ? +y + 1911 : 0;
       if (!year) return { error: '年請輸入西元（例如 2026）或民國（例如 115）', at: 'y' };
-      if (year > new Date().getFullYear() + 2) return { error: `${y} 年好像太遠了，請再看一下`, at: 'y' }; // a slip of the finger (2206), not a birthday
+      if (year > new Date().getFullYear() + 2) return { error: NTC.copyParts('cookies.year-future')`${y} 年好像太遠了，請再看一下`, at: 'y' }; // a slip of the finger (2206), not a birthday
       if (+m < 1 || +m > 12) return { error: '月請輸入 1 到 12', at: 'm' };
-      if (+d < 1 || +d > new Date(year, +m, 0).getDate()) return { error: `${+m} 月沒有 ${+d} 日，請再看一下`, at: 'd' };
+      if (+d < 1 || +d > new Date(year, +m, 0).getDate()) return { error: NTC.copyParts('cookies.day-range')`${+m} 月沒有 ${+d} 日，請再看一下`, at: 'd' };
       return { text: `${year - 1911}.${String(+m).padStart(2, '0')}.${String(+d).padStart(2, '0')}` };
     };
     const opt = (p) => (p.textOptional ? NTC.copyHtml('cookies.optional', '餅乾文字選填', '（選填，不填就照圖上的字）') : NTC.copyHtml('cookies.required', '餅乾文字必填', '（必填）'));
@@ -324,10 +331,11 @@
       const k = kind(p); const head = `<p class="tf-head"><nt-copy ${NTC.productAttrs(p)}>${esc(p.name)}</nt-copy> × ${pick[p.id]}${opt(p)}</p>`;
       const nameMax = k === 'nd' ? Math.max(2, (p.textMax || 16) - 10) : (p.textMax || 12);
       const required = p.textOptional ? '' : 'required';
-      const label = esc(k === 'n' ? p.textLabel : nameLabel(p));
+      const name = k === 'n' ? p.textLabel : nameLabel(p);
+      const label = NTC.inlineCopy('cookie-field.' + k + '-' + p.id, '餅乾欄位・' + name, name);
       const nameId = `cookie-name-${index}`; const dateId = `cookie-date-${index}`;
       const nameIn = `<div class="field">
-        <label class="tf-label" for="${nameId}">${label}（最多 ${nameMax} 字）</label>
+        <label class="tf-label" for="${nameId}">${label}${NTC.copyParts('cookies.name-max')`（最多 ${nameMax} 字）`}</label>
         <input id="${nameId}" data-part="name" maxlength="${nameMax}" data-edit-placeholder ${NTC.copyAttrs(has(p, '名字') ? 'cookies.name-example' : 'cookies.text-example', '手繪文字提示')} placeholder="${has(p, '名字') ? '例：陳小花' : '例：4 months'}" autocomplete="off" ${required}>
         <small class="tf-error" id="${nameId}-error" hidden><nt-copy data-edit="cookies.fill-label" data-edit-label="餅乾欄位必填提示">請填寫</nt-copy>${label}</small>
         </div>`;
@@ -336,7 +344,7 @@
         <label class="tf-label" id="${dateId}-label" for="${dateId}" data-edit="cookies.birthday" data-edit-label="寶寶生日（輸入年、月、日）">寶寶生日（輸入年、月、日）</label>
         <div class="tf-ymd" role="group" aria-labelledby="${dateId}-label" aria-describedby="${dateId}-hint">${ymd('y', 4, '2026', '年')}${ymd('m', 2, '3', '月')}${ymd('d', 2, '23', '日')}</div>
         <small class="tf-hint" id="${dateId}-hint">${NTC.copyHtml('cookies.year-hint', '年份輸入說明', DATE_HINT)}</small>
-        <small class="tf-error" id="${dateId}-error" hidden>請輸入寶寶生日</small>
+        <small class="tf-error" id="${dateId}-error" data-edit="cookies.birthday-error" data-edit-label="生日欄位提示" hidden>請輸入寶寶生日</small>
         </div>`;
       return `<div class="tf" data-id="${esc(p.id)}">${head}${k !== 'd' ? nameIn : ''}${k !== 'n' ? dateIn : ''}</div>`;
     };
@@ -366,6 +374,7 @@
         const keys = { '請輸入寶寶生日': 'cookies.birthday-error', '年、月、日都要輸入': 'cookies.date-required',
           '年請輸入西元（例如 2026）或民國（例如 115）': 'cookies.year-format', '月請輸入 1 到 12': 'cookies.month-range' };
         NTC.setCopy(error, keys[message], '生日欄位提示', message);
+        if (!keys[message]) error.innerHTML = message;
       }
       box.querySelector('.tf-ymd').setAttribute('aria-describedby', [box.querySelector('.tf-hint').id, message ? error.id : ''].filter(Boolean).join(' '));
       error.hidden = !message;
@@ -426,7 +435,7 @@
       cat.products = cat.products.filter((p) => p.category !== 'cookie' || (ids.has(p.series) && p.active !== false)); cat.byId = Object.fromEntries(cat.products.map((p) => [p.id, p]));
     }
     render();
-  }).catch((e) => { app.innerHTML = `<p class="ckd-note">${esc(e.message)}</p>`; });
+  }).catch((e) => { app.innerHTML = `<p class="ckd-note">${NTC.errorHtml(e.message)}</p>`; });
 })();
 </script>
 </body>

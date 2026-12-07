@@ -38,10 +38,10 @@
     <input id="store-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" data-edit="shop.search-hint" data-edit-label="搜尋欄提示" data-edit-placeholder placeholder="搜尋商品，例如：皮卡丘、抹茶、奶油" aria-label="搜尋所有商品"><button type="button" id="store-q-x" aria-label="清除搜尋" hidden>✕</button></div>
   <div class="store-results" id="store-results" hidden></div>
   <div class="store-filters" role="group" aria-label="篩選甜點分類" hidden>
-    <button type="button" data-filter="all" aria-controls="collections" aria-pressed="true">全部</button>
-    <button type="button" data-filter="cookie" aria-controls="collections" aria-pressed="false">造型餅乾</button>
-    <button type="button" data-filter="gift" aria-controls="collections" aria-pressed="false">送禮小點</button>
-    <button type="button" data-filter="canele" aria-controls="collections" aria-pressed="false">可麗露</button>
+    <button type="button" data-filter="all" data-edit="shop.filter-all" data-edit-label="篩選按鈕・全部" aria-controls="collections" aria-pressed="true">全部</button>
+    <button type="button" data-filter="cookie" data-edit="shop.filter-cookie" data-edit-label="篩選按鈕・造型餅乾" aria-controls="collections" aria-pressed="false">造型餅乾</button>
+    <button type="button" data-filter="gift" data-edit="shop.filter-gift" data-edit-label="篩選按鈕・送禮小點" aria-controls="collections" aria-pressed="false">送禮小點</button>
+    <button type="button" data-filter="canele" data-edit="shop.filter-canele" data-edit-label="篩選按鈕・可麗露" aria-controls="collections" aria-pressed="false">可麗露</button>
   </div>
   <ul class="store-collections" id="collections" aria-label="甜點分類" aria-busy="true">
     <li data-collection="cookie">
@@ -98,10 +98,10 @@
   <form method="dialog"><button type="submit" autofocus data-edit="shop.close" data-edit-label="關閉">關閉</button></form>
 </dialog>
 <script src="js/config.js?v=1081"></script>
-<script src="js/app.js?v=1081"></script>
+<script src="js/app.js?v=1207t"></script>
 <script src="js/shop-tiles.js?v=1081"></script>
-<script src="js/shop.js?v=1081"></script>
-<script src="js/search.js?v=1081"></script>
+<script src="js/shop.js?v=1207t"></script>
+<script src="js/search.js?v=1207t"></script>
 <script>
   // top-left 「首頁」 always goes to the main menu; 返回上一頁 at the bottom goes back to wherever the customer came from
   NTC.$('#back2').addEventListener('click', (event) => {
@@ -145,7 +145,7 @@
   function applyFilter() {
     const b = filters.querySelector('[aria-pressed="true"]'); const c = b ? b.dataset.filter : 'all'; let n = 0;
     for (const li of collections.children) { li.hidden = c !== 'all' && li.dataset.collection !== c; if (!li.hidden) n++; }
-    NTC.$('#filter-status').textContent = `${b ? b.textContent : '全部'}，共 ${n} 個分類`;
+    NTC.$('#filter-status').innerHTML = NTC.copyParts('shop.filter-count')`${b?.textContent || '全部'}，共 ${n} 個分類`;
   }
   let painted = '';
   function paint(list) {
@@ -224,8 +224,8 @@
     }
     buildSearch(c, list);
     try { localStorage.setItem('ntc-shop-tiles', JSON.stringify(list.map(({ key, kind, name, sub, href, collection, banner, cover, featureBanner }) => ({ key, kind, name, sub, href, collection, banner, cover, featureBanner })))); } catch (err) { /* this phone cannot remember */ }
-    const rows = NTC.shopNotes(c.settings).filter((r) => !r.hidden && (r.title || r.text));
-    NTC.$('#shopping-body').innerHTML = `<dl class="store-rules">${rows.map((r) => `<dt ${r.extra || r.key === 'fraud' || r.key === 'pay' ? '' : NTC.copyAttrs('shop.info-title-' + r.key, '購物須知標題・' + r.title)}>${e(r.title)}</dt><dd ${r.key === 'custom' ? NTC.copyAttrs('shop.note-' + r.key, '購物須知內容・' + r.title) : ''}>${e(r.text).replace(/\n/g, '<br>')}</dd>`).join('')}</dl>`;
+    const rows = NTC.shopNotes(c.settings, true).filter((r) => !r.hidden && (r.title || r.text));
+    NTC.$('#shopping-body').innerHTML = `<dl class="store-rules">${rows.map((r) => `<dt ${NTC.copyAttrs('shop.info-title-' + r.key, '購物須知標題・' + r.title)}>${e(r.title)}</dt><dd>${r.text.replace(/\n/g, '<br>')}</dd>`).join('')}</dl>`;
     if (location.hash === '#notes' && typeof info.showModal === 'function') info.showModal(); // the admin's 「看客人看到的樣子」
   }).catch(() => { loadFailed = true; if (qIn.value.trim()) search(); }).finally(() => collections.setAttribute('aria-busy', 'false'));
 </script>
