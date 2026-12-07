@@ -222,6 +222,7 @@ const checkEvents = (list) => { for (const e of list) {
   if (!e.start || !e.end) throw bad(`「${e.name}」請填活動期間`);
   if (e.end < e.start) throw bad(`「${e.name}」結束日不能早於開始日`);
   if (e.scope === 'some' && e.pct && !e.cats.length && !e.productIds.length) throw bad(`「${e.name}」請選要打折的分類或商品`);
+  if (e.scope === 'some' && e.freeShipQty && !e.cats.length && !e.productIds.length && !Object.keys(e.prices).length) throw bad(`「${e.name}」請選要算免運的分類或商品`);
   if (!e.pct && !Object.keys(e.prices).length && !e.freeShipQty && e.scope === 'some') throw bad(`「${e.name}」請填折數、活動價或滿幾盒免運`);
 } return list; };
 // 今天（台灣日期）正在進行的活動，沒有就 null

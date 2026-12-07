@@ -123,6 +123,8 @@ try {
   so = await shipOrder([{ type: 'product', productId: can.id, qty: 6 }]);
   r = await api('PUT', '/admin/events', { events: [{ id: 'xm', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(3), pct: 0, scope: 'some', productIds: [can.id], freeShipQty: 6 }] }, ADMIN);
   ok('free-shipping-only event (no discount) can be saved', r.status === 200, r.json);
+  r = await api('PUT', '/admin/events', { events: [{ id: 'xm', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(3), pct: 0, scope: 'some', freeShipQty: 6 }] }, ADMIN);
+  ok('free shipping with scope some and nothing picked → 400', r.status === 400 && /免運/.test(r.json.error), r.json);
   ok('freeShipQty 0 → no free shipping', so.shipping?.fee > 0 && !so.shipping.eventFree, so.shipping);
 
   // off or out of range → nothing

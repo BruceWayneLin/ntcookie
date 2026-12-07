@@ -58,6 +58,7 @@
     if (ev.end < ev.start) return ['end', '結束日不能早於開始日'];
     if (input && !ev.pct) return ['fold', '折數請填 1～9 或 10～99，留白為不打折'];
     if (ev.scope === 'some' && ev.pct && !ev.cats.length && !ev.productIds.length) return ['scope', '請選要打折的分類或商品'];
+    if (ev.scope === 'some' && ev.freeShipQty && !ev.cats.length && !ev.productIds.length && !Object.keys(ev.prices).length) return ['scope', '請選要算免運的分類或商品'];
     if (ev.scope === 'some' && !ev.pct && !Object.keys(ev.prices).length && !ev.freeShipQty) return ['scope', '請填折數、活動價或滿幾盒免運'];
     if (ev.scope === 'some' && ev.productIds.length > 300) return ['scope', '每個活動最多可選 300 項商品，也可以直接勾選分類'];
     return null;
