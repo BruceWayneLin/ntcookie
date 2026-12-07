@@ -96,26 +96,47 @@ html[data-signature] body { isolation: isolate; }
   min-height: calc(100vh + var(--band-height));
   min-height: calc(100dvh + var(--band-height));
 }
+.home:has(.holiday-long-title) { --band-height: min(114px, 20vh); }
 .holiday-band { flex: none; height: var(--band-height); padding: 5px max(12px, 3%); }
 .holiday-card {
-  isolation: isolate; position: relative; display: grid; height: 100%; align-items: center;
-  grid-template-columns: auto minmax(0,1fr) auto; grid-template-rows: minmax(0, 1fr); gap: clamp(8px, 2.4vw, 16px);
-  padding: 5px 12px 5px 5px; border: 1px solid var(--holiday-accent); border-radius: 12px;
-  color: #493528; text-decoration: none; background: linear-gradient(110deg,#fffaf1, #fff9ef 63%, var(--bg));
-  box-shadow: inset 0 0 0 3px #fff8eb, inset 0 0 0 4px #d9c5a3, 0 2px 6px #694d3312;
+  isolation: isolate; position: relative; display: flex; height: 100%; align-items: center;
+  gap: clamp(6px, 2vw, 12px); padding: 0 7px; border: 1px solid var(--holiday-accent); border-radius: 11px;
+  color: var(--brown); text-decoration: none;
+  background: radial-gradient(ellipse 22% 90% at 86% 48%, #fff7d8 10%, transparent 100%),
+    linear-gradient(104deg, var(--pill), #fffaf0 29%, #fffaf0 59%, var(--pill));
+  box-shadow: inset 0 0 0 3px #fff8eb, inset 0 0 0 4px #ccb995, 0 2px 6px #694d3320;
 }
-.holiday-card > img { width: auto; height: 100%; aspect-ratio: 1; min-height: 0; object-fit: contain; background: #fff9ed; }
-.holiday-copy { display: grid; align-content: center; gap: 1px; min-width: 0; font: 500 13px/1.22 var(--sans); }
-.holiday-copy > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.holiday-copy strong { font: 800 clamp(17px,4.7vw,22px)/1.25 var(--serif); color: var(--brown); }
-.holiday-copy b { color: var(--red); font-variant-numeric: tabular-nums; }
-.holiday-copy del { color: #736455; font-weight: 400; }
-.holiday-chevron { color: var(--brown); font: 500 26px/1 Georgia,serif; }
-html[data-signature] .holiday-card { grid-template-columns: auto minmax(0,1fr) clamp(38px,15%,82px) auto; }
-html[data-signature] .holiday-chevron { grid-column: 4; grid-row: 1; }
-html[data-signature] .holiday-card::before {
-  content: ""; grid-column: 3; grid-row: 1; height: 100%; z-index: -1; pointer-events: none;
-  background: var(--holiday-ink) center / contain no-repeat; opacity: var(--ink-opacity);
+.holiday-card:not(:has(> img)) { padding-inline-start: clamp(20px, 6%, 36px); }
+.holiday-card::before {
+  content: ""; position: absolute; inset: 2px; z-index: -1; pointer-events: none; border-radius: 9px;
+  background-image: var(--card-lights, none), var(--card-garland, none);
+  background-position: center top; background-size: 120px 20px; background-repeat: repeat-x;
+  opacity: var(--ink-opacity, .92);
+}
+html[data-event="fathers-day"][data-signature] .holiday-card::before {
+  background: repeating-linear-gradient(125deg, #81949d52 0 1px, transparent 1px 4px, #81949d2b 4px 5px, transparent 5px 12px);
+  mask-image: linear-gradient(105deg, transparent 48%, #000);
+}
+.holiday-card > img {
+  flex: none; width: auto; height: min(70px, 88%); aspect-ratio: 1; object-fit: contain;
+  background: #fff9ed; box-shadow: 0 0 0 1px #cbb79d;
+}
+.holiday-copy { min-width: min-content; display: grid; gap: 3px; overflow-wrap: anywhere; font: 700 14px/1.2 var(--sans); }
+html[data-event="christmas"] .holiday-copy { background: #fffaf0; box-shadow: 0 0 0 4px #fffaf0, 0 0 6px 5px #fffaf0; }
+.holiday-copy strong { font: 800 clamp(17px, 4.6vw, 22px)/1.2 var(--serif); }
+.holiday-price { color: var(--red); font-size: clamp(14px, 4vw, 16px); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.holiday-price del { color: #665547; font-size: .85em; font-weight: 400; }
+.holiday-price b { font-weight: 800; }
+html[data-signature] .holiday-card::after {
+  content: ""; flex: 1 3 90px; min-width: 40px; height: 100%; z-index: -1; pointer-events: none;
+  background: var(--holiday-ink) right center / contain no-repeat; opacity: var(--ink-opacity);
+}
+.holiday-long-title .holiday-copy { gap: 1px; }
+.holiday-long-title .holiday-copy strong { font-size: 16px; line-height: 1.2; }
+@media (max-width: 480px) {
+  .holiday-long-title > img { height: min(52px, 88%); }
+  .holiday-long-title .holiday-copy strong { font-size: 14px; }
+  html[data-signature] .holiday-long-title::after { flex-basis: 60px; }
 }
 @media (max-width: 959px) {
   .paper-scene { inset: 0; background-position: left 10%; background-size: max(0px, calc((100vw - var(--page)) / 2)) auto; }

@@ -220,9 +220,11 @@
   }
   // Use the effective catalog prices. The public event omits its private price rules.
   function offerOf(settings, products) {
-    const offers = products.filter(p => p.active !== false && p.category !== 'topup' && p.listPrice != null);
-    if (settings.canele?.assortedListPrice != null) offers.push({ category: 'canele', name: '綜合口味可麗露禮盒',
-      price: settings.canele.assortedPrice, listPrice: settings.canele.assortedListPrice });
+    const offers = products.filter(p => p.active !== false && p.category !== 'topup' && p.listPrice != null && p.price < p.listPrice);
+    const canele = settings.canele;
+    if (canele?.assortedListPrice != null && canele.assortedPrice < canele.assortedListPrice) {
+      offers.push({ category: 'canele', price: canele.assortedPrice, listPrice: canele.assortedListPrice });
+    }
     const categories = new Set(offers.map(p => p.category));
     let href = 'shop.html';
     if (categories.size === 1) {
@@ -237,7 +239,7 @@
       else if (category === 'canele') href = 'canele.html';
       else href = 'category.html?c=' + encodeURIComponent(category);
     }
-    return { href, product: offers.length === 1 ? offers[0] : null };
+    return { href, hasOffers: offers.length > 0, product: offers.length === 1 ? offers[0] : null };
   }
   function entryBadge(ev, design, href) {
     const badge = document.createElement('div');
@@ -251,6 +253,15 @@
     badge.append(link);
     return badge;
   }
+  // Older events put the product name and both prices in a single note.
+  function bannerTitle(ev, poster) {
+    if (!poster) return ev.name;
+    const priceStart = /(?:原價|定價|售價|優惠價|活動價|特價)(?=\s*[:：]?\s*(?:NT|[$＄]|\d))|(?:NTD?|(?:NT\s*)?[$＄])\s*\d|\d[\d,]*\s*(?:元|→)/iu;
+    const namePart = value => (value || '').split(priceStart, 1)[0]
+      .replace(/[\s・·｜|，,：:（(／/–—-]+$/u, '').trim();
+    const noteTitle = namePart(ev.note).split(/[\n｜|，。；;／]|,(?!\d)/u, 1)[0].trim();
+    return namePart(poster.title) || noteTitle || ev.name;
+  }
   function homeBanner(ev, design, offer) {
     const poster = design.posters[0];
     const band = document.createElement('div');
@@ -258,29 +269,36 @@
     const card = document.createElement('a');
     card.className = 'holiday-card';
     card.href = offer.href;
-    const image = new Image();
-    image.src = NTC.asset(poster.image);
-    image.alt = '';
+    if (poster) {
+      const image = new Image();
+      image.src = NTC.asset(poster.image);
+      image.alt = '';
+      card.append(image);
+    }
+    if (ev.theme === 'christmas') {
+      for (const id of ['garland', 'lights']) {
+        if (design.decorations.includes(id)) card.style.setProperty('--card-' + id, paperSource(id));
+      }
+    }
     const text = document.createElement('span');
     text.className = 'holiday-copy';
     const title = document.createElement('strong');
-    title.textContent = ev.name;
+    title.textContent = bannerTitle(ev, poster);
+    if (Array.from(title.textContent).length > 16) card.classList.add('holiday-long-title');
     const detail = document.createElement('span');
-    detail.textContent = (design.ribbon && design.ribbonText) || ev.note || poster.title || offer.product?.name || '';
-    text.append(title);
-    if (detail.textContent && detail.textContent !== ev.name) text.append(detail);
-    const price = document.createElement('b');
-    if (offer.product) {
+    if (poster && offer.product) {
       const original = document.createElement('del');
-      original.textContent = NTC.money(offer.product.listPrice);
-      price.append(original, ' → ' + NTC.money(offer.product.price));
-    } else if (ev.pct) price.textContent = NTC.discountText(ev.pct);
-    if (price.textContent) text.append(price);
-    const arrow = document.createElement('span');
-    arrow.className = 'holiday-chevron';
-    arrow.setAttribute('aria-hidden', 'true');
-    arrow.textContent = '›';
-    card.append(image, text, arrow);
+      const price = document.createElement('b');
+      original.textContent = 'NT' + NTC.money(offer.product.listPrice);
+      price.textContent = 'NT' + NTC.money(offer.product.price);
+      detail.className = 'holiday-price';
+      detail.append(original, ' → ', price);
+      card.setAttribute('aria-label', title.textContent + '，原價 ' + original.textContent + '，活動價 ' + price.textContent);
+    } else {
+      detail.textContent = '活動優惠中 ›';
+    }
+    text.append(title, detail);
+    card.append(text);
     band.append(card);
     return band;
   }
@@ -296,8 +314,8 @@
       .find(id => decorations.includes(id));
   }
 
-  function paperSource(signature, decorations) {
-    const ink = new URL('assets/seasonal-paper.svg?v=1207k', document.baseURI);
+  function paperSource(signature, decorations = []) {
+    const ink = new URL('assets/seasonal-paper.svg?v=1207l', document.baseURI);
     const pair = signature === 'moustache' && decorations.includes('tie');
     ink.hash = 'paper-' + (pair ? 'moustache-tie' : signature);
     return 'url("' + ink.href + '")';
@@ -469,7 +487,7 @@
     if (design.decorations.length) append(document.body, weather(ev.theme, design));
     const home = document.querySelector('.home');
     const offer = offerOf(settings, products);
-    const showBanner = home && design.posterSpots.includes('home') && design.posters.length;
+    const showBanner = home && design.posterSpots.includes('home') && (design.posters.length || offer.hasOffers);
     if (showBanner) {
       const band = homeBanner(ev, design, offer);
       band.dataset.seasonLayer = '';
