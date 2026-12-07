@@ -91,7 +91,7 @@
     return rows.map((part) => {
       const parcels = part.parcels > 1 ? NTC.copyParts('cart.parcels')`（${part.parcels} 件）` : '';
       const label = NTC.inlineCopy('order.shipping', '運費標籤', '運費') + (part.label ? `（${NTC.esc(part.label)}${parcels}）` : '');
-      let amount = NTC.money(part.fee);
+      let amount = part.fee === 0 ? NTC.inlineCopy('delivery.free', '免運', '免運') : NTC.money(part.fee); // 0 元一律顯示免運（滿多少免運、0 元級距也是）
       if (part.kind === 'frozen' && part.fee === 0) {
         if (eventFree) amount = NTC.eventFreeShippingHtml(eventFree);
         else if (boxFree) amount = NTC.inlineCopy('delivery.free', '免運', '免運') + NTC.copyParts('delivery.box-threshold')`（滿 ${boxFree.qty} 盒）`;
