@@ -139,52 +139,13 @@ html[data-signature] .holiday-card::after {
   html[data-signature] .holiday-long-title::after { flex-basis: 60px; }
 }
 @media (max-width: 959px) {
-  .paper-scene { inset: 0; background-position: left 10%; background-size: max(0px, calc((100vw - var(--page)) / 2)) auto; }
-  html[data-signature] :is(.gap, .cm-head, .meringue-flavors, .ckd-minimum-rule, #cart-items .checkout-section-head, .checkout-state) { position: relative; isolation: isolate; }
-  html[data-signature] :is(.gap, .cm-head, .meringue-flavors, .ckd-minimum-rule, #cart-items .checkout-section-head, .checkout-state:has(img))::after,
-  html[data-signature] .store-intro::before {
-    content: ""; position: absolute; z-index: -1; pointer-events: none;
-    background: var(--holiday-ink) center / contain no-repeat; opacity: var(--ink-opacity);
-  }
-  html[data-signature] .store-intro::before { inset: 0 auto auto calc(-1 * var(--store-gutter)); width: min(12%,var(--intro-room,0px)); height: 75%; mask-image: none; }
-  html[data-signature] .cm-head::after { inset: 48% 1% 1% auto; width: 11%; }
-  html[data-signature] .meringue-flavors::after { inset: 1px auto 1px 0; width: 13%; }
-  html[data-signature] .ckd-minimum-rule::after { inset: -5px auto -7px 4%; width: 13%; }
-  html[data-signature] #cart-items .checkout-section-head::after { inset: 0 auto 0 49%; width: 14%; }
-  html[data-signature] .checkout-state:has(img)::after { inset: 40px auto auto 0; width: 12%; height: 66px; }
+  /* 12-07 老闆：聖誕樹放背景、半透明約 30%、放大點綴就好 → 手機上只留一棵大的淡淡的樹在頁面背景（被內容蓋住的地方就看不到），不再散落小樹 */
+  .paper-scene { inset: auto; right: -8vw; top: 96px; width: 82vw; height: min(78vh, 640px); background-position: right top; background-size: contain; }
   html[data-signature] .checkout .topbar { background-color: var(--checkout-paper); }
-  html[data-signature] :is(.wrap .panel > h2:first-child, .ck .panel > h2:first-child, .ck-empty > p:first-child) {
-    background: var(--holiday-ink) right center / auto 100% no-repeat;
-  }
-
-  html[data-signature] .home .gap::after { display: none; }
-  /* Print on the blank upper-left corner of the original ingredients panel.
-     Its complete house image still sets both the size and the paper underneath.
-     A replacement supplied by the owner always paints normally. */
-  html[data-signature] .home .blk:has(> img[src="assets/v2/03-homepage/home-ingredients.webp"]:not([data-edit-own])) {
-    isolation: isolate;
-    background: url("../assets/v2/03-homepage/home-ingredients.webp") center / 100% 100% no-repeat;
-  }
-  html[data-signature] .home .blk:has(> img[src="assets/v2/03-homepage/home-ingredients.webp"]:not([data-edit-own]))::before {
-    content: ""; position: absolute; pointer-events: none; z-index: -1; inset: 0 auto auto 2%; width: 24%; height: 20%;
-    background: var(--holiday-ink) center / contain no-repeat; opacity: var(--ink-opacity);
-  }
-  html[data-signature] .home img[src="assets/v2/03-homepage/home-ingredients.webp"]:not([data-edit-own]) { opacity: 0; }
-  html[data-signature] .home:has(img[data-edit-img="home.ingredients"][data-edit-own]):not(:has(.holiday-band)) .gap::after {
-    display: block; inset: 0 4% 0 auto; width: 14%;
-  }
-  html[data-signature] .home:not(:has(.holiday-band)) .blk:has(> img[data-edit-own]) {
-    background: var(--holiday-ink) 98% center / 17% 75% no-repeat;
-  }
-  html[data-signature] .cm-head.own ~ section .cm-strip {
-    background-image: var(--holiday-ink); background-repeat: no-repeat;
-    background-size: min(9%,var(--strip-room,0px)) 90%; background-position: 2px center;
-  }
-
 }
 @media (min-width: 960px) {
   .holiday-paper { --margin: calc((100% - 760px) / 2); }
-  .paper-scene { left: 0; top: 9%; width: var(--margin); height: min(390px, 52vh); background-size: min(86%, 300px) auto; }
+  .paper-scene { left: 0; top: 6%; width: var(--margin); height: min(620px, 80vh); background-size: min(96%, 440px) auto; }
   .paper-details { display: flex; flex-wrap: wrap; right: 0; top: 0; width: var(--margin); justify-content: center; align-items: flex-start; gap: 4%; }
   .paper-details i { width: min(21%,65px); }
   .paper-details i::before { content: ""; display: block; width: 1px; height: 9vh; margin: auto; background: linear-gradient(transparent,#c4a06d); }
@@ -246,3 +207,6 @@ img[src*="assets/events/"] { object-fit: contain !important; object-position: ce
 .cm-head:has(.hero-poster-target) :is(.cm-hot, .cm-cart) { z-index: 2; }
 
 .holiday-copy strong { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; } /* 中文標題在「・」換行，太長才硬斷 */
+
+/* 首頁活動橫幅裡的裝飾維持清楚；只有頁面背景的樹是 30% */
+.holiday-card::before, html[data-signature] .holiday-card::after { opacity: .92; }

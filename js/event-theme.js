@@ -327,7 +327,7 @@
     const pair = signature === 'moustache' && design.decorations.includes('tie');
     root.dataset.signature = signature;
     root.style.setProperty('--holiday-ink', paperSource(signature, design.decorations));
-    root.style.setProperty('--ink-opacity', design.intensity === 'light' ? '.60' : '.92');
+    root.style.setProperty('--ink-opacity', design.intensity === 'light' ? '.2' : '.3'); // 背景的樹半透明（12-07 老闆：約 30%）
     const paper = document.createElement('div');
     paper.className = 'holiday-paper';
     paper.dataset.seasonLayer = '';
