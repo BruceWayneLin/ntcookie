@@ -58,8 +58,8 @@
     if (ev.end < ev.start) return ['end', '結束日不能早於開始日'];
     if (input && !ev.pct) return ['fold', '折數請填 1～9 或 10～99，留白為不打折'];
     if (ev.scope === 'some' && ev.pct && !ev.cats.length && !ev.productIds.length) return ['scope', '請選要打折的分類或商品'];
-    if (ev.scope === 'some' && ev.freeShipQty && !ev.cats.length && !ev.productIds.length && !Object.keys(ev.prices).length) return ['scope', '請選要算免運的分類或商品'];
-    if (ev.scope === 'some' && !ev.pct && !Object.keys(ev.prices).length && !ev.freeShipQty) return ['scope', '請填折數、活動價或滿幾盒免運'];
+    if (ev.scope === 'some' && ev.freeShipQty && !ev.cats.length && !ev.productIds.length && !Object.keys(ev.prices).length) return ['scope', '請選適用冷凍免運的可麗露分類或商品'];
+    if (ev.scope === 'some' && !ev.pct && !Object.keys(ev.prices).length && !ev.freeShipQty) return ['scope', '請填折數、活動價或可麗露冷凍免運盒數'];
     if (ev.scope === 'some' && ev.productIds.length > 300) return ['scope', '每個活動最多可選 300 項商品，也可以直接勾選分類'];
     return null;
   }
@@ -280,7 +280,7 @@
           <details class="event-prices"${Object.keys(ev.prices).length ? ' open' : ''}><summary>指定商品活動價</summary>
             <p class="note">商品若也有折數，會以這裡的活動價為準。</p>
             <label>新增商品<select name="priceProduct"></select></label><div class="event-price-rows"></div></details>
-          <label class="event-free-ship">活動商品同一張訂單滿 <input name="freeShipQty" inputmode="numeric" pattern="[0-9]{1,2}" value="${esc(ev.freeShipQty ?? 0)}"> 盒免運<small>（0＝不免運）</small></label></details>
+          <label class="event-free-ship">${NTC.inlineCopy('admin.event-frozen-boxes', '活動冷凍免運盒數', '冷凍可麗露同一張訂單滿')} <input name="freeShipQty" inputmode="numeric" pattern="[0-9]{1,2}" value="${esc(ev.freeShipQty ?? 0)}"> ${NTC.inlineCopy('admin.event-box-unit', '免運盒數單位', '盒免運')}<small>${NTC.inlineCopy('admin.event-ambient-fee', '活動免運說明', '（餅乾、馬林糖常溫另計；0＝不免運）')}</small></label></details>
           ${holiday ? '' : '<button type="button" data-delete>刪除自訂活動</button>'}</div>`;
       updateSummary(card, ev);
       preview(card, ev);

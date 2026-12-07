@@ -49,8 +49,8 @@
 <div class="cm-bar" id="bar" hidden></div>
 <dialog id="box-quantity" class="cm-quantity" aria-labelledby="quantity-title"></dialog>
 <script src="js/config.js?v=1081"></script>
-<script src="js/app.js?v=1207u"></script>
-<script src="js/shop.js?v=1207t"></script>
+<script src="js/app.js?v=1207x"></script>
+<script src="js/shop.js?v=1207x"></script>
 <script>
 (function () {
   const { $, esc, money, asset } = NTC;
@@ -136,7 +136,7 @@
     } else {
       const minimum = `<strong>${NTC.copyParts('canele.lowest')`${assortment.minBoxes} 盒起訂，最低 `}${assortedPrice(assortment.minBoxes)}</strong>`;
       const description = `${NTC.copyParts('canele.flavors')`每盒任選 ${assortment.flavors} 種，每種 ${assortment.each} 顆・`}${assortedPrice()}${NTC.inlineCopy('canele.per-box', '／盒', '／盒')}`;
-      strip.innerHTML = `<div>${description}</div><div>${minimum} <small data-edit="canele.shipping-extra" data-edit-label="運費另計">運費另計</small></div>`;
+      strip.innerHTML = `<div>${description}</div><div>${minimum} <small>${NTC.boxShippingNote(S) || NTC.inlineCopy('canele.shipping-extra', '運費另計', '運費另計')}</small></div>`;
       if (available < assortment.flavors) {
         strip.insertAdjacentHTML('beforeend', `<p class="cm-unavailable">${NTC.copyParts('canele.unavailable')`目前可選 ${available} 種口味，未達這款禮盒所需的 ${assortment.flavors} 種。`}</p>`);
       }
@@ -304,7 +304,7 @@
       <li><b data-edit="canele.single" data-edit-label="單一口味禮盒">單一口味禮盒</b>：${NTC.inlineCopy('canele.single-size', '單一禮盒說明', '每盒 6 顆同一口味')}，${NTC.copyParts('canele.box-min')`${singleMinimum()} 盒起訂`}。${single ? `（${single}${NTC.inlineCopy('canele.per-box', '／盒', '／盒')}）` : ''}</li>
       ${S.canele.modes.map((m) => `<li><b>${NTC.inlineCopy('canele.assorted', '綜合禮盒名稱', '綜合口味禮盒')}${NTC.copyParts('canele.pick-n')`（任選 ${m.flavors} 種）`}</b>${NTC.copyParts('canele.each-note')`：每種 ${m.each} 顆，`}${assortedPrice()}${NTC.inlineCopy('canele.per-box', '／盒', '／盒')}，${NTC.copyParts('canele.box-min')`${m.minBoxes} 盒起訂`}。</li>`).join('')}
       <li data-edit="canele.minimum-note" data-edit-label="綜合禮盒最低盒數的說明">手工製作，每種口味最低製作量為 6 顆，因此綜合禮盒設有最低訂購盒數。</li>
-      <li><b data-edit="canele.frozen-label" data-edit-label="冷凍宅配方式">${esc(S.shipping.frozen.label)}</b>：${tiers}${NTC.copyParts('canele.parcel-limit')`；單件包裹最多 ${S.shipping.frozen.maxPerParcel} 盒`}${NTC.inlineCopy('canele.split-shipping', '分箱運費說明', '，超過會分箱、各自計運費。')}</li>
+      <li><b data-edit="canele.frozen-label" data-edit-label="冷凍宅配方式">${esc(S.shipping.frozen.label)}</b>：${tiers}${NTC.copyParts('canele.parcel-limit')`；單件包裹最多 ${S.shipping.frozen.maxPerParcel} 盒`}${NTC.inlineCopy('canele.split-shipping', '分箱運費說明', '，超過會分箱、各自計運費。')}${NTC.boxShippingNote(S)}</li>
       ${S.dateNote ? `<li data-edit="delivery.date-note" data-edit-label="到貨日期說明">${esc(S.dateNote)}</li>` : ''}</ul>`;
   }
 

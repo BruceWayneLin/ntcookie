@@ -166,9 +166,10 @@
   // ---- 可麗露 single-flavour box
   NTC.openCaneleSingle = async (p) => {
     const cat = await NTC.catalog(); const min = cat.settings.canele.singleMinBoxes || 1;
+    const boxNote = NTC.boxShippingNote(cat.settings);
     const { el, close } = NTC.sheet(`
       <div class="hero"><img src="${esc(asset(p.photo || p.card))}" alt="">
-        <div><h2 ${NTC.productAttrs(p)}>${esc(p.name)}</h2><p class="sub" style="margin:2px 0 8px" data-edit="product.single-note" data-edit-label="單一口味禮盒內容與配送說明">單一口味禮盒・每盒 6 顆・皆為相同口味<br>❄️ 冷凍宅配寄送</p>
+        <div><h2 ${NTC.productAttrs(p)}>${esc(p.name)}</h2><p class="sub" style="margin:2px 0 8px"><nt-copy data-edit="product.single-note" data-edit-label="單一口味禮盒內容與配送說明">單一口味禮盒・每盒 6 顆・皆為相同口味<br>❄️ 冷凍宅配寄送</nt-copy>${boxNote ? '・' + boxNote : ''}</p>
         <div class="price">${productPrice(p)} <small data-edit="product.per-box" data-edit-label="禮盒價格單位">/ 盒</small></div></div></div>
       <div class="row" style="margin:6px 0 16px"><span style="font-weight:700" data-edit="product.boxes" data-edit-label="盒數">盒數</span><span class="note">${NTC.copyParts('product.box-min')`（${min} 盒起訂）`}</span><span class="sp"></span><div class="qty"></div></div>
       <button class="btn block add"><nt-copy data-edit="product.add-sum" data-edit-label="加入購物車・">加入購物車・</nt-copy><span class="tt"></span></button>
@@ -194,7 +195,7 @@
     let mode = s.modes[0]; let chosen = pre.filter((id) => fl.some((p) => p.id === id && !p.soldOut));
     const { el, close } = NTC.sheet(`
       <h2><nt-copy data-edit="product.mix" data-edit-label="綜合禮盒名稱">綜合口味禮盒 </nt-copy><span class="price" style="font-size:20px">${NTC.priceHtml(s.assortedPrice, s.assortedListPrice)} <small data-edit="product.per-box" data-edit-label="禮盒價格單位">/ 盒</small></span></h2>
-      <p class="sub" data-edit="product.mix-note" data-edit-label="綜合禮盒起訂量與配送說明">手工製作，每種口味最低製作量為 6 顆，因此綜合禮盒設有最低訂購盒數。❄️ 冷凍宅配寄送。</p>
+      <p class="sub"><nt-copy data-edit="product.mix-note" data-edit-label="綜合禮盒起訂量與配送說明">手工製作，每種口味最低製作量為 6 顆，因此綜合禮盒設有最低訂購盒數。❄️ 冷凍宅配寄送。</nt-copy>${NTC.boxShippingNote(cat.settings)}</p>
       <div class="modes">${s.modes.map((m) => `<button type="button" class="opt" data-m="${m.id}"><span class="dot"></span><span class="t">${NTC.copyParts('product.mix-options')`任選 ${m.flavors} 種`}<small>${NTC.copyParts('product.mix-detail')`每種口味 ${m.each} 顆，共 ${m.flavors * m.each} 顆・${m.minBoxes} 盒起訂`}</small></span></button>`).join('')}</div>
       <div class="row" style="margin:6px 0 8px"><b data-edit="product.pick" data-edit-label="選口味">選口味</b><span class="sp"></span><span class="note cnt"></span></div>
       <div class="chips fl">${fl.map((p) => `<button type="button" class="chip" data-id="${esc(p.id)}" ${p.soldOut ? 'disabled' : ''}>${p.icon ? `<img src="${esc(asset(p.icon))}" alt="">` : ''}<nt-copy ${NTC.productAttrs(p)}>${esc(p.name)}</nt-copy>${p.soldOut ? NTC.inlineCopy('product.sold-option', '（售完）', '（售完）') : ''}</button>`).join('')}</div>

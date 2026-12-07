@@ -85,6 +85,20 @@
   };
   NTC.eventFreeShippingHtml = ({ name, qty }) => NTC.inlineCopy('delivery.free', '免運', '免運')
     + NTC.copyParts('delivery.event-threshold')`（${name}滿 ${qty} 盒）`;
+  NTC.orderShippingOfferHtml = (shipping) => {
+    const { eventFree, boxFree, parts } = shipping;
+    const rows = (eventFree || boxFree) && parts?.length ? parts : [shipping];
+    return rows.map((part) => {
+      const parcels = part.parcels > 1 ? NTC.copyParts('cart.parcels')`（${part.parcels} 件）` : '';
+      const label = NTC.inlineCopy('order.shipping', '運費標籤', '運費') + (part.label ? `（${NTC.esc(part.label)}${parcels}）` : '');
+      let amount = NTC.money(part.fee);
+      if (part.kind === 'frozen' && part.fee === 0) {
+        if (eventFree) amount = NTC.eventFreeShippingHtml(eventFree);
+        else if (boxFree) amount = NTC.inlineCopy('delivery.free', '免運', '免運') + NTC.copyParts('delivery.box-threshold')`（滿 ${boxFree.qty} 盒）`;
+      }
+      return `<div class="row"><span>${label}</span><span class="sp"></span><span>${amount}</span></div>`;
+    }).join('');
+  };
   // 11-23 h: copy, with a fallback for in-app browsers that block the clipboard API
   NTC.copyText = async (v) => {
     try { await navigator.clipboard.writeText(v); return true; } catch (e) { /* fall through */ }
@@ -289,7 +303,15 @@
   NTC.topupMax = 99999;
   NTC.cardMinimumError = (total) => total < 30 ? NTC.copyParts('cart.card-min')`信用卡付款至少需 ${'NT' + NTC.money(30)}，請改用銀行轉帳。` : '';
 
-  // shipping — keep in sync with calcShipping in server/index.mjs
+  // Box-count rules and shipping fees — keep in sync with calcShipping in server/index.mjs.
+  const boxThreshold = s => s.event?.freeShipQty || !Number.isFinite(+s.freeShipBoxes)
+    ? 0 : Math.min(99, Math.max(0, Math.round(+s.freeShipBoxes)));
+  NTC.boxShippingNote = (s, asHtml = true) => {
+    const qty = boxThreshold(s);
+    if (!qty) return '';
+    const rule = asHtml ? NTC.copyParts('delivery.frozen-box-rule') : String.raw;
+    return rule`可麗露（冷凍）滿 ${qty} 盒免運；餅乾、馬林糖另計。`;
+  };
   NTC.shipping = (lines, subtotal, s) => {
     const sh = s.shipping; const parts = [];
     if (!sh) return { fee: 0, parts, label: '' };
@@ -315,17 +337,23 @@
     }
     const event = s.event;
     const eventBoxes = event?.freeShipQty ? lines.reduce((count, line) => {
-      if (line.unit !== '盒' || line.category === 'topup') return count;
+      if (line.unit !== '盒' || line.temp !== 'frozen' || line.category === 'topup') return count; // 只算冷凍（可麗露）盒
       const id = line.it?.type === 'product' ? line.it.productId : null;
       // A list price identifies a discounted event item even when /catalog omits the scope.
       const eligible = line.listPrice != null || event.scope === 'all' || event.cats?.includes(line.category)
         || (id && (event.prices?.[id] || event.productIds?.includes(id)));
       return eligible ? count + line.qty : count;
     }, 0) : 0;
-    const eventFree = event?.freeShipQty > 0 && eventBoxes >= event.freeShipQty && parts.length
+    const hasFrozen = parts.some((p) => p.kind === 'frozen');
+    const eventFree = event?.freeShipQty > 0 && eventBoxes >= event.freeShipQty && hasFrozen
       ? { name: event.name, qty: event.freeShipQty } : undefined;
-    if (eventFree || (s.freeShippingOver > 0 && subtotal >= s.freeShippingOver)) parts.forEach((p) => { p.fee = 0; });
-    return { fee: parts.reduce((a, p) => a + p.fee, 0), parts, label: parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋'), eventBoxes, eventFree };
+    const boxQty = boxThreshold(s);
+    const allBoxes = lines.filter(l => l.unit === '盒' && l.temp === 'frozen').reduce((sum, l) => sum + l.qty, 0);
+    const boxFree = boxQty > 0 && allBoxes >= boxQty && hasFrozen ? { qty: boxQty } : undefined;
+    if (s.freeShippingOver > 0 && subtotal >= s.freeShippingOver) parts.forEach((p) => { p.fee = 0; });
+    // 滿 N 盒免運只免冷凍（可麗露）那一件；餅乾、馬林糖常溫另外寄，照原本運費（店主 12-07）— keep in sync with calcShipping
+    if (eventFree || boxFree) parts.forEach((p) => { if (p.kind === 'frozen') p.fee = 0; });
+    return { fee: parts.reduce((a, p) => a + p.fee, 0), parts, label: parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋'), eventBoxes, eventFree, boxQty, allBoxes, boxFree };
   };
 
   // price the cart with the live catalog (the server prices it again when the order is placed)
@@ -515,11 +543,13 @@
     };
     const amb = S.shipping.ambient.tiers?.length ? S.shipping.ambient.tiers : [{ upTo: 999, fee: S.shipping.ambient.fee || 0 }];
     const pay = [S.payments.transfer && caption('order.pay-transfer', '銀行轉帳'), S.payments.linepay && caption('order.pay-linepay', 'LINE Pay'), S.payments.ecpay && caption('order.pay-ecpay', '信用卡')].filter(Boolean);
+    const boxNote = NTC.boxShippingNote(S, asHtml);
     const auto = [
       ['date', '到貨日', note('date-start', '每一份都是接單後手工製作，最早可選') + ' ' + NTC.fmtDate(NTC.dateRules(S).min) + ' ' + note('arrival', '到貨。') + caption('delivery.date-note', S.dateNote || '')],
       ['cookie', '造型餅乾', S.cookie.minPieces + ' ' + note('cookie-min', '片起訂，可跨系列搭配。') + caption('cookies.ship-label', S.cookie.shipping.label) + '：' + tiers(S.cookie.shipping.tiers, '片', S.cookie.minPieces) + '。'],
       ['canele', '可麗露', note('box-size', '每盒 6 顆。') + caption('canele.frozen-label', S.shipping.frozen.label) + '：' + tiers(S.shipping.frozen.tiers, '盒') + note('frozen-limit', '；一件最多') + ' ' + S.shipping.frozen.maxPerParcel + ' ' + note('separate', '盒，會與常溫商品分開寄。')],
       ['meringue', '馬林糖一口酥', caption('delivery.ambient', S.shipping.ambient.label) + '：' + tiers(amb, '罐') + note('combined', '。和造型餅乾一起訂會裝同一箱，運費') + ' ' + m(Math.max(...S.cookie.shipping.tiers.map(t => t.fee))) + '。'],
+      ...(boxNote ? [['frozen-shipping', '可麗露冷凍免運優惠', boxNote]] : []),
       ['pay', '付款', pay.length ? pay.join('、') + note('pay-production', '。確認收到款項後開始製作。') : note('pay-line', '下單後會用 LINE 跟您確認付款方式。')],
       ['custom', '客製造型', note('custom', '系列裡沒有的圖案，請到「聊聊客製需求」留言並附參考照片，我們報價後再製作。')],
       ['fraud', '防詐騙提醒', note('fraud', `我們不會打電話或傳訊息要求您操作 ATM、網路銀行、「解除分期付款」，也不會索取信用卡號或簡訊驗證碼。訂單與付款資訊請以本站「我的訂單」和 LINE 官方帳號 ${CFG.lineId || '@ntcookie'} 為準；接到可疑來電請撥 165 反詐騙專線查證。`)],
