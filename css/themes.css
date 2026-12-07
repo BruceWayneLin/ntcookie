@@ -84,39 +84,94 @@ html[data-event="white-day"] .holiday-weather i:empty { background: #cfaabc; }
   50% { transform: translate(13px,calc(var(--fall-distance, 102vh) * .5)) rotate(10deg); }
   to { transform: translate(-5px,var(--fall-distance, 102vh)) rotate(32deg); }
 }
-/* All three layers stay outside the storefront's layout. */
-.holiday-overlay { position: absolute; inset: 0 0 auto; height: 0; pointer-events: none; }
-.holiday-overlay .holiday-motif {
-  width: min(var(--extent), calc(var(--extent) * var(--ratio)));
+/* Ink printed on the page and section backgrounds. All interactive layers paint above it. */
+html[data-signature] body { isolation: isolate; }
+.holiday-paper { position: absolute; inset: 0 0 auto; height: 100vh; z-index: -1; pointer-events: none; overflow: hidden; opacity: var(--ink-opacity); }
+.paper-scene, .paper-details { position: absolute; pointer-events: none; }
+.paper-scene { background: var(--holiday-ink) center / contain no-repeat; }
+.paper-details { display: none; }
+
+.home:has(.holiday-band) {
+  --band-height: min(98px, 18vh);
+  min-height: calc(100vh + var(--band-height));
+  min-height: calc(100dvh + var(--band-height));
 }
-.holiday-overlay svg {
-  display: block; width: 100%; height: auto; fill: none; stroke: #694938;
-  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+.holiday-band { flex: none; height: var(--band-height); padding: 5px max(12px, 3%); }
+.holiday-card {
+  isolation: isolate; position: relative; display: grid; height: 100%; align-items: center;
+  grid-template-columns: auto minmax(0,1fr) auto; grid-template-rows: minmax(0, 1fr); gap: clamp(8px, 2.4vw, 16px);
+  padding: 5px 12px 5px 5px; border: 1px solid var(--holiday-accent); border-radius: 12px;
+  color: #493528; text-decoration: none; background: linear-gradient(110deg,#fffaf1, #fff9ef 63%, var(--bg));
+  box-shadow: inset 0 0 0 3px #fff8eb, inset 0 0 0 4px #d9c5a3, 0 2px 6px #694d3312;
 }
-.holiday-mascot {
-  position: fixed; z-index: 5; --extent: 112px; right: calc(12px + env(safe-area-inset-right, 0px));
-  bottom: calc(12px + max(var(--bottom-clearance, 0px), env(safe-area-inset-bottom, 0px)));
-  filter: drop-shadow(0 2px 2px #553d2e38); pointer-events: none; transition: opacity .25s;
+.holiday-card > img { width: auto; height: 100%; aspect-ratio: 1; min-height: 0; object-fit: contain; background: #fff9ed; }
+.holiday-copy { display: grid; align-content: center; gap: 1px; min-width: 0; font: 500 13px/1.22 var(--sans); }
+.holiday-copy > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.holiday-copy strong { font: 800 clamp(17px,4.7vw,22px)/1.25 var(--serif); color: var(--brown); }
+.holiday-copy b { color: var(--red); font-variant-numeric: tabular-nums; }
+.holiday-copy del { color: #736455; font-weight: 400; }
+.holiday-chevron { color: var(--brown); font: 500 26px/1 Georgia,serif; }
+html[data-signature] .holiday-card { grid-template-columns: auto minmax(0,1fr) clamp(38px,15%,82px) auto; }
+html[data-signature] .holiday-chevron { grid-column: 4; grid-row: 1; }
+html[data-signature] .holiday-card::before {
+  content: ""; grid-column: 3; grid-row: 1; height: 100%; z-index: -1; pointer-events: none;
+  background: var(--holiday-ink) center / contain no-repeat; opacity: var(--ink-opacity);
 }
-.holiday-mascot.is-over-content { opacity: .22; } /* 停在字、按鈕、價錢上：變淡 */
-.holiday-mascot[data-motif="moustache"] { --extent: 132px; }
-.holiday-edges { display: none; }
-@media (min-width: 1100px) {
-  .holiday-mascot { --extent: 180px; right: calc(28px + env(safe-area-inset-right, 0px)); }
-  .holiday-mascot[data-motif="moustache"] { --extent: 204px; }
-  .holiday-edges { display: block; position: fixed; z-index: 2; inset: 0; --gutter: calc((100% - 760px) / 2); }
-  .holiday-edges .holiday-motif {
-    --extent: min(88px, var(--gutter) * .38); left: calc(var(--gutter) / 2);
-    top: calc(12% + var(--n) * 6%); transform: translateX(-50%) rotate(-7deg);
+@media (max-width: 959px) {
+  .paper-scene { inset: 0; background-position: left 10%; background-size: max(0px, calc((100vw - var(--page)) / 2)) auto; }
+  html[data-signature] :is(.gap, .cm-head, .meringue-flavors, .ckd-minimum-rule, #cart-items .checkout-section-head, .checkout-state) { position: relative; isolation: isolate; }
+  html[data-signature] :is(.gap, .cm-head, .meringue-flavors, .ckd-minimum-rule, #cart-items .checkout-section-head, .checkout-state:has(img))::after,
+  html[data-signature] .store-intro::before {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    background: var(--holiday-ink) center / contain no-repeat; opacity: var(--ink-opacity);
   }
-  .holiday-edges .holiday-motif:nth-child(even) {
-    left: auto; right: calc(var(--gutter) / 2); transform: translateX(50%) rotate(7deg);
+  html[data-signature] .store-intro::before { inset: 0 auto auto calc(-1 * var(--store-gutter)); width: min(12%,var(--intro-room,0px)); height: 75%; mask-image: none; }
+  html[data-signature] .cm-head::after { inset: 48% 1% 1% auto; width: 11%; }
+  html[data-signature] .meringue-flavors::after { inset: 1px auto 1px 0; width: 13%; }
+  html[data-signature] .ckd-minimum-rule::after { inset: -5px auto -7px 4%; width: 13%; }
+  html[data-signature] #cart-items .checkout-section-head::after { inset: 0 auto 0 49%; width: 14%; }
+  html[data-signature] .checkout-state:has(img)::after { inset: 40px auto auto 0; width: 12%; height: 66px; }
+  html[data-signature] .checkout .topbar { background-color: var(--checkout-paper); }
+  html[data-signature] :is(.wrap .panel > h2:first-child, .ck .panel > h2:first-child, .ck-empty > p:first-child) {
+    background: var(--holiday-ink) right center / auto 100% no-repeat;
   }
-  .holiday-edges .holiday-motif:first-child { --extent: min(178px, var(--gutter) * .72); top: 13%; }
-  .holiday-edges .holiday-motif:nth-child(3) { top: 42%; }
-  .holiday-edges .holiday-motif:nth-child(4) { top: 58%; }
-  .holiday-overlay[data-intensity="light"] .holiday-edges { opacity: .77; }
+
+  html[data-signature] .home .gap::after { display: none; }
+  /* Print on the blank upper-left corner of the original ingredients panel.
+     Its complete house image still sets both the size and the paper underneath.
+     A replacement supplied by the owner always paints normally. */
+  html[data-signature] .home .blk:has(> img[src="assets/v2/03-homepage/home-ingredients.webp"]:not([data-edit-own])) {
+    isolation: isolate;
+    background: url("../assets/v2/03-homepage/home-ingredients.webp") center / 100% 100% no-repeat;
+  }
+  html[data-signature] .home .blk:has(> img[src="assets/v2/03-homepage/home-ingredients.webp"]:not([data-edit-own]))::before {
+    content: ""; position: absolute; pointer-events: none; z-index: -1; inset: 0 auto auto 2%; width: 24%; height: 20%;
+    background: var(--holiday-ink) center / contain no-repeat; opacity: var(--ink-opacity);
+  }
+  html[data-signature] .home img[src="assets/v2/03-homepage/home-ingredients.webp"]:not([data-edit-own]) { opacity: 0; }
+  html[data-signature] .home:has(img[data-edit-img="home.ingredients"][data-edit-own]):not(:has(.holiday-band)) .gap::after {
+    display: block; inset: 0 4% 0 auto; width: 14%;
+  }
+  html[data-signature] .home:not(:has(.holiday-band)) .blk:has(> img[data-edit-own]) {
+    background: var(--holiday-ink) 98% center / 17% 75% no-repeat;
+  }
+  html[data-signature] .cm-head.own ~ section .cm-strip {
+    background-image: var(--holiday-ink); background-repeat: no-repeat;
+    background-size: min(9%,var(--strip-room,0px)) 90%; background-position: 2px center;
+  }
+
 }
+@media (min-width: 960px) {
+  .holiday-paper { --margin: calc((100% - 760px) / 2); }
+  .paper-scene { left: 0; top: 9%; width: var(--margin); height: min(390px, 52vh); background-size: min(86%, 300px) auto; }
+  .paper-details { display: flex; flex-wrap: wrap; right: 0; top: 0; width: var(--margin); justify-content: center; align-items: flex-start; gap: 4%; }
+  .paper-details i { width: min(21%,65px); }
+  .paper-details i::before { content: ""; display: block; width: 1px; height: 9vh; margin: auto; background: linear-gradient(transparent,#c4a06d); }
+  .paper-details i:nth-child(2)::before { height: 15vh; }
+  .paper-details i:nth-child(3)::before { height: 6vh; }
+  .paper-details svg { width: 100%; height: auto; fill: none; stroke: #80654d; stroke-width: 1.6; }
+}
+img[data-edit-own], img[src*="/img/"] { object-fit: contain !important; object-position: center !important; }
 .holiday-entry {
   position: absolute; z-index: 31; display: flex; align-items: center; width: max-content; max-width: 16em;
   gap: 3px; padding: 2px 6px; border-radius: 4px 9px 9px 4px; white-space: nowrap;
@@ -126,18 +181,13 @@ html[data-event="white-day"] .holiday-weather i:empty { background: #cfaabc; }
 .holiday-entry a {
   display: flex; align-items: center; gap: 3px; min-width: 0; color: inherit; text-decoration: none; pointer-events: auto;
 }
-.holiday-entry .event-ribbon, .holiday-entry a > span {
+.holiday-entry .event-ribbon {
   display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.holiday-entry img { display: block; flex: none; width: 22px; height: 24px; object-fit: contain; }
-.holiday-entry a:has(img) { flex-shrink: 0; max-width: 100%; }
 .holiday-entry .event-ribbon::after { content: ' ›'; }
 .holiday-entry[data-size="small"] { max-width: 16em; padding: 1px 4px; font-size: 11px; }
-.holiday-entry[data-size="small"] img { width: 16px; height: 17px; }
 .holiday-entry[data-size="slim"] { gap: 2px; max-width: 12em; padding: 0 4px; font: 700 11px/13px var(--sans); }
-.holiday-entry[data-size="slim"] img { width: 16px; height: 13px; }
 .holiday-entry[data-size="short"] { gap: 1px; padding: 0 3px; font: 700 11px/14px var(--sans); }
-.holiday-entry[data-size="short"] img { width: 13px; height: 14px; }
 @media (min-width: 1100px) {
   .holiday-entry[data-size="regular"] { min-height: 44px; padding: 4px 12px; font-size: 14px; }
   .holiday-entry[data-size="regular"] a { min-height: 36px; }
@@ -149,35 +199,27 @@ html[data-event="white-day"] .holiday-weather i:empty { background: #cfaabc; }
     flex: 0 1 auto; margin-inline: auto;
   }
 }
-html[data-event] body:has(dialog[open], .sheet[aria-modal="true"]) :is(.holiday-art, .holiday-entry, .holiday-edges) { visibility: hidden; }
+html[data-event] body:has(dialog[open], .sheet[aria-modal="true"]) :is(.holiday-art, .holiday-entry) { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .holiday-weather { display: none; } .holiday-art .holiday-fleck { animation: none; } }
-/* 只有活動海報整張顯示；店主其他上傳的照片照原本的裁切（活動海報的 /img/ 網址由 event-theme.js 逐張加上） */
+/* Preserve the complete poster in every product and collection frame. */
 img[src*="assets/events/"] { object-fit: contain !important; object-position: center !important; filter: none !important; }
-.bag-card-photo img[src*="assets/events/"] { width: 100%; max-width: 100%; }
+.bag-card-photo img:is([src*="assets/events/"],[src*="/img/"]) { width: 100%; max-width: 100%; }
 .store-collections .event-tile { position: relative; }
 .store-collections .event-tile > .seasonal-poster, .cat-banner > .seasonal-poster {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fbf3ea; border-radius: inherit;
 }
 
-.event-page .event-heading { position: relative; overflow: hidden; padding: 38px 15% 32px; text-align: center; border-block: 1px solid var(--store-rule); background: var(--bg, #faf2e7); }
-.event-heading h1 { font: 800 clamp(28px, 7vw, 44px)/1.25 var(--serif); margin: 4px 0 10px; overflow-wrap: anywhere; }
-.event-heading p { margin: 6px 0; }
-.event-heading .season-date { color: var(--store-muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 .event-composition .holiday-motif { position: relative; width: 32px; min-width: 0; height: 32px; }
 .event-composition .holiday-motif:first-child { width: 75px; height: 75px; }
 .event-composition .holiday-motif[data-motif="moustache"] { flex: 0 0 152px; height: 58px; }
+.event-composition .holiday-motif:empty { background: var(--preview-ink) center / contain no-repeat; }
 .event-composition[data-intensity="light"] { opacity: .7; }
-.event-page section { margin-block: 24px; }
-.event-page h2 { margin: 0 0 12px; font: 800 21px/1.5 var(--serif); }
-.event-page figure { margin: 0 auto 18px; }
-.event-page figure img { width: auto; height: auto; max-width: 100%; margin: auto; object-fit: contain; }
-.event-page figcaption { text-align: center; padding: 8px; font-weight: 600; }
-.event-page .cat-card { text-decoration: none; }
-.event-page .cat-ph img { object-fit: contain; }
 
-.event-page .event-heading { border-block-color: var(--holiday-accent, var(--store-rule)); }
 .cat-banner:has(.seasonal-poster) > img:first-child { visibility: hidden; }
 .store-intro > .seasonal-poster { position: absolute; right: 0; top: 2px; width: 12%; height: 40%; object-fit: contain; }
 .seasonal-poster > img, .cat-banner.whole .seasonal-poster > img { width: 100%; height: 100%; object-fit: contain; }
 /* Keep the smaller original-price glyphs within the existing price line box. */
 .cm-card .pr .list-price, .ckd-card .pr .list-price, .cartbar .sum .list-price { line-height: 1; }
+
+.hero-poster-target { position: absolute; inset: 0; z-index: 1; }
+.cm-head:has(.hero-poster-target) :is(.cm-hot, .cm-cart) { z-index: 2; }

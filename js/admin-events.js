@@ -180,7 +180,7 @@
         <fieldset class="poster-item" data-poster="${i}"><legend>海報 ${i + 1}</legend>
           <img class="event-poster-preview" src="${esc(NTC.asset(p.image))}" alt="海報 ${i + 1} 預覽">
           <label>標題（選填）<input name="posterTitle" maxlength="30" value="${esc(p.title)}"></label>
-          <label>連結（選填）<input name="posterLink" list="event-links" autocapitalize="off" spellcheck="false" maxlength="120" value="${esc(p.link)}" placeholder="category.html?c=xmas"></label>
+          <label>顯示分類（選填）<input name="posterLink" list="event-links" autocapitalize="off" spellcheck="false" maxlength="120" value="${esc(p.link)}" placeholder="category.html?c=xmas"></label>
           <div class="event-photo"><label class="event-upload btn ghost small">更換圖片<input type="file" accept="image/jpeg,image/png,image/webp" name="poster"></label>
           ${i ? '<button type="button" data-first-poster>移至第一張</button>' : ''}
           <button type="button" data-remove-poster>移除海報</button></div></fieldset>`).join('') + (posters.length < 6 ? `
@@ -240,7 +240,7 @@
       if (open) preview(card, events.find(ev => ev.id === card.dataset.id));
     }
     const designChecks = (field, entries, selected) => checkboxes(field, entries.map(([id, name]) => ({ id, name })), selected);
-    const spots = [['page', '活動專頁'], ['home', '首頁小入口'], ['category', '分類橫幅']];
+    const spots = [['home', '首頁活動橫幅'], ['category', '分類橫幅']];
     function createCard(ev, holiday = '') {
       const card = document.createElement('article');
       card.className = 'event-card';
@@ -258,7 +258,7 @@
           <label>活動名稱<input name="name" value="${esc(ev.name)}" maxlength="16" required></label>
           <div class="event-pair event-period"><label>開始日期<input type="date" name="start" value="${esc(ev.start)}" required></label>
           <label>結束日期<input type="date" name="end" value="${esc(ev.end)}" required></label></div>
-          <label>活動說明<input name="note" maxlength="60" value="${esc(ev.note)}" placeholder="顯示於活動專頁"></label>
+          <label>活動說明<input name="note" maxlength="60" value="${esc(ev.note)}" placeholder="顯示於首頁活動橫幅"></label>
           <label>優先順序<select name="priority"></select></label><p class="event-priority note"></p></details>
           <details class="event-section"><summary>外觀裝飾</summary>
           <label>商店主題<select name="theme">${options(themes, ev.theme)}</select></label>
@@ -274,7 +274,7 @@
           <details class="event-section event-poster"><summary>海報</summary>
           <p class="note">最多 6 張，每張限 2 MB 的 JPG、PNG 或 WebP 原圖。</p>
           <fieldset><legend>顯示位置</legend><div class="event-checks">${designChecks('posterSpots', spots, d.posterSpots)}</div></fieldset>
-          <p class="note">首頁使用第一張。海報可連到分類或站內頁面。分類橫幅會優先配對連結，未指定分類時配對優惠商品的分類。</p>
+          <p class="note">首頁使用第一張。點選海報即可選購優惠商品。可指定要顯示海報的分類，留白會自動配對。</p>
           <div class="event-poster-controls"></div>
           <details class="event-banners"><summary>個別橫幅設定</summary><label>橫幅位置<select name="bannerKey">${options([...keys], Object.keys(ev.banners)[0])}</select></label><div class="event-photo"></div></details></details>
           <details class="event-section"><summary>優惠</summary>
@@ -309,7 +309,7 @@
     for (const ev of custom) extras.append(createCard(ev));
     const links = document.createElement('datalist');
     links.id = 'event-links';
-    links.innerHTML = options([['event.html','活動專頁'], ['shop.html','線上商店'], ...[...tiles.values()].map(t => [t.href,t.name])]);
+    links.innerHTML = options([...tiles.values()].map(t => [t.href,t.name]));
     form.append(links);
     updateList();
     if (needsPresets) {

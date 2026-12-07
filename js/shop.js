@@ -237,7 +237,6 @@
     NTC.catalog().then((c) => {
       const box = el.querySelector('#menu-shop'); if (!box) return; // 11-23 j: the shop's own list, in her order, hidden ones left out
       const entries = NTC.shopTiles(c.settings, c.products).filter(NTC.tileShown).map(t => [t.href, esc(NTC.tileLabel(t))]);
-      if (c.settings.event) entries.unshift(['event.html', esc(c.settings.event.name) + '・節慶活動']);
       box.innerHTML = entries.map(row).join('');
     }).catch(() => {});
     return el;

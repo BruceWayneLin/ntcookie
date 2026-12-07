@@ -25,46 +25,25 @@
   const storefront = !location.pathname.endsWith('/admin.html');
   const requested = new URLSearchParams(location.search).get('eventPreview');
   const previewTheme = Object.hasOwn(names, requested) ? requested : '';
-  const pageLink = /^[a-z0-9-]+\.html(?:\?[a-z0-9=&_-]{0,80})?$/i;
+  const pageLink = /^(?!event\.html(?:\?|$))[a-z0-9-]+\.html(?:\?[a-z0-9=&_-]{0,80})?$/i;
   function designOf(ev) {
     const d = ev.design || {};
-    const posters = (d.posters || []).filter(p => p?.image).slice(0, 6);
+    const posters = (Array.isArray(d.posters) ? d.posters : []).filter(p => p?.image).slice(0, 6);
+    const spots = Array.isArray(d.posterSpots) ? d.posterSpots : ['home', 'category'];
     if (!posters.length && ev.poster) posters.push({ image: ev.poster, title: '', link: '' });
     return {
       decorations: [...new Set(d.decorations ?? defaults[ev.theme] ?? defaults.sale)].filter(id => Object.hasOwn(motifs, id)).slice(0, 12),
       intensity: d.intensity === 'light' ? 'light' : 'normal',
       ribbon: d.ribbon !== false, ribbonText: d.ribbonText || '',
       posters: posters.map(p => ({ image: p.image, title: p.title || '', link: pageLink.test(p.link) ? p.link : '' })),
-      posterSpots: [...(d.posterSpots ?? ['page', 'category'])],
+      // The server supplied 'page' by default before the home banner existed.
+      posterSpots: [...new Set(spots.map(spot => spot === 'page' ? 'home' : spot))]
+        .filter(spot => spot === 'home' || spot === 'category'),
       accent: /^#[0-9a-f]{6}$/i.test(d.accent) ? d.accent : '',
     };
   }
   function icon(id) {
     return Object.hasOwn(motifs, id) ? '<svg aria-hidden="true" focusable="false" viewBox="0 0 64 64"><use href="assets/holiday-motifs.svg#' + id + '"></use></svg>' : '';
-  }
-  // Tight viewBoxes include every stroke. The nested symbol always retains
-  // its original 64 × 64 coordinate system, including the curled tips.
-  const frames = {
-    tree: [9,1,46,60], moustache: [1.1,21.5,61.8,25], lanterns: [9,0,46,64],
-    hearts: [3,9,60,50], candy: [0,7,64,50], carnation: [10,2,46,60],
-    zongzi: [6,5,54,53], moon: [6,4,53,57], pumpkins: [4,3,56,56],
-    fireworks: [4,2,54,62], balloons: [8,3,47,59], tags: [6,1.9,54,57.2],
-    snow: [7,3,50,58], lights: [1,8,63,45], garland: [4,7,55,47],
-    bells: [12,3,41,50], gifts: [6,7,52,50], petals: [9,8,48,46],
-    tie: [20,5,24,57], firecrackers: [6,2,49,59], dragonboat: [3,7,61,52],
-    rabbit: [5,0,51,60], bats: [2,15,61,36], confetti: [6,6,52,50],
-    stars: [5,6,55,53], ribbon: [4,10,56,48],
-  };
-  function stamp(id) {
-    const frame = frames[id] || [0,0,64,64];
-    const el = document.createElement('i');
-    el.className = 'holiday-motif';
-    el.dataset.motif = id;
-    el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = '<svg focusable="false" viewBox="' + frame.join(' ') + '" width="' + frame[2] +
-      '" height="' + frame[3] + '"><use href="assets/holiday-motifs.svg#' + id + '" width="64" height="64"></use></svg>';
-    el.style.setProperty('--ratio', frame[2] / frame[3]);
-    return el;
   }
   function artwork(ev) {
     const d = designOf(ev);
@@ -78,8 +57,10 @@
     layer.setAttribute('aria-hidden', 'true');
     layer.dataset.intensity = d.intensity;
     layer.style.setProperty('--count', d.decorations.length);
+    const motif = signatureOf(ev.theme, d.decorations);
+    if (motif) layer.style.setProperty('--preview-ink', paperSource(motif, d.decorations));
     layer.innerHTML = d.decorations.map((id, i) => {
-      const drawing = icon(id);
+      const drawing = id === motif ? '' : icon(id);
       return '<i class="holiday-motif" data-motif="' + id + '" style="--n:' + i + '">' + drawing + '</i>';
     }).join('');
     if (!storefront && d.decorations.length) layer.append(weather(ev.theme, d));
@@ -119,7 +100,7 @@
   function ribbonLabel(ev) {
     return ev.design.ribbonText || (ev.name + (ev.pct ? '・' + NTC.discountText(ev.pct) : ''));
   }
-  let stopPlacement;
+  let stopPlacement, stopPaper;
 
   // Only the original, uncropped house artwork has known empty background.
   // An uploaded replacement is protected across its entire image box.
@@ -237,37 +218,71 @@
       }
     }
   }
-  function entryBadge(ev, design, thumb) {
+  // Use the effective catalog prices. The public event omits its private price rules.
+  function offerOf(settings, products) {
+    const offers = products.filter(p => p.active !== false && p.category !== 'topup' && p.listPrice != null);
+    if (settings.canele?.assortedListPrice != null) offers.push({ category: 'canele', name: '綜合口味可麗露禮盒',
+      price: settings.canele.assortedPrice, listPrice: settings.canele.assortedListPrice });
+    const categories = new Set(offers.map(p => p.category));
+    let href = 'shop.html';
+    if (categories.size === 1) {
+      const { category } = offers[0];
+      if (category === 'cookie') {
+        const series = new Set(offers.map(p => p.series));
+        const commonGroup = settings.cookie?.groups?.find(g => [...series].every(id =>
+          settings.cookie.series?.some(s => s.id === id && s.groups?.includes(g.id))));
+        href = series.size === 1 && offers[0].series ? 'cookies.html?s=' + encodeURIComponent(offers[0].series)
+          : commonGroup ? 'cookies.html?g=' + encodeURIComponent(commonGroup.id) : 'cookies.html';
+      } else if (category === 'meringue') href = offers.every(p => p.unit === '包') ? 'meringue-bags.html' : 'meringue.html';
+      else if (category === 'canele') href = 'canele.html';
+      else href = 'category.html?c=' + encodeURIComponent(category);
+    }
+    return { href, product: offers.length === 1 ? offers[0] : null };
+  }
+  function entryBadge(ev, design, href) {
     const badge = document.createElement('div');
     badge.className = 'holiday-entry';
-    if (thumb) {
-      const poster = document.createElement('a');
-      poster.href = thumb.link || 'event.html';
-      const img = new Image();
-      img.src = NTC.asset(thumb.image);
-      img.alt = thumb.title || ev.name + '海報';
-      poster.append(img);
-      if (!design.ribbon) {
-        const caption = document.createElement('span');
-        caption.textContent = img.alt + ' ›';
-        caption.dataset.shortLabel = '海報 ›';
-        poster.title = img.alt;
-        poster.append(caption);
-      }
-      badge.append(poster);
-    }
-    if (design.ribbon) {
-      const link = document.createElement('a');
-      link.className = 'event-ribbon';
-      link.href = 'event.html';
-      const name = ribbonLabel({ ...ev, design });
-      link.title = name;
-      link.textContent = name;
-      link.dataset.shortLabel = '活動';
-      link.setAttribute('aria-label', name + '・查看活動');
-      badge.append(link);
-    }
+    const link = document.createElement('a');
+    link.className = 'event-ribbon';
+    link.href = href;
+    link.title = link.textContent = ribbonLabel({ ...ev, design });
+    link.dataset.shortLabel = '活動';
+    link.setAttribute('aria-label', link.title + '・選購商品');
+    badge.append(link);
     return badge;
+  }
+  function homeBanner(ev, design, offer) {
+    const poster = design.posters[0];
+    const band = document.createElement('div');
+    band.className = 'holiday-band';
+    const card = document.createElement('a');
+    card.className = 'holiday-card';
+    card.href = offer.href;
+    const image = new Image();
+    image.src = NTC.asset(poster.image);
+    image.alt = '';
+    const text = document.createElement('span');
+    text.className = 'holiday-copy';
+    const title = document.createElement('strong');
+    title.textContent = ev.name;
+    const detail = document.createElement('span');
+    detail.textContent = (design.ribbon && design.ribbonText) || ev.note || poster.title || offer.product?.name || '';
+    text.append(title);
+    if (detail.textContent && detail.textContent !== ev.name) text.append(detail);
+    const price = document.createElement('b');
+    if (offer.product) {
+      const original = document.createElement('del');
+      original.textContent = NTC.money(offer.product.listPrice);
+      price.append(original, ' → ' + NTC.money(offer.product.price));
+    } else if (ev.pct) price.textContent = NTC.discountText(ev.pct);
+    if (price.textContent) text.append(price);
+    const arrow = document.createElement('span');
+    arrow.className = 'holiday-chevron';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '›';
+    card.append(image, text, arrow);
+    band.append(card);
+    return band;
   }
   // The secondary choices are also distinctive objects for their holiday.
   // Ambient decorations such as snow can remain enabled on their own.
@@ -281,60 +296,80 @@
       .find(id => decorations.includes(id));
   }
 
+  function paperSource(signature, decorations) {
+    const ink = new URL('assets/seasonal-paper.svg?v=1207k', document.baseURI);
+    const pair = signature === 'moustache' && decorations.includes('tie');
+    ink.hash = 'paper-' + (pair ? 'moustache-tie' : signature);
+    return 'url("' + ink.href + '")';
+  }
+  function mountPaper(signature, design) {
+    const root = document.documentElement;
+    const pair = signature === 'moustache' && design.decorations.includes('tie');
+    root.dataset.signature = signature;
+    root.style.setProperty('--holiday-ink', paperSource(signature, design.decorations));
+    root.style.setProperty('--ink-opacity', design.intensity === 'light' ? '.60' : '.92');
+    const paper = document.createElement('div');
+    paper.className = 'holiday-paper';
+    paper.dataset.seasonLayer = '';
+    paper.setAttribute('aria-hidden', 'true');
+    const details = design.decorations.filter(id => id !== signature && !(pair && id === 'tie'));
+    paper.innerHTML = '<div class="paper-scene"></div><div class="paper-details">' + details.map(id => '<i>' + icon(id) + '</i>').join('') + '</div>';
+    document.body.prepend(paper);
+    // Owner-written headings can fill the intro. Measure the actual text lines
+    // before printing into its margin, including after web fonts or edits load.
+    const surface = document.querySelector('.store-intro, .cm-strip');
+    if (!surface) return;
+    const intro = surface.matches('.store-intro');
+    const property = intro ? '--intro-room' : '--strip-room';
+    function measure() {
+      const inset = intro ? parseFloat(getComputedStyle(surface, '::before').left) || 0 : 0;
+      const left = surface.getBoundingClientRect().left + inset;
+      let room = surface.clientWidth;
+      const walker = document.createTreeWalker(surface, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      while (walker.nextNode()) {
+        if (!walker.currentNode.textContent.trim()) continue;
+        range.selectNodeContents(walker.currentNode);
+        for (const box of range.getClientRects()) room = Math.min(room, box.left - left);
+      }
+      // Keep the small decorative rules framing the store kicker clear as well.
+      const kicker = surface.querySelector('.store-kicker');
+      if (kicker) {
+        const label = document.createRange();
+        label.selectNodeContents(kicker);
+        const line = parseFloat(getComputedStyle(kicker, '::before').width) || 0;
+        room = Math.min(room, label.getBoundingClientRect().left - left - line - (parseFloat(getComputedStyle(kicker).columnGap) || 0));
+      }
+      surface.style.setProperty(property, Math.max(0, room - 3) + 'px');
+    }
+    const resize = new ResizeObserver(measure);
+    const observer = new MutationObserver(measure);
+    resize.observe(surface);
+    observer.observe(surface, { subtree: true, childList: true, characterData: true });
+    document.fonts?.addEventListener('loadingdone', measure);
+    measure();
+    return () => {
+      resize.disconnect();
+      observer.disconnect();
+      document.fonts?.removeEventListener('loadingdone', measure);
+      surface.style.removeProperty(property);
+    };
+  }
   const bottomBars = '.cartbar,.cm-bar,.ckd-bar,.ck-bar,.checkout-dock,.se-bar';
-  function placeArt(overlay, badge, mascot) {
+  function placeEntry(badge) {
     let frame;
-    const observedBars = new Set();
     const resize = new ResizeObserver(schedule);
-    const label = badge && badge.querySelector('[data-short-label]');
-    const fullLabel = label?.textContent;
+    const label = badge.querySelector('[data-short-label]');
+    const fullLabel = label.textContent;
     function badgeSize(size) {
       badge.dataset.size = size;
-      if (label) {
-        const text = size === 'short' ? label.dataset.shortLabel : fullLabel;
-        if (label.textContent !== text) label.textContent = text;
-      }
+      const text = size === 'short' ? label.dataset.shortLabel : fullLabel;
+      if (label.textContent !== text) label.textContent = text;
       return badge.getBoundingClientRect();
     }
     function fit() {
       frame = 0;
-      let clearance = 0;
-      const bars = document.querySelectorAll(bottomBars);
-      for (const bar of bars) {
-        if (!observedBars.has(bar)) {
-          resize.observe(bar);
-          observedBars.add(bar);
-        }
-        // Reserve the full height even while the cart bar is sliding in or out.
-        if (getComputedStyle(bar).visibility === 'visible') {
-          clearance = Math.max(clearance, bar.getBoundingClientRect().height);
-        }
-      }
-      for (const bar of observedBars) {
-        if (!bar.isConnected) {
-          resize.unobserve(bar);
-          observedBars.delete(bar);
-        }
-      }
-      // The cart confirmation can extend into the corner on narrow screens.
-      // Use its resting top edge throughout its slide and fade.
-      const toast = document.querySelector('.toast');
-      if (mascot && toast) {
-        const style = getComputedStyle(toast);
-        const t = toast.getBoundingClientRect(), m = mascot.getBoundingClientRect();
-        if ((toast.classList.contains('show') || Number(style.opacity) > 0) && t.left < m.right && m.left < t.right) {
-          clearance = Math.max(clearance, parseFloat(style.bottom) + t.height);
-        }
-      }
-      overlay.style.setProperty('--bottom-clearance', clearance + 'px');
-      if (!badge) return;
-
       const { viewport, pockets, obstacles } = firstScreen();
-      // Keep the entry clear of the mascot even on short, dense pages.
-      if (mascot) {
-        const r = mascot.getBoundingClientRect();
-        obstacles.push({ left: r.left, right: r.right, top: r.top + scrollY, bottom: r.bottom + scrollY });
-      }
       badge.hidden = false;
       const header = document.querySelector('.store-header, .topbar, .meringue-toolbar');
       const title = header?.querySelector('.store-brand, h1, .meringue-brand');
@@ -369,27 +404,11 @@
     function schedule() {
       if (!frame) frame = requestAnimationFrame(fit);
     }
-    // 角落吉祥物停在按鈕、連結、價錢、標題或文字上面時變淡，底下的字看得清楚（12-07 QA：蓋到「LINE 登入」、$780）
-    const busy = 'a,button,input,select,textarea,label,h1,h2,h3,h4,del,s,.price,.pr,.cat-pr,[class*="-price"]';
-    const hasText = el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
-    function dimMascot() {
-      if (!mascot) return;
-      const m = mascot.getBoundingClientRect();
-      if (!m.width) return;
-      let over = false;
-      for (let i = 1; i < 5 && !over; i++) for (let j = 1; j < 5 && !over; j++) {
-        const el = document.elementFromPoint(m.left + m.width * i / 5, m.top + m.height * j / 5);
-        if (el && !el.closest('[data-season-layer]') && (el.closest(busy) || hasText(el))) over = true;
-      }
-      mascot.classList.toggle('is-over-content', over);
-    }
     function onScroll() {
-      dimMascot();
-      if (!badge || badge.hidden) return;
+      if (badge.hidden) return;
       const r = badge.getBoundingClientRect();
       const pinned = [...document.querySelectorAll(bottomBars + ',.toast.show')];
       if (scrollY) pinned.push(...document.querySelectorAll('.topbar,.ck-top,.float-tools,.custom-tabs'));
-      if (mascot) pinned.push(mascot);
       badge.style.visibility = pinned.some(el => {
         if (getComputedStyle(el).visibility !== 'visible') return false;
         const b = el.getBoundingClientRect();
@@ -411,11 +430,7 @@
     window.addEventListener('resize', schedule);
     window.addEventListener('scroll', onScroll, { passive: true });
     fit();
-    // 載入時吉祥物還在進場、慣性捲動停下來時不一定有 scroll 事件：每半秒再看一次它底下有沒有字（很輕：16 個點）
-    const dimTimer = mascot ? setInterval(() => { if (!document.hidden) dimMascot(); }, 500) : 0;
-    if (mascot) { mascot.addEventListener('animationend', dimMascot); mascot.addEventListener('load', dimMascot, true); }
     return () => {
-      clearInterval(dimTimer);
       observer.disconnect();
       resize.disconnect();
       cancelAnimationFrame(frame);
@@ -426,9 +441,14 @@
       window.removeEventListener('scroll', onScroll);
     };
   }
-  function render({ settings }) {
+  function render({ settings, products = [] }) {
     if (!storefront) return;
     const root = document.documentElement;
+    delete root.dataset.signature;
+    root.style.removeProperty('--holiday-ink');
+    root.style.removeProperty('--ink-opacity');
+    stopPaper?.();
+    stopPaper = undefined;
     stopPlacement?.();
     stopPlacement = undefined;
     document.querySelectorAll('[data-season-layer]').forEach(el => el.remove());
@@ -447,34 +467,20 @@
       host.append(el);
     };
     if (design.decorations.length) append(document.body, weather(ev.theme, design));
-    const thumb = document.querySelector('.home') && design.posterSpots.includes('home') && design.posters[0];
-    const showEntry = !document.querySelector('.event-page') && (design.ribbon || thumb);
-    if (design.decorations.length || showEntry) {
-      const overlay = document.createElement('div');
-      overlay.className = 'holiday-overlay';
-      overlay.dataset.intensity = design.intensity;
-      append(document.body, overlay);
-      const signature = signatureOf(ev.theme, design.decorations);
-      const mascot = signature && stamp(signature);
-      if (mascot) {
-        mascot.classList.add('holiday-mascot');
-        overlay.append(mascot);
-      }
-      if (design.decorations.length) {
-        const edges = document.createElement('div');
-        edges.className = 'holiday-edges';
-        edges.setAttribute('aria-hidden', 'true');
-        const ordered = [signature, ...design.decorations.filter(id => id !== signature)].filter(Boolean);
-        ordered.forEach((id, i) => {
-          const el = stamp(id);
-          el.style.setProperty('--n', i);
-          edges.append(el);
-        });
-        overlay.append(edges);
-      }
-      const badge = showEntry && entryBadge(ev, design, thumb);
-      if (badge) overlay.append(badge);
-      stopPlacement = placeArt(overlay, badge, mascot);
+    const home = document.querySelector('.home');
+    const offer = offerOf(settings, products);
+    const showBanner = home && design.posterSpots.includes('home') && design.posters.length;
+    if (showBanner) {
+      const band = homeBanner(ev, design, offer);
+      band.dataset.seasonLayer = '';
+      home.querySelector('.home-search').before(band);
+    }
+    const signature = signatureOf(ev.theme, design.decorations);
+    if (signature) stopPaper = mountPaper(signature, design);
+    if (design.ribbon && !showBanner) {
+      const badge = entryBadge(ev, design, offer.href);
+      append(document.body, badge);
+      stopPlacement = placeEntry(badge);
     }
     // 包含上傳到 /img/ 的海報；後續才開啟的商品視窗也沿用同一張原圖。
     if (design.posters.length) {
@@ -493,12 +499,21 @@
     if (!settings.event) return map;
     const design = designOf(settings.event);
     if (!design.posterSpots.includes('category')) return map;
+    const href = offerOf(settings, products).href;
     const linked = new Set();
     for (const p of design.posters) {
       const tile = tiles.find(t => t.href === p.link || (p.link === 'meringue-bags.html' && t.key === 'meringue'));
       if (tile) {
         linked.add(p);
-        if (!map.has(tile.key)) map.set(tile.key, p);
+        if (!map.has(tile.key)) map.set(tile.key, { ...p, link: href });
+      }
+    }
+    // The owner may also have installed the same poster as an individual banner.
+    for (const tile of tiles) {
+      const poster = design.posters.find(p => p.image === tile.banner || p.image === settings.banners?.['page-' + tile.key]);
+      if (poster && !map.has(tile.key)) {
+        linked.add(poster);
+        map.set(tile.key, { ...poster, link: href });
       }
     }
     const discounted = products.filter(p => p.listPrice != null);
@@ -511,9 +526,17 @@
           ? series.some(s => s.id === item.series && s.groups?.includes(t.id))
           : item.category === (t.id || t.key)))
         || available[0];
-      if (tile) map.set(tile.key, p);
+      if (tile) map.set(tile.key, { ...p, link: href });
     }
     return map;
+  }
+  function linkHeroPoster(host, poster, name) {
+    if (!poster) return;
+    const link = document.createElement('a');
+    link.className = 'hero-poster-target';
+    link.href = poster.link;
+    link.setAttribute('aria-label', (poster.title || name) + '・選購商品');
+    host.append(link);
   }
   // A storefront restored by LINE/Safari keeps the old catalog promise. After a
   // successful local admin save, reopen that catalog together with its prices.
@@ -525,7 +548,7 @@
     try {
       const revision = localStorage.getItem(revisionKey);
       const refreshIfStale = () => {
-        const browsing = document.querySelector('.home, .store-collections, .event-page, #cat-grid');
+        const browsing = document.querySelector('.home, .store-collections, #cat-grid');
         const editing = document.activeElement?.matches('input, textarea, select') || document.querySelector('dialog[open], .sheet');
         if (browsing && !editing && document.visibilityState === 'visible' && localStorage.getItem(revisionKey) !== revision) location.reload();
       };
@@ -534,5 +557,5 @@
       window.addEventListener('storage', e => { if (e.key === revisionKey) refreshIfStale(); });
     } catch { /* the next navigation still fetches the current catalog */ }
   }
-  window.NTCEventTheme = { names, motifs, defaults, today, previewTheme, storefront, pageLink, designOf, icon, artwork, ribbonLabel, render, categoryPosters, savedEvents };
+  window.NTCEventTheme = { names, motifs, defaults, today, previewTheme, storefront, pageLink, designOf, icon, artwork, ribbonLabel, render, categoryPosters, linkHeroPoster, savedEvents };
 })();

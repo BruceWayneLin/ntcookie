@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1207j"></script>
+<script src="js/event-theme.js?v=1207k"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -20,7 +20,7 @@
 </style>
 <title>線上商店｜N.T Cookie × N.T Canelé</title>
 <meta name="description" content="N.T Cookie × N.T Canelé 線上商店：可麗露禮盒、馬林糖一口酥，線上下單、LINE Pay 付款。">
-<link rel="stylesheet" href="css/themes.css?v=1207i">
+<link rel="stylesheet" href="css/themes.css?v=1207k">
 </head>
 <body class="storefront">
 <header class="store-header">
@@ -95,13 +95,12 @@
     <p>選擇商品後，可在購物車確認到貨日與運費。</p>
     <p>客製造型餅乾請先提供日期、數量與參考照片，店家會回覆報價。</p>
   </div>
-  <p id="shopping-event" hidden><a href="event.html">查看本期節慶活動 ›</a></p>
   <form method="dialog"><button type="submit" autofocus>關閉</button></form>
 </dialog>
-<script src="js/config.js?v=1207j"></script>
+<script src="js/config.js?v=1207k"></script>
 <script src="js/app.js?v=1207a"></script>
 <script src="js/shop-tiles.js?v=1123k"></script>
-<script src="js/shop.js?v=1207b"></script>
+<script src="js/shop.js?v=1207k"></script>
 <script src="js/search.js?v=1206h"></script>
 <script>
   // top-left 「首頁」 always goes to the main menu; 返回上一頁 at the bottom goes back to wherever the customer came from
@@ -223,7 +222,6 @@
       link.querySelector('.seasonal-poster')?.remove();
       link.append(image);
     }
-    document.querySelector('#shopping-event').hidden = !c.settings.event;
     buildSearch(c, list);
     try { localStorage.setItem('ntc-shop-tiles', JSON.stringify(list.map(({ key, kind, name, sub, href, collection, banner, cover, featureBanner }) => ({ key, kind, name, sub, href, collection, banner, cover, featureBanner })))); } catch (err) { /* this phone cannot remember */ }
     const rows = NTC.shopNotes(c.settings).filter((r) => !r.hidden && (r.title || r.text));
