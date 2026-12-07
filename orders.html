@@ -31,8 +31,8 @@
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <button type="button" class="nt-back" onclick="window.NTC && NTC.back ? NTC.back() : history.back()"><i aria-hidden="true"></i><nt-copy data-edit="nav.back" data-edit-label="返回按鈕">返回上一頁</nt-copy></button>
 <script src="js/config.js?v=1081"></script>
-<script src="js/app.js?v=1081"></script>
-<script src="js/shop.js?v=1081"></script>
+<script src="js/app.js?v=1207t"></script>
+<script src="js/shop.js?v=1207t"></script>
 <script>
 (async function () {
   const { $, esc, money } = NTC;
@@ -44,14 +44,14 @@
     e.preventDefault(); e.stopPropagation();
     const v = b.dataset.copy;
     if (await NTC.copyText(v)) {
-      NTC.toast(`已複製${b.dataset.what || ''}${b.dataset.what ? ' ' + v : ''}`);
+      NTC.toastHtml(b.dataset.what ? NTC.copyParts('order.copied-no')`已複製訂單編號 ${v}` : NTC.copyHtml('order.copied', '複製完成', '已複製'));
       if (b.classList.contains('copy-no')) { b.classList.add('done'); NTC.setCopy(b.lastElementChild, 'order.copied', '複製完成', '已複製'); clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('done'); NTC.setCopy(b.lastElementChild, 'order.copy', '複製按鈕', '複製'); }, 1600); }
-    } else NTC.toast(`請長按選取：${v}`, 4000);
+    } else NTC.toastHtml(NTC.copyParts('order.copy-help')`請長按選取：${v}`, 4000);
   }));
   const row = (o, href) => {
     const original = o.originalSubtotal ?? NTC.originalSubtotal(o.lines);
     const products = original == null ? '' : `<small><nt-copy data-edit="order.subtotal" data-edit-label="商品小計">商品小計　</nt-copy>${NTC.priceHtml(o.subtotal, original)}</small>`;
-    return `<div class="opt ord"><span class="t"><a class="ord-go" href="${href}">${esc(o.orderNo || o.no)}</a>${copyNoBtn(o.orderNo || o.no)}<small>${o.date ? NTC.fmtDate(o.date) + '・' : ''}${original == null ? '' : '合計 '}${money(o.total)}${o.lines ? '・' + esc(o.lines.map((l) => l.name).join('、')).slice(0, 40) : ''}</small>${products}${NTC.orderOffer(o)}</span>${o.statusLabel ? `<span class="status-pill ${esc(o.status)}">${esc(o.statusLabel)}</span>` : ''}<span class="r" aria-hidden="true">›</span></div>`;
+    return `<div class="opt ord"><span class="t"><a class="ord-go" href="${href}">${esc(o.orderNo || o.no)}</a>${copyNoBtn(o.orderNo || o.no)}<small>${o.date ? NTC.fmtDate(o.date) + '・' : ''}${original == null ? '' : NTC.inlineCopy('order.total', '合計', '合計') + ' '}${money(o.total)}${o.lines ? '・' + esc(o.lines.map((l) => l.name).join('、')).slice(0, 40) : ''}</small>${products}${NTC.orderOffer(o)}</span>${o.statusLabel ? `<span class="status-pill ${esc(o.status)}" ${NTC.copyAttrs('order.status-' + o.status, '訂單狀態')}>${esc(o.statusLabel)}</span>` : ''}<span class="r" aria-hidden="true">›</span></div>`;
   };
   let html = '';
   let memberOrders = [];
@@ -61,7 +61,7 @@
       memberOrders = r.orders;
       html += `<div class="panel"><div class="who" style="margin-bottom:12px">${r.user.picture ? `<img src="${esc(r.user.picture)}" alt="">` : ''}<b>${esc(r.user.name)}</b><nt-copy data-edit="orders.member" data-edit-label="會員訂單標題"> 的訂單</nt-copy></div>
         ${r.orders.length ? r.orders.map((o) => row(o, `order.html?no=${o.orderNo}`)).join('') : '<p class="note" data-edit="orders.empty-member" data-edit-label="還沒有訂單">還沒有訂單</p>'}</div>`;
-    } catch (e) { html += `<p class="err">${esc(e.message)}</p>`; }
+    } catch (e) { html += `<p class="err">${NTC.errorHtml(e.message)}</p>`; }
   } else {
     html += '<div class="panel"><p class="note" style="margin:0 0 10px" data-edit="orders.login-note" data-edit-label="登入後可以查詢的訂單">用 LINE 登入，可以看到所有用這個 LINE 下的訂單。</p><button class="btn line block" id="login" data-edit="orders.login" data-edit-label="用 LINE 登入">用 LINE 登入</button></div>';
   }

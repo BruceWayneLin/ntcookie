@@ -49,8 +49,8 @@
 <div class="cm-bar" id="bar" hidden></div>
 <dialog id="box-quantity" class="cm-quantity" aria-labelledby="quantity-title"></dialog>
 <script src="js/config.js?v=1081"></script>
-<script src="js/app.js?v=1081"></script>
-<script src="js/shop.js?v=1081"></script>
+<script src="js/app.js?v=1207t"></script>
+<script src="js/shop.js?v=1207t"></script>
 <script>
 (function () {
   const { $, esc, money, asset } = NTC;
@@ -88,12 +88,12 @@
   }
 
   function announce(message) {
-    $('#flavor-status').textContent = message;
+    $('#flavor-status').innerHTML = message;
   }
 
   function mountTabs() {
     const entries = [{ id: 'single', title: '單一口味' }, ...S.canele.modes.map((entry) => ({
-      id: entry.id, title: `${entry.flavors} 種各 ${entry.each} 顆`,
+      id: entry.id, title: NTC.copyParts('canele.tab')`${entry.flavors} 種各 ${entry.each} 顆`,
     }))];
     tabs.innerHTML = entries.map((entry, index) => `<button type="button" role="tab"
       id="flavor-tab-${index}" data-m="${esc(entry.id)}" aria-controls="flavor-panel" ${entry.id === 'single' ? NTC.copyAttrs('canele.single-tab', '單一口味分頁') : ''}>${entry.title}</button>`).join('');
@@ -132,13 +132,13 @@
   function paintStrip() {
     const assortment = option();
     if (!assortment) {
-      strip.innerHTML = '<strong data-edit="canele.single-size" data-edit-label="每盒 6 顆同一口味">每盒 6 顆同一口味</strong><span>・</span>' + singleMinimum() + ' 盒起訂';
+      strip.innerHTML = '<strong data-edit="canele.single-size" data-edit-label="每盒 6 顆同一口味">每盒 6 顆同一口味</strong><span>・</span>' + NTC.copyParts('canele.box-min')`${singleMinimum()} 盒起訂`;
     } else {
-      const minimum = `<strong>${assortment.minBoxes} 盒起訂，最低 ${assortedPrice(assortment.minBoxes)}</strong>`;
-      const description = `每盒任選 ${assortment.flavors} 種，每種 ${assortment.each} 顆・${assortedPrice()}／盒`;
+      const minimum = `<strong>${NTC.copyParts('canele.lowest')`${assortment.minBoxes} 盒起訂，最低 `}${assortedPrice(assortment.minBoxes)}</strong>`;
+      const description = `${NTC.copyParts('canele.flavors')`每盒任選 ${assortment.flavors} 種，每種 ${assortment.each} 顆・`}${assortedPrice()}${NTC.inlineCopy('canele.per-box', '／盒', '／盒')}`;
       strip.innerHTML = `<div>${description}</div><div>${minimum} <small data-edit="canele.shipping-extra" data-edit-label="運費另計">運費另計</small></div>`;
       if (available < assortment.flavors) {
-        strip.insertAdjacentHTML('beforeend', `<p class="cm-unavailable">目前可選 ${available} 種口味，未達這款禮盒所需的 ${assortment.flavors} 種。</p>`);
+        strip.insertAdjacentHTML('beforeend', `<p class="cm-unavailable">${NTC.copyParts('canele.unavailable')`目前可選 ${available} 種口味，未達這款禮盒所需的 ${assortment.flavors} 種。`}</p>`);
       }
     }
     strip.hidden = false;
@@ -154,7 +154,7 @@
       return `<article class="cm-card${product.soldOut ? ' so' : ''}">
         <div class="ph">${picture ? `<img src="${esc(asset(picture))}" alt="" width="900" height="675" loading="lazy">` : ''}</div>
         <h2>${product.icon ? `<img src="${esc(asset(product.icon))}" alt="">` : ''}<span ${NTC.productAttrs(product)}>${esc(product.name)}</span></h2>
-        ${assortment ? '' : `<p class="pr">${price(product.price, product.listPrice)}<small>／盒</small></p>`}
+        ${assortment ? '' : `<p class="pr">${price(product.price, product.listPrice)}<small data-edit="canele.per-box" data-edit-label="禮盒價格單位">／盒</small></p>`}
         ${action}
       </article>`;
     }).join('') || '<p class="cm-grid-message" data-edit="canele.empty" data-edit-label="目前沒有上架的口味，敬請期待。">目前沒有上架的口味，敬請期待。</p>';
@@ -188,7 +188,7 @@
     selections.set(mode, updated);
     paintPicks();
     paintBar();
-    announce(`已選 ${updated.length} 種，共需 ${option().flavors} 種口味`);
+    announce(NTC.copyParts('canele.selection-count')`已選 ${updated.length} 種，共需 ${option().flavors} 種口味`);
   });
 
   function addSingle(product, button) {
@@ -200,17 +200,17 @@
     }
     const add = (qty) => {
       NTC.cart.add({ type: 'product', productId: product.id, qty });
-      const message = `已加入「${product.name}」${qty} 盒`;
+      const message = NTC.copyParts('canele.added')`已加入「${product.name}」${qty} 盒`;
       announce(message);
-      NTC.toast(message);
+      NTC.toastHtml(message);
     };
     if (min === 1) {
       add(1);
       return;
     }
     const descriptionHtml = existing
-      ? esc(`購物車已有 ${existing} 盒，這次至少再加入 ${min} 盒。`)
-      : `${NTC.copyHtml('canele.single-size', '單一禮盒說明', '每盒 6 顆同一口味')}，${esc(singleMinimum())} 盒起訂。`;
+      ? NTC.copyParts('canele.add-min')`購物車已有 ${existing} 盒，這次至少再加入 ${min} 盒。`
+      : `${NTC.copyHtml('canele.single-size', '單一禮盒說明', '每盒 6 顆同一口味')}，${NTC.copyParts('canele.box-min')`${singleMinimum()} 盒起訂`}。`;
     chooseQuantity({ product, title: product.name, descriptionHtml, unitPrice: product.price, listPrice: product.listPrice, min, max: CART_LIMIT - existing, add, trigger: button });
   }
 
@@ -229,15 +229,17 @@
     }
     chooseQuantity({
       title: '綜合口味禮盒',
-      descriptionHtml: esc(`${names.join('、')}。每盒 6 顆、每種 ${assortment.each} 顆。${existing ? `購物車已有 ${existing} 盒。` : `${assortment.minBoxes} 盒起訂。`}`),
+      descriptionHtml: esc(names.join('、')) + NTC.copyParts('canele.each')`。每盒 6 顆、每種 ${assortment.each} 顆。`
+        + (existing ? NTC.copyParts('canele.in-cart')`購物車已有 ${existing} 盒。` : NTC.copyParts('canele.box-min')`${assortment.minBoxes} 盒起訂` + '。'),
       unitPrice: S.canele.assortedPrice, listPrice: S.canele.assortedListPrice, min, max: CART_LIMIT - existing, trigger,
       add(qty) {
         NTC.cart.add({ type: 'canele-assorted', mode: assortment.id, flavors: picked, qty });
         selections.delete(assortment.id);
         paintPicks();
         paintBar();
-        announce(`已加入綜合口味禮盒 ${qty} 盒`);
-        NTC.toast(`已加入綜合口味禮盒 ${qty} 盒`);
+        const message = NTC.copyParts('canele.added-mix')`已加入綜合口味禮盒 ${qty} 盒`;
+        announce(message);
+        NTC.toastHtml(message);
       },
     });
   }
@@ -280,13 +282,13 @@
     $('#page').classList.toggle('cm-has-bar', !bar.hidden);
     if (draft) {
       const remaining = assortment.flavors - picked.length;
-      bar.innerHTML = `<div class="sum"><div class="t"><small data-edit="canele.mix-label" data-edit-label="綜合禮盒">綜合禮盒</small><b>已選 ${picked.length}／${assortment.flavors} 種</b></div></div>
-        <button type="button" class="go" id="next"${remaining ? ' disabled' : ''}>${remaining ? `再選 ${remaining} 種` : NTC.copyHtml('canele.choose-qty', '禮盒選購按鈕', '選盒數')}</button>`;
+      bar.innerHTML = `<div class="sum"><div class="t"><small data-edit="canele.mix-label" data-edit-label="綜合禮盒">綜合禮盒</small><b>${NTC.copyParts('canele.selected-count')`已選 ${picked.length}／${assortment.flavors} 種`}</b></div></div>
+        <button type="button" class="go" id="next"${remaining ? ' disabled' : ''}>${remaining ? NTC.copyParts('canele.pick-more')`再選 ${remaining} 種` : NTC.copyHtml('canele.choose-qty', '禮盒選購按鈕', '選盒數')}</button>`;
       $('#next').onclick = (event) => chooseBoxes(event.currentTarget);
     } else if (count) {
       const cart = NTC.priceCart(items, cat);
       const allBoxes = items.every((item) => item.type === 'canele-assorted' || cat.byId[item.productId]?.category === 'canele');
-      bar.innerHTML = `<div class="sum"><div class="t"><small>${NTC.inlineCopy('nav.cart', '購物車連結', '購物車')}・${count} ${allBoxes ? '盒' : '件'}</small><b>${price(cart.subtotal, cart.originalSubtotal)}</b></div></div>
+      bar.innerHTML = `<div class="sum"><div class="t"><small>${NTC.inlineCopy('nav.cart', '購物車連結', '購物車')}・${count} ${allBoxes ? NTC.inlineCopy('unit.box', '盒', '盒') : NTC.inlineCopy('unit.item', '件', '件')}</small><b>${price(cart.subtotal, cart.originalSubtotal)}</b></div></div>
         <a class="go" href="cart.html" data-edit="cart.checkout" data-edit-label="去結帳">去結帳</a>`;
     } else {
       bar.innerHTML = '';
@@ -295,14 +297,14 @@
 
   function renderNotes() {
     const t = [...S.shipping.frozen.tiers].sort((a, b) => a.upTo - b.upTo);
-    const tiers = t.map((x, i) => `${i ? t[i - 1].upTo + 1 : 1}${x.upTo > (i ? t[i - 1].upTo + 1 : 1) ? `～${x.upTo}` : ''} 盒 ${money(x.fee)}`).join('、');
+    const tiers = t.map((x, i) => `${i ? t[i - 1].upTo + 1 : 1}${x.upTo > (i ? t[i - 1].upTo + 1 : 1) ? `～${x.upTo}` : ''} ${NTC.inlineCopy('unit.box', '盒', '盒')} ${money(x.fee)}`).join('、');
     const single = [...new Set([...flavors].sort((a, b) => a.price - b.price).map(p => price(p.price, p.listPrice)))].join('・');
     $('#notes-body').innerHTML = `<ul>
       <li data-edit="canele.handmade" data-edit-label="每盒 6 顆，全部手工製作。">每盒 6 顆，全部手工製作。</li>
-      <li><b data-edit="canele.single" data-edit-label="單一口味禮盒">單一口味禮盒</b>：${NTC.inlineCopy('canele.single-size', '單一禮盒說明', '每盒 6 顆同一口味')}，${singleMinimum()} 盒起訂。${single ? `（${single}／盒）` : ''}</li>
-      ${S.canele.modes.map((m) => `<li><b>${NTC.inlineCopy('canele.assorted', '綜合禮盒名稱', '綜合口味禮盒')}（任選 ${m.flavors} 種）</b>：每種 ${m.each} 顆，${assortedPrice()}／盒，${m.minBoxes} 盒起訂。</li>`).join('')}
+      <li><b data-edit="canele.single" data-edit-label="單一口味禮盒">單一口味禮盒</b>：${NTC.inlineCopy('canele.single-size', '單一禮盒說明', '每盒 6 顆同一口味')}，${NTC.copyParts('canele.box-min')`${singleMinimum()} 盒起訂`}。${single ? `（${single}${NTC.inlineCopy('canele.per-box', '／盒', '／盒')}）` : ''}</li>
+      ${S.canele.modes.map((m) => `<li><b>${NTC.inlineCopy('canele.assorted', '綜合禮盒名稱', '綜合口味禮盒')}${NTC.copyParts('canele.pick-n')`（任選 ${m.flavors} 種）`}</b>${NTC.copyParts('canele.each-note')`：每種 ${m.each} 顆，`}${assortedPrice()}${NTC.inlineCopy('canele.per-box', '／盒', '／盒')}，${NTC.copyParts('canele.box-min')`${m.minBoxes} 盒起訂`}。</li>`).join('')}
       <li data-edit="canele.minimum-note" data-edit-label="綜合禮盒最低盒數的說明">手工製作，每種口味最低製作量為 6 顆，因此綜合禮盒設有最低訂購盒數。</li>
-      <li><b data-edit="canele.frozen-label" data-edit-label="冷凍宅配方式">${esc(S.shipping.frozen.label)}</b>：${tiers}；單件包裹最多 ${S.shipping.frozen.maxPerParcel} 盒${NTC.inlineCopy('canele.split-shipping', '分箱運費說明', '，超過會分箱、各自計運費。')}</li>
+      <li><b data-edit="canele.frozen-label" data-edit-label="冷凍宅配方式">${esc(S.shipping.frozen.label)}</b>：${tiers}${NTC.copyParts('canele.parcel-limit')`；單件包裹最多 ${S.shipping.frozen.maxPerParcel} 盒`}${NTC.inlineCopy('canele.split-shipping', '分箱運費說明', '，超過會分箱、各自計運費。')}</li>
       ${S.dateNote ? `<li data-edit="delivery.date-note" data-edit-label="到貨日期說明">${esc(S.dateNote)}</li>` : ''}</ul>`;
   }
 
@@ -326,7 +328,7 @@
     $('#notes').hidden = false;
     NTC.refreshCart();
   }).catch((error) => {
-    grid.innerHTML = `<div class="cm-grid-message"><p>${esc(error.message)}</p><button type="button" class="cm-primary" id="flavor-retry" data-edit="canele.retry" data-edit-label="重新載入">重新載入</button></div>`;
+    grid.innerHTML = `<div class="cm-grid-message"><p>${NTC.errorHtml(error.message)}</p><button type="button" class="cm-primary" id="flavor-retry" data-edit="canele.retry" data-edit-label="重新載入">重新載入</button></div>`;
     $('#flavor-retry').onclick = () => location.reload();
   }).finally(() => panel.setAttribute('aria-busy', 'false'));
 })();

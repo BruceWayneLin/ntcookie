@@ -74,7 +74,18 @@
     const r = await NTC.api(`/admin/site/${encodeURIComponent(key)}`, { method: 'PUT', body: { t, value, l: el ? labelOf(el) : '', p: PAGE } });
     site = r.settings.site || {}; NTC.applySite(publicMap());
   };
-  const sheet = (html) => { const s = NTC.sheet(html, { page: true }); s.el.classList.add('se-sheet'); return s; }; // 一整頁，不是蓋在上面的一層：iPhone 鍵盤收起來之後，蓋在上面那一層會點不準
+  const sheet = html => {
+    const editor = NTC.sheet(html, { page: true });
+    editor.el.classList.add('se-sheet');
+    const back = editor.el.querySelector('.sheet-back .close');
+    const editBack = document.createElement('button');
+    editBack.type = 'button';
+    editBack.className = 'se-edit-back';
+    editBack.textContent = '編輯返回文字';
+    editBack.onclick = () => editText(back);
+    back.after(editBack);
+    return editor;
+  };
 
   // Close a native modal while the editor is open. Its top layer otherwise makes
   // the full-page editor inert on iOS. Reopen it with the form state intact.
@@ -100,9 +111,15 @@
       <p class="note" style="margin:6px 0 0">要換行就直接按換行。改好按「儲存」，客人馬上看得到。</p>
       <button type="button" class="btn block" id="se-ok">儲存</button>${own ? '<button type="button" class="btn ghost block" id="se-back">用回原本的字</button>' : ''}
       ${control && !control.disabled ? '<button type="button" class="btn ghost block" id="se-use">使用這個按鈕或欄位</button>' : ''}`);
+    if (key === 'sheet.back') sh.querySelector('.se-edit-back').remove();
     const ta = sh.querySelector('#se-v');
+    if (el.hasAttribute('data-edit-heart')) ta.value = NTC.titleText(ta.value);
     const commit = async value => {
       if (sh.querySelector('#se-ok').disabled) return;
+      if (el.hasAttribute('data-edit-heart') && value) {
+        value = NTC.titleText(value);
+        if (!value.trim()) return NTC.toast('請填寫標題');
+      }
       if (key === 'contact.email' && value && !/^[^\s@?]+@[^\s@?]+\.[^\s@?]+$/.test(value)) return NTC.toast('請填有效的客服信箱');
       sh.querySelector('#se-ok').disabled = true;
       NTC.loading(true, '儲存中…');
@@ -118,42 +135,26 @@
     };
   }
 
-  async function readRecord(kind, id) {
+  async function readRecord(kind, id, field) {
     const missing = () => { throw new Error('資料已更新，請重新整理後再試'); };
     if (kind === 'product') {
       const { products } = await NTC.api('/admin/products');
-      const row = products.find(p => p.id === id) || missing();
-      return { row, put: patch => NTC.api('/admin/products/' + encodeURIComponent(id), { method: 'PUT', body: { ...row, ...patch } }) };
+      return products.find(p => p.id === id) || missing();
     }
     const { settings } = await NTC.api('/admin/settings');
     if (kind === 'event') {
-      const { events = [] } = settings;
       const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-      const event = events.find(e => e.enabled && e.start <= today && today <= e.end);
+      const event = (settings.events || []).find(e => e.enabled && e.start <= today && today <= e.end);
       if (event?.id !== id) missing();
-      const posters = event.design?.posters?.length ? event.design.posters : event.poster ? [{ image: event.poster, title: '', link: '' }] : [];
-      const row = posters[0] || event;
-      return { row, put: patch => {
-        const edited = posters.length ? { ...event, design: { ...event.design, posters: [{ ...row, ...patch }, ...posters.slice(1)] } } : { ...event, ...patch };
-        return NTC.api('/admin/events', { method: 'PUT', body: { events: events.map(e => e.id === id ? edited : e) } });
-      } };
+      return field === 'name' ? event : event.design?.posters?.[0] || (event.poster ? { image: event.poster, title: '' } : missing());
     }
-    if (kind === 'group') {
-      const groups = settings.cookie.groups;
-      const row = groups.find(g => g.id === id) || missing();
-      return { row, put: patch => NTC.api('/admin/settings', { method: 'PUT', body: {
-        cookie: { groups: groups.map(g => g.id === id ? { ...g, ...patch } : g) },
-      } }) };
-    }
-    const series = kind === 'series';
-    const row = (series ? settings.cookie.series : settings.categories).find(x => x.id === id) || missing();
-    const url = (series ? '/admin/cookie-series/' : '/admin/categories/') + encodeURIComponent(id);
-    return { row, put: patch => NTC.api(url, { method: 'PUT', body: series ? { series: patch } : patch }) };
+    const rows = kind === 'group' ? settings.cookie.groups : kind === 'series' ? settings.cookie.series : settings.categories;
+    return (rows || []).find(row => row.id === id) || missing();
   }
 
   async function editRecord(el, field = el.dataset.field) {
     const { editRecord: kind, recordId: id } = el.dataset;
-    const initial = (await readRecord(kind, id)).row;
+    const initial = await readRecord(kind, id, field);
     const readValue = row => field === 'lines' ? (row.lines || []).join('\n') : row[field] ?? '';
     const value = readValue(initial);
     const description = field === 'desc' || field === 'intro' || field === 'lines';
@@ -172,11 +173,9 @@
       if (!next && !description && field !== 'title') return NTC.toast('請填寫名稱');
       ok.disabled = true; NTC.loading(true, '儲存中…');
       try {
-        const current = await readRecord(kind, id);
-        if (readValue(current.row) !== value || current.row.image !== initial.image) throw new Error('資料已更新，請重新開啟再改');
-        const lines = field === 'lines' ? next.split('\n').filter(Boolean) : null;
-        if (lines && (lines.length > 3 || lines.some(line => line.length > 40))) throw new Error('最多三行，每行最多 40 個字');
-        await current.put({ [field]: lines || next }); location.reload();
+        await NTC.api('/admin/site-records/' + [kind, id, field].map(encodeURIComponent).join('/'), {
+          method: 'PUT', body: { expected: value, value: next, image: initial.image, p: PAGE, l: label },
+        }); location.reload();
       } catch (e) { NTC.toast(e.message, 3500); ok.disabled = false; }
       finally { NTC.loading(false); }
     };

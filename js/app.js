@@ -55,10 +55,11 @@
   NTC.$ = $;
   NTC.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   NTC.money = (n) => '$' + Number(n || 0).toLocaleString('en-US');
-  NTC.discountText = pct => (pct % 10 === 0 ? pct / 10 : pct) + ' 折';
+  const discountNumber = pct => pct % 10 === 0 ? pct / 10 : pct;
+  NTC.discountText = pct => discountNumber(pct) + ' 折';
   NTC.priceHtml = (price, listPrice, qty = 1, prefix = '') => {
     const amount = value => prefix + NTC.money(value * qty);
-    return (listPrice == null ? '' : `<del class="list-price"><span class="sr-only">原價</span>${amount(listPrice)}</del><span class="sr-only">活動價</span>`) + amount(price);
+    return (listPrice == null ? '' : `<del class="list-price"><span class="sr-only" data-edit="price.original" data-edit-label="原價">原價</span>${amount(listPrice)}</del><span class="sr-only" data-edit="price.offer" data-edit-label="活動價">活動價</span>`) + amount(price);
   };
   NTC.originalSubtotal = lines => lines?.some(l => l.listPrice != null)
     ? lines.reduce((sum, l) => sum + (l.listPrice ?? l.price) * l.qty, 0) : undefined;
@@ -79,8 +80,8 @@
     const savings = original == null ? 0 : original - order.subtotal;
     const event = order.event;
     if (!event && !(savings > 0)) return '';
-    const label = event ? NTC.esc(event.name) + (event.pct ? '優惠（' + NTC.discountText(event.pct) + '）' : '活動價') : '活動優惠';
-    return `<span class="event-offer">${label}${savings > 0 ? '・已省 ' + NTC.money(savings) : ''}</span>`;
+    const label = event ? NTC.esc(event.name) + (event.pct ? NTC.copyParts('order.discount')`優惠（${discountNumber(event.pct)} 折）` : NTC.inlineCopy('price.offer', '活動價', '活動價')) : NTC.inlineCopy('order.offer', '活動優惠', '活動優惠');
+    return `<span class="event-offer">${label}${savings > 0 ? NTC.copyParts('order.savings')`・已省 ${NTC.money(savings)}` : ''}</span>`;
   };
   // 11-23 h: copy, with a fallback for in-app browsers that block the clipboard API
   NTC.copyText = async (v) => {
@@ -111,15 +112,24 @@
 
   // ---------------- toast / loading
   let toastEl, toastTimer;
-  NTC.toast = (msg, ms = 2200, copyKey) => {
+  function showToast(ms) {
     if (!toastEl) { toastEl = document.createElement('div'); toastEl.className = 'toast'; toastEl.setAttribute('role', 'status'); document.body.appendChild(toastEl); }
-    NTC.setCopy(toastEl, copyKey, '提示訊息・' + msg.slice(0, 25), msg); toastEl.classList.add('show');
+    toastEl.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+    return toastEl;
+  }
+  NTC.toast = (msg, ms = 2200, copyKey) => {
+    NTC.setCopy(showToast(ms), copyKey, '提示訊息・' + msg.slice(0, 25), msg);
+  };
+  NTC.toastHtml = (html, ms = 2200) => {
+    const el = showToast(ms);
+    NTC.setCopy(el, null, '', '');
+    el.innerHTML = html;
   };
   let coverEl;
   NTC.loading = (on, msg = '處理中…', copyKey) => {
     if (!coverEl) { coverEl = document.createElement('div'); coverEl.className = 'loading-cover'; coverEl.innerHTML = '<div class="spinner"></div><div class="m"></div>'; document.body.appendChild(coverEl); }
-    if (on) NTC.setCopy(coverEl.querySelector('.m'), copyKey, '處理進度・' + msg, msg);
+    if (on) NTC.setCopy(coverEl.querySelector('.m'), copyKey || (msg === '處理中…' ? 'common.processing' : null), '處理進度・' + msg, msg);
     coverEl.classList.toggle('show', !!on);
   };
 
@@ -213,6 +223,13 @@
   // 店家密碼登入：通行證存在這支裝置，後台頁優先用它；其他頁沒有 LINE 登入時才用（讓店家關店時也能自己測試下單）
   NTC.adminToken = () => sess.get('ntc-admin') || '';
   NTC.setAdminToken = (t) => { try { t ? localStorage.setItem('ntc-admin', t) : localStorage.removeItem('ntc-admin'); } catch (e) { /* ignore */ } };
+  const networkMessages = {
+    'common.network-error': '網路連線不穩，請再試一次',
+    'common.timeout': '連線太久沒有回應。請重新整理看看剛剛的有沒有存好，再試一次',
+    'common.busy': '系統忙碌中，請稍後再試',
+  };
+  const networkKeys = new Map(Object.entries(networkMessages).map(([key, text]) => [text, key]));
+  NTC.errorHtml = message => networkKeys.has(message) ? NTC.inlineCopy(networkKeys.get(message), '連線提示', message) : NTC.esc(message);
   NTC.api = async (path, { method = 'GET', body, asLine = false } = {}) => {
     const h = {};
     if (body !== undefined) h['content-type'] = 'application/json';
@@ -234,12 +251,12 @@
     try { r = await send(gatewayRead ? 22000 : method === 'GET' ? 8000 : 45000); }
     catch (e) {
       if (gatewayRead) throw new Error('綠界查詢未完成，請稍後再試');
-      if (method !== 'GET') throw new Error(e && e.name === 'AbortError' ? '連線太久沒有回應。請重新整理看看剛剛的有沒有存好，再試一次' : '網路連線不穩，請再試一次');
-      try { r = await send(15000); } catch (e2) { throw new Error('網路連線不穩，請再試一次'); }
+      if (method !== 'GET') throw new Error(e && e.name === 'AbortError' ? networkMessages['common.timeout'] : networkMessages['common.network-error']);
+      try { r = await send(15000); } catch (e2) { throw new Error(networkMessages['common.network-error']); }
     }
     const data = await r.json().catch(() => ({}));
     if (r.status === 401 && adm && h.authorization === 'Bearer ' + adm) NTC.setAdminToken(''); // passcode session expired or the passcode changed
-    if (!r.ok) { const e = new Error(data.error || '系統忙碌中，請稍後再試'); e.status = r.status; throw e; }
+    if (!r.ok) { const e = new Error(data.error || networkMessages['common.busy']); e.status = r.status; throw e; }
     return data;
   };
   let catP = null;
@@ -268,7 +285,7 @@
   };
   NTC.date = { get: () => store.get('ntc-date', ''), set: (v) => store.set('ntc-date', v || '') };
   NTC.topupMax = 99999;
-  NTC.cardMinimumError = (total) => total < 30 ? '信用卡付款至少需 NT$30，請改用銀行轉帳。' : '';
+  NTC.cardMinimumError = (total) => total < 30 ? NTC.copyParts('cart.card-min')`信用卡付款至少需 ${'NT' + NTC.money(30)}，請改用銀行轉帳。` : '';
 
   // shipping — keep in sync with calcShipping in server/index.mjs
   NTC.shipping = (lines, subtotal, s) => {
@@ -301,6 +318,9 @@
   // price the cart with the live catalog (the server prices it again when the order is placed)
   NTC.priceCart = (items, cat) => {
     const s = cat.settings; const lines = [];
+    const issue = key => (parts, ...values) => ({
+      error: String.raw({ raw: parts }, ...values), errorHtml: NTC.copyParts(key)(parts, ...values),
+    });
     items.forEach((it, idx) => {
       const p = it.type === 'product' ? cat.byId[it.productId] : null;
       if (p?.category === 'topup') {
@@ -313,7 +333,8 @@
         lines.push({
           idx, it, ok: !p.soldOut && !!se, temp: 'cookie', single: !!(se && se.single), photo: p.photo || '', price: p.price, listPrice: p.listPrice, unit: p.unit || '片', min: 1,
           name: p.name, detail: (se ? se.name : '') + (p.textLabel && (it.text || !p.textOptional) ? `｜${p.textLabel}：${it.text || '（未填）'}` : ''),
-          error: !se ? '這個系列目前沒有開放訂購，請移除' : p.soldOut ? '這片目前售完，請移除' : p.textLabel && !p.textOptional && !it.text ? `請移除後重新加入，並填寫${p.textLabel}` : '',
+          error: !se ? '這個系列目前沒有開放訂購，請移除' : p.soldOut ? '這片目前售完，請移除' : '',
+          ...(se && !p.soldOut && p.textLabel && !p.textOptional && !it.text ? issue('cart.reenter')`請移除後重新加入，並填寫${p.textLabel}` : {}),
         });
       } else if (it.type === 'product') {
         const ok = p && !p.soldOut;
@@ -339,9 +360,15 @@
         });
       }
     });
-    lines.forEach((l) => { l.qty = l.it.qty; l.subtotal = l.price * l.qty; if (!l.error && l.qty < l.min) l.error = `這個禮盒 ${l.min} 盒起訂`; });
-    const ck = lines.filter((l) => l.temp === 'cookie'); const pieces = ck.reduce((a, l) => a + l.qty, 0); const minP = s.cookie?.minPieces || 1;
-    if (pieces && pieces < minP && !ck.some((l) => l.single) && !ck[ck.length - 1].error) ck[ck.length - 1].error = `造型餅乾 ${minP} 片起訂（可跨系列搭配），目前 ${pieces} 片，還差 ${minP - pieces} 片`;
+    lines.forEach(line => {
+      line.qty = line.it.qty;
+      line.subtotal = line.price * line.qty;
+      if (!line.error && line.qty < line.min) Object.assign(line, issue('cart.box-min')`這個禮盒 ${line.min} 盒起訂`);
+    });
+    const ck = lines.filter(l => l.temp === 'cookie'); const pieces = ck.reduce((a, l) => a + l.qty, 0); const minP = s.cookie?.minPieces || 1;
+    if (pieces && pieces < minP && !ck.some(l => l.single) && !ck[ck.length - 1].error) {
+      Object.assign(ck[ck.length - 1], issue('cart.cookie-min')`造型餅乾 ${minP} 片起訂（可跨系列搭配），目前 ${pieces} 片，還差 ${minP - pieces} 片`);
+    }
     const subtotal = lines.reduce((a, l) => a + l.subtotal, 0);
     const deliveryLines = lines.filter((l) => l.temp !== 'none');
     const deliverySubtotal = deliveryLines.reduce((a, l) => a + l.subtotal, 0);
@@ -362,7 +389,7 @@
       if (n) {
         try {
           const cat = await NTC.catalog(); const pc = NTC.priceCart(items, cat);
-          bar.querySelector('.sum').innerHTML = `${NTC.priceHtml(pc.subtotal, pc.originalSubtotal)}<small>${pc.count} ${NTC.inlineCopy('cartbar.items', '購物車件數標籤', '件商品')}${pc.needsDelivery && NTC.date.get() ? '・' + NTC.date.get().slice(5).replace('-', '/') + ' 到貨' : ''}</small>`;
+          bar.querySelector('.sum').innerHTML = `${NTC.priceHtml(pc.subtotal, pc.originalSubtotal)}<small>${pc.count} ${NTC.inlineCopy('cartbar.items', '購物車件數標籤', '件商品')}${pc.needsDelivery && NTC.date.get() ? '・' + NTC.date.get().slice(5).replace('-', '/') + ' ' + NTC.inlineCopy('cartbar.arrival', '購物車到貨標籤', '到貨') : ''}</small>`;
         } catch (e) { /* offline: keep the count only */ }
       }
     }
@@ -384,7 +411,7 @@
   const pageSheet = (html) => {
     const mask = document.createElement('div'); mask.className = 'sheet-mask'; mask.hidden = true; // 整頁沒有遮罩；留一個空的給還在找它的程式
     const el = document.createElement('div'); el.className = 'sheet sheet-page show'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
-    el.innerHTML = `<div class="sheet-back"><button type="button" class="close" aria-label="返回">‹ 返回</button></div>${html}`;
+    el.innerHTML = `<div class="sheet-back"><button type="button" class="close" aria-label="返回" data-edit="sheet.back" data-edit-label="返回按鈕">‹ 返回</button></div>${html}`;
     const under = [...document.body.children].filter((x) => !/^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(x.tagName) && !x.matches('.toast, .loading-cover'));
     const y = window.scrollY;
     under.forEach((x) => { x.dataset.under = String((+x.dataset.under || 0) + 1); });
@@ -404,6 +431,7 @@
         window.addEventListener('touchstart', mark, { once: true, passive: true });
         setTimeout(() => { window.removeEventListener('touchstart', mark); if (!touched && !document.querySelector('.sheet-page') && Math.abs(window.scrollY - want) > 2) window.scrollTo(0, want); }, 380); }, 0);
     };
+    NTC.applySite(undefined, el.querySelector('.sheet-back .close'));
     el.querySelector('.close').addEventListener('click', close);
     return { el, close };
   };
@@ -454,25 +482,37 @@
   NTC.fmtDate = (ymd) => { if (!ymd) return ''; const d = new Date(ymd + 'T00:00:00Z'); return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日一二三四五六'[d.getUTCDay()]}）`; };
   // ---------------- 購物須知 (shop page + admin). Each note is written from the shop's settings, so it always matches the rules;
   // in the admin the owner can rewrite a note (shopNotes.over), hide it (off) or add her own (extra). Plain text only.
-  NTC.shopNotes = (S) => {
+  NTC.shopNotes = (S, asHtml = false) => {
+    // Admin settings use the plain automatic wording. The storefront marks the
+    // same captions while leaving delivery dates, tier bounds and fees live.
+    const caption = (key, text) => asHtml && text ? NTC.inlineCopy(key, '購物須知・' + text.slice(0, 24), text) : text;
+    const note = (key, text) => caption('shop.note-' + key, text);
     const m = NTC.money;
-    const tiers = (t, unit, from1 = 1) => { const a = [...t].sort((x, y) => x.upTo - y.upTo); if (a.length === 1) return `一律 ${m(a[0].fee)}`;
-      return a.map((x, i) => { const lo = i ? a[i - 1].upTo + 1 : from1; return (i === a.length - 1 && x.upTo >= 99 ? `${lo} ${unit}以上` : lo >= x.upTo ? `${x.upTo} ${unit}` : `${lo}～${x.upTo} ${unit}`) + ` ${m(x.fee)}`; }).join('、'); };
-    const amb = S.shipping.ambient.tiers && S.shipping.ambient.tiers.length ? S.shipping.ambient.tiers : [{ upTo: 999, fee: S.shipping.ambient.fee || 0 }];
-    const pay = [S.payments.transfer && '銀行轉帳', S.payments.linepay && 'LINE Pay', S.payments.ecpay && '信用卡'].filter(Boolean);
+    const tiers = (t, unit, from1 = 1) => {
+      const a = [...t].sort((x, y) => x.upTo - y.upTo);
+      if (a.length === 1) return note('flat', '一律') + ' ' + m(a[0].fee);
+      return a.map((x, i) => {
+        const lo = i ? a[i - 1].upTo + 1 : from1;
+        const open = i === a.length - 1 && x.upTo >= 99;
+        const range = open ? lo : lo >= x.upTo ? x.upTo : lo + '～' + x.upTo;
+        return range + ' ' + caption('unit.' + ({ '片': 'piece', '盒': 'box', '罐': 'jar' })[unit], unit)
+          + (open ? note('and-up', '以上') : '') + ' ' + m(x.fee);
+      }).join('、');
+    };
+    const amb = S.shipping.ambient.tiers?.length ? S.shipping.ambient.tiers : [{ upTo: 999, fee: S.shipping.ambient.fee || 0 }];
+    const pay = [S.payments.transfer && caption('order.pay-transfer', '銀行轉帳'), S.payments.linepay && caption('order.pay-linepay', 'LINE Pay'), S.payments.ecpay && caption('order.pay-ecpay', '信用卡')].filter(Boolean);
     const auto = [
-      ['date', '到貨日', `每一份都是接單後手工製作，最早可選 ${NTC.fmtDate(NTC.dateRules(S).min)} 到貨。${S.dateNote || ''}`],
-      ['cookie', '造型餅乾', `${S.cookie.minPieces} 片起訂，可跨系列搭配。${S.cookie.shipping.label}：${tiers(S.cookie.shipping.tiers, '片', S.cookie.minPieces)}。`],
-      ['canele', '可麗露', `每盒 6 顆。${S.shipping.frozen.label}：${tiers(S.shipping.frozen.tiers, '盒')}；一件最多 ${S.shipping.frozen.maxPerParcel} 盒，會與常溫商品分開寄。`],
-      ['meringue', '馬林糖一口酥', `${S.shipping.ambient.label}：${tiers(amb, '罐')}。和造型餅乾一起訂會裝同一箱，運費 ${m(Math.max(...S.cookie.shipping.tiers.map((t) => t.fee)))}。`],
-      ['pay', '付款', pay.length ? `${pay.join('、')}。確認收到款項後開始製作。` : '下單後會用 LINE 跟您確認付款方式。'],
-      ['custom', '客製造型', '系列裡沒有的圖案，請到「聊聊客製需求」留言並附參考照片，我們報價後再製作。'],
-      // 防詐騙警語（店主 11-19）：also shown under the bank details on the order page
-      ['fraud', '防詐騙提醒', `我們不會打電話或傳訊息要求您操作 ATM、網路銀行、「解除分期付款」，也不會索取信用卡號或簡訊驗證碼。訂單與付款資訊請以本站「我的訂單」和 LINE 官方帳號 ${CFG.lineId || '@ntcookie'} 為準；接到可疑來電請撥 165 反詐騙專線查證。`],
+      ['date', '到貨日', note('date-start', '每一份都是接單後手工製作，最早可選') + ' ' + NTC.fmtDate(NTC.dateRules(S).min) + ' ' + note('arrival', '到貨。') + caption('delivery.date-note', S.dateNote || '')],
+      ['cookie', '造型餅乾', S.cookie.minPieces + ' ' + note('cookie-min', '片起訂，可跨系列搭配。') + caption('cookies.ship-label', S.cookie.shipping.label) + '：' + tiers(S.cookie.shipping.tiers, '片', S.cookie.minPieces) + '。'],
+      ['canele', '可麗露', note('box-size', '每盒 6 顆。') + caption('canele.frozen-label', S.shipping.frozen.label) + '：' + tiers(S.shipping.frozen.tiers, '盒') + note('frozen-limit', '；一件最多') + ' ' + S.shipping.frozen.maxPerParcel + ' ' + note('separate', '盒，會與常溫商品分開寄。')],
+      ['meringue', '馬林糖一口酥', caption('delivery.ambient', S.shipping.ambient.label) + '：' + tiers(amb, '罐') + note('combined', '。和造型餅乾一起訂會裝同一箱，運費') + ' ' + m(Math.max(...S.cookie.shipping.tiers.map(t => t.fee))) + '。'],
+      ['pay', '付款', pay.length ? pay.join('、') + note('pay-production', '。確認收到款項後開始製作。') : note('pay-line', '下單後會用 LINE 跟您確認付款方式。')],
+      ['custom', '客製造型', note('custom', '系列裡沒有的圖案，請到「聊聊客製需求」留言並附參考照片，我們報價後再製作。')],
+      ['fraud', '防詐騙提醒', note('fraud', `我們不會打電話或傳訊息要求您操作 ATM、網路銀行、「解除分期付款」，也不會索取信用卡號或簡訊驗證碼。訂單與付款資訊請以本站「我的訂單」和 LINE 官方帳號 ${CFG.lineId || '@ntcookie'} 為準；接到可疑來電請撥 165 反詐騙專線查證。`)],
     ];
     const n = S.shopNotes || {}; const over = n.over || {}; const off = n.off || [];
-    return [...auto.map(([key, title, text]) => ({ key, title, auto: text, text: over[key] || text, custom: !!over[key], hidden: off.includes(key) })),
-      ...(n.extra || []).map((x, i) => ({ key: 'x' + i, title: x.title, text: x.text, extra: true }))];
+    return [...auto.map(([key, title, text]) => ({ key, title, auto: text, text: over[key] ? note(key, over[key]) : text, custom: !!over[key], hidden: off.includes(key) })),
+      ...(n.extra || []).map((x, i) => ({ key: 'x' + i, title: x.title, text: note('x' + i, x.text), extra: true }))];
   };
   NTC.calendar = (el, { settings, fullDates, value, onChange }) => {
     const rules = NTC.dateRules(settings, fullDates);
@@ -486,7 +526,7 @@
       for (let i = 0; i < startDow; i++) cells += '<span class="pad"></span>';
       for (let d = 1; d <= days; d++) {
         const ymd = `${month}-${String(d).padStart(2, '0')}`; const w = rules.why(ymd);
-        const tag = w === '公休' || w === '額滿' ? `<small>${w}</small>` : '';
+        const tag = w === '公休' || w === '額滿' ? `<small ${NTC.copyAttrs(w === '公休' ? 'calendar.closed' : 'calendar.full', '預約狀態')}>${w}</small>` : '';
         cells += `<button type="button" data-d="${ymd}" class="${ymd === sel ? 'on' : ''} ${ymd === settings.today ? 'today' : ''}" ${w ? 'disabled' : ''} aria-label="${NTC.fmtDate(ymd)}${w && w.length < 3 ? ' ' + w : ''}">${d}${tag}</button>`;
       }
       const prevOk = month > rules.min.slice(0, 7); const nextOk = month < rules.max.slice(0, 7);
@@ -550,8 +590,20 @@
   // Adjacent caption and data share one text run in the original designs.
   NTC.inlineCopy = (key, label, fallback) => NTC.editRequested() ? NTC.copyHtml(key, label, fallback) : NTC.esc(NTC.site[key] || fallback);
   NTC.copyHtml = (key, label, fallback) => `<nt-copy ${NTC.copyAttrs(key, label)}>${NTC.esc(fallback)}</nt-copy>`;
-  NTC.copyValue = el => el.hasAttribute('data-edit-placeholder') ? el.placeholder : el.innerText;
+  // Keep live values as plain, escaped text. Only the words around them get edit keys.
+  NTC.copyParts = key => (parts, ...values) => parts.map((part, i) => {
+    const word = part.trim();
+    const caption = /[\p{L}]/u.test(word)
+      ? part.replace(word, () => NTC.inlineCopy(key + '-' + i, word, word)) : part;
+    return caption + (i < values.length ? NTC.esc(values[i]) : '');
+  }).join('');
+  NTC.titleText = value => value.trimEnd().replace(/(?:♥[\ufe0e\ufe0f]?\s*)+$/u, '').trimEnd();
+  NTC.copyValue = el => {
+    if (el.hasAttribute('data-edit-placeholder')) return el.placeholder;
+    return el.hasAttribute('data-edit-heart') ? NTC.titleText(el.textContent) : el.innerText;
+  };
   NTC.setCopy = (el, key, label, fallback) => {
+    if (!key && networkKeys.has(fallback)) { key = networkKeys.get(fallback); label = '連線提示'; }
     if (siteOrig.has(el)) el.style.whiteSpace = siteOrig.get(el).wrap;
     siteOrig.delete(el);
     el.removeAttribute('data-edit-own');
@@ -571,6 +623,10 @@
   NTC.markRecord = (el, kind, id, field, label) => Object.assign(el.dataset, {
     editRecord: kind, recordId: id, field, editLabel: recordLabels[kind] + '・' + label,
   });
+  NTC.groupTitleHtml = group => {
+    const name = NTC.editRequested() ? `<nt-copy ${NTC.recordAttrs('group', group.id, 'name', '分類名稱')}>${NTC.esc(group.name)}</nt-copy>` : NTC.esc(group.name);
+    return name + (/餅乾$/.test(group.name) ? '' : NTC.inlineCopy('cookies.group-suffix', '分類名稱後綴', '造型餅乾'));
+  };
   NTC.productAttrs = (p, field = 'name') => NTC.recordAttrs('product', p.id, field, field === 'desc' ? '商品說明' : '商品名稱');
   NTC.applySite = (map, root = document) => {
     if (map && typeof map === 'object') { NTC.site = map; try { localStorage.setItem('ntc-site', JSON.stringify(map)); } catch (e) { /* private browsing */ } }
@@ -585,7 +641,7 @@
       if (typeof v === 'string' && v.trim()) {
         if (el.getAttribute('data-edit-own') === v) return;
         if (placeholder) el.placeholder = v;
-        else if (el.hasAttribute('data-edit-heart')) { const ch = [...v.trim()]; const tail = ch.splice(-2).join(''); el.innerHTML = `${NTC.esc(ch.join(''))}<span class="store-title-end">${NTC.esc(tail)}<span class="store-title-heart" aria-hidden="true">♥&#xfe0e;</span></span>`; }
+        else if (el.hasAttribute('data-edit-heart')) { const ch = [...NTC.titleText(v).trim()]; const tail = ch.splice(-2).join(''); el.innerHTML = `${NTC.esc(ch.join(''))}<span class="store-title-end">${NTC.esc(tail)}<span class="store-title-heart" aria-hidden="true">♥&#xfe0e;</span></span>`; }
         else el.textContent = v;
         if (o.n) el.style.setProperty('--n', String(Math.max(...v.split('\n').map(l => [...l].length))));
         if (!placeholder) el.style.whiteSpace = 'pre-line';
@@ -624,7 +680,7 @@
     // 編輯模式：後台「網站」打開 ?edit=1；換頁也一直開著，按「完成」才關（只有店家帳號存得了）
     try {
       if (/[?&]edit=1(&|$)/.test(location.search)) sessionStorage.setItem('ntc-site-edit', '1');
-      if (sessionStorage.getItem('ntc-site-edit') === '1' && !/admin\.html$/.test(location.pathname)) { const s = document.createElement('script'); s.src = 'js/site-edit.js?v=1081'; document.body.appendChild(s); }
+      if (sessionStorage.getItem('ntc-site-edit') === '1' && !/admin\.html$/.test(location.pathname)) { const s = document.createElement('script'); s.src = 'js/site-edit.js?v=1207t'; document.body.appendChild(s); }
     } catch (e) { /* no session storage: no edit mode */ }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', siteBoot); else siteBoot();
