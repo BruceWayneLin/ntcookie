@@ -25,8 +25,8 @@
 <main class="wrap" id="app"><div class="spinner" role="status"><span class="sr-only" data-edit="cart.loading" data-edit-label="購物車載入提示">載入購物車中</span></div></main>
 
 <script src="js/config.js?v=1081"></script>
-<script src="js/app.js?v=1207u"></script>
-<script src="js/shop.js?v=1207t"></script>
+<script src="js/app.js?v=1207x"></script>
+<script src="js/shop.js?v=1207x"></script>
 <script>
 (async function () {
   const { $, esc, money, asset } = NTC;
@@ -121,7 +121,17 @@
 
     const pc = NTC.priceCart(items, cat);
     const cardError = NTC.cardMinimumError(pc.total);
-    const { fee, parts, eventBoxes, eventFree } = pc.shipping;
+    const { fee, parts, eventBoxes, eventFree, boxQty, allBoxes, boxFree } = pc.shipping;
+    let boxNote = '';
+    if (eventBoxes > 0) {
+      boxNote = eventFree
+        ? NTC.copyParts('cart.frozen-event-free')`${eventFree.name}活動・可麗露滿 ${eventFree.qty} 盒冷凍免運 ✓`
+        : NTC.copyParts('cart.frozen-event-remaining')`${S.event.name}活動：可麗露再 ${S.event.freeShipQty - eventBoxes} 盒冷凍免運`;
+    } else if (boxQty && parts.length) {
+      boxNote = boxFree
+        ? NTC.copyParts('cart.frozen-box-free')`可麗露滿 ${boxFree.qty} 盒冷凍免運 ✓`
+        : NTC.copyParts('cart.frozen-box-remaining')`可麗露再 ${boxQty - allBoxes} 盒冷凍免運`;
+    }
     const frozen = parts.find((part) => part.kind === 'frozen');
     const splitShipping = frozen && parts.length > 1;
     const productList = `<section class="checkout-section" id="cart-items">
@@ -145,14 +155,12 @@
         </div>`).join('')}</div>
       <dl class="checkout-breakdown">
         <div><dt data-edit="cart.subtotal" data-edit-label="商品小計">商品小計</dt><dd>${NTC.priceHtml(pc.subtotal, pc.originalSubtotal, 1, 'NT')}</dd></div>
-        <div><dt data-edit="cart.shipping" data-edit-label="宅配運費">宅配運費</dt><dd>${!pc.needsDelivery ? NTC.copyParts('cart.no-shipping')`無需配送（${orderMoney(0)}）` : fee ? orderMoney(fee) : NTC.inlineCopy('delivery.free', '免運', '免運')}</dd></div>
+        <div><dt data-edit="cart.shipping" data-edit-label="宅配運費">宅配運費</dt><dd>${pc.needsDelivery ? orderMoney(fee) : NTC.copyParts('cart.no-shipping')`無需配送（${orderMoney(0)}）`}</dd></div>
       </dl>
-      ${eventBoxes > 0 ? `<p class="note checkout-shipping-note">${eventFree
-        ? NTC.copyParts('cart.event-free')`${eventFree.name}活動・滿 ${eventFree.qty} 盒免運 ✓`
-        : NTC.copyParts('cart.event-remaining')`${S.event.name}活動：再 ${S.event.freeShipQty - eventBoxes} 盒就免運`}</p>` : ''}
+      ${boxNote ? `<p class="note checkout-shipping-note">${boxNote}</p>` : ''}
       ${parts.length ? `<details class="checkout-shipping"${form.shippingOpen ? ' open' : ''}>
         <summary data-edit="cart.shipping-details" data-edit-label="配送明細">配送明細</summary>
-        <dl>${parts.map((part) => `<div><dt>${NTC.inlineCopy('delivery.' + part.kind, '配送方式', part.label)}${part.parcels > 1 ? NTC.copyParts('cart.parcels')`（${part.parcels} 件）` : ''}</dt><dd>${part.fee ? orderMoney(part.fee) : NTC.inlineCopy('delivery.free', '免運', '免運')}</dd></div>`).join('')}</dl>
+        <dl>${parts.map((part) => `<div><dt>${NTC.inlineCopy('delivery.' + part.kind, '配送方式', part.label)}${part.parcels > 1 ? NTC.copyParts('cart.parcels')`（${part.parcels} 件）` : ''}</dt><dd>${part.kind === 'frozen' && part.fee === 0 ? NTC.inlineCopy('delivery.free', '免運', '免運') : orderMoney(part.fee)}</dd></div>`).join('')}</dl>
         ${frozen && frozen.parcels > 1 ? `<p class="note">${NTC.copyParts('cart.parcel-limit')`冷凍宅配每件最多 ${frozen.max} 盒，超過會分箱計費。`}</p>` : ''}
       </details>` : ''}
       ${splitShipping ? '<p class="note checkout-shipping-note" data-edit="cart.split" data-edit-label="冷凍與常溫甜點會分開寄送。">冷凍與常溫甜點會分開寄送。</p>' : ''}
@@ -338,7 +346,7 @@
     if (!checkForm(pc)) return;
     persist();
     const text = ['您好，我想訂購：', ...pc.lines.map((l) => `・${l.name} ×${l.qty}${l.it.type === 'canele-assorted' || l.temp === 'cookie' ? `（${l.detail}）` : ''}　${money(l.subtotal)}`),
-      `運費 ${fee ? money(fee) : '免運'}／合計 ${money(total)}`, pc.needsDelivery && `${S.dateLabel || '日期'}：${NTC.fmtDate(form.date)}`,
+      `運費 ${money(fee)}／合計 ${money(total)}`, pc.needsDelivery && `${S.dateLabel || '日期'}：${NTC.fmtDate(form.date)}`,
       `${pc.needsDelivery ? '收件人' : '聯絡人'}：${form.contact.name} ${form.contact.phone}`, form.contact.address && `地址：${form.contact.address}`, form.note ? `備註：${form.note}` : ''].filter(Boolean).join('\n');
     if (NTC.inLine() && window.liff.sendMessages) {
       window.liff.sendMessages([{ type: 'text', text }]).then(() => { NTC.toast('已傳到聊天室，我們會盡快回覆您 ♡', 3500, 'cart.sent-chat'); setTimeout(() => window.liff.closeWindow(), 1500); })

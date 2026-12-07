@@ -47,8 +47,8 @@
   <a class="nt-back" id="back2" href="shop.html"><i aria-hidden="true"></i><nt-copy data-edit="nav.back" data-edit-label="返回按鈕">返回上一頁</nt-copy></a>
 </main>
 <script src="js/config.js?v=1081"></script>
-<script src="js/app.js?v=1207u"></script>
-<script src="js/shop.js?v=1207t"></script>
+<script src="js/app.js?v=1207x"></script>
+<script src="js/shop.js?v=1207x"></script>
 <script>
   NTC.$('#back2').addEventListener('click', (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -96,8 +96,9 @@
     }
     const frozen = cat.temp === 'frozen';
     const ship = NTC.$('#cat-ship');
+    const boxNote = NTC.boxShippingNote(c.settings);
     ship.innerHTML = NTC.inlineCopy(frozen ? 'category.ship-frozen' : 'category.ship-ambient', '宅配方式', frozen ? '❄️ 冷凍宅配寄送' : '常溫宅配寄送')
-      + NTC.inlineCopy('category.ship-note', '到貨日與運費提醒', '・到貨日與運費在購物車確認');
+      + NTC.inlineCopy('category.ship-note', '到貨日與運費提醒', '・到貨日與運費在購物車確認') + (boxNote ? '・' + boxNote : '');
     ship.hidden = false;
     NTC.renderProductList(NTC.$('#cat-grid'), list.map((p) => ({ ...p, unit: p.unit || cat.unit })));
   }).catch((err) => NTC.toast(err.message, 4000))

@@ -37,7 +37,7 @@
 <main class="wrap" id="app"><div class="spinner"></div></main>
 <button type="button" class="nt-back" onclick="if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) history.back(); else location.href = 'orders.html'"><i aria-hidden="true"></i><nt-copy data-edit="nav.back" data-edit-label="返回按鈕">返回上一頁</nt-copy></button>
 <script src="js/config.js?v=1081"></script>
-<script src="js/app.js?v=1207u"></script>
+<script src="js/app.js?v=1207x"></script>
 <script>
 (async function () {
   const { $, esc, money } = NTC;
@@ -124,7 +124,7 @@
         <div class="totals" style="margin-top:6px">
           ${NTC.orderOffer(o)}
           <div class="row"><span data-edit="order.subtotal" data-edit-label="商品小計">商品小計</span><span class="sp"></span><span>${NTC.priceHtml(o.subtotal, NTC.originalSubtotal(o.lines))}</span></div>
-          ${needsDelivery ? `<div class="row"><span><nt-copy data-edit="order.shipping" data-edit-label="運費標籤">運費</nt-copy>（${esc(o.shipping.label)}）</span><span class="sp"></span><span>${o.shipping.eventFree ? NTC.eventFreeShippingHtml(o.shipping.eventFree) : o.shipping.fee ? money(o.shipping.fee) : NTC.inlineCopy('delivery.free', '免運', '免運')}</span></div>` : ''}
+          ${needsDelivery ? NTC.orderShippingOfferHtml(o.shipping) : ''}
           <div class="row"><b data-edit="order.total" data-edit-label="合計">合計</b><span class="sp"></span><span class="grand">${money(o.total)}</span></div></div>
       </section>
       <section class="panel"><h2>${needsDelivery ? NTC.copyHtml('order.delivery', '聯絡資料標題', '收件') : NTC.copyHtml('order.contact-heading', '聯絡資料標題', '聯絡資料')}</h2>
