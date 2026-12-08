@@ -91,23 +91,44 @@ html[data-signature] body { isolation: isolate; }
 .paper-scene { background: var(--holiday-ink) center / contain no-repeat; }
 .paper-details { display: none; }
 
-/* Reserve both rows before the catalog arrives, including when only one slide is available. */
-.home-hero { display: grid; grid-template-rows: auto 28px; isolation: isolate; }
+.home-hero { position: relative; z-index: 5; isolation: isolate; } /* above .holiday-weather (z 4) so snow never covers the dots */
 .home-hero > img, .home-slide-view { width: 100%; aspect-ratio: 946 / 307; background: #fbf2e9; }
-.home-slide-view { position: relative; overflow: hidden; touch-action: pan-y pinch-zoom; }
+.home-slide-view { position: relative; overflow: hidden; }
+/* Apply to the hit target as well: nested overflow:hidden layers can
+   terminate touch-action ancestor lookup before it reaches the viewport. */
+.home-slide-view, .home-slide-view * {
+  touch-action: pan-y; touch-action: pan-y pinch-zoom;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-user-drag: none;
+}
 .home-slide { position: absolute; inset: 0; overflow: hidden; }
 .home-slide img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
 .home-slide .owner-banner { display: block; width: 100%; height: 100%; background: #f8f0e8; }
 .home-slide .owner-banner img { object-fit: contain; }
 .home-slide a:focus-visible, .home-hero:focus-visible { outline: 2px solid var(--brown); outline-offset: -3px; }
 .home-slide-empty { height: 100%; display: grid; place-items: center; font: 500 clamp(17px, 4vw, 30px)/1.3 var(--serif); color: #795b4d; }
-.home-slide-dots { display: flex; align-items: center; justify-content: center; }
-.home-slide-dot { border: 0; background: none; padding: 0; width: 24px; height: 24px; display: grid; place-items: center; cursor: pointer; }
-.home-slide-play { display: grid; place-items: center; background: none; border: 0; color: #5e493b; padding: 0; width: 24px; height: 24px; font: 600 11px/1 var(--sans); cursor: pointer; }
-.home-slide-dot::before { content: ""; width: 5px; height: 5px; border-radius: 5px; background: #9b8b80; }
-.home-slide-dot[aria-current="true"]::before { width: 12px; background: #5e493b; }
-.home-playing .home-slide-dot[aria-current="true"]::before { animation: home-dwell 5s linear both; transform-origin: left center; }
-@keyframes home-dwell { from { transform: scaleX(.55); opacity: .7; } to { transform: scaleX(1); opacity: 1; } }
+.home-slide-nav {
+  position: absolute; bottom: 0; inset-inline: 0; width: max-content; max-width: 100%; margin-inline: auto;
+  overflow-x: auto; scrollbar-width: none;
+}
+.home-slide-nav::-webkit-scrollbar { display: none; }
+.home-slide-dots { position: relative; display: flex; width: max-content; isolation: isolate; }
+.home-slide-dots::before {
+  content: ""; position: absolute; z-index: -1; inset-inline: 24px; bottom: 8px; height: 11px;
+  border-radius: 999px; background: rgba(0, 0, 0, .18);
+  -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); pointer-events: none;
+}
+.home-slide-dot {
+  appearance: none; border: 0; background: transparent; width: 44px; height: 44px; padding: 0 0 11px;
+  display: flex; align-items: flex-end; justify-content: center; cursor: pointer;
+}
+/* Bring the end marks inward while keeping the touch targets full size and separate. */
+.home-slide-dot:first-child { padding-inline-start: 28px; }
+.home-slide-dot:last-child { padding-inline-end: 28px; }
+.home-slide-dot::before { content: ""; width: 5px; height: 5px; border-radius: 5px; background: rgba(255, 255, 255, .78); }
+.home-slide-dot[aria-current="true"]::before { width: 10px; background: #fff; }
+.home-slide-dot:focus-visible { outline: none; }
+.home-slide-dot:focus-visible::before { outline: 2px solid var(--brown); outline-offset: 1px; }
 /* Portrait poster: gallery-style art and quiet editorial type, with no crop. */
 .holiday-card {
   position: absolute; inset: 0; display: flex; align-items: center; gap: 5%;
@@ -131,7 +152,6 @@ html[data-signature] body { isolation: isolate; }
 .holiday-card.wide-art .holiday-hero-art { flex-basis: 100%; }
 .holiday-card.wide-art img { object-fit: cover; }
 .holiday-card.wide-art .holiday-copy { display: none; }
-@media (prefers-reduced-motion: reduce) { .home-slide-dot::before { animation: none !important; } }
 @media (max-width: 959px) {
   /* 12-07 老闆：聖誕樹放背景、半透明約 30%、放大點綴就好 → 手機上只留一棵大的淡淡的樹在頁面背景（被內容蓋住的地方就看不到），不再散落小樹 */
   /* 手機頁面幾乎都是照片，背景大樹只會露出碎片 → 手機改成一棵大的淡淡的樹，放在商店頁標題「每一份精緻，都有堅持」那塊空白的背景（12-07） */
