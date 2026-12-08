@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW" class="admin">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1208t"></script>
+<script src="js/event-theme.js?v=1208u"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -13,10 +13,10 @@
 <link rel="preload" as="script" href="https://static.line-scdn.net/liff/edge/2/sdk.js">
 <link rel="stylesheet" href="css/app.css?v=1208r">
 <link rel="stylesheet" href="css/shop-tiles.css?v=1011">
-<link rel="stylesheet" href="css/admin-events.css?v=1208t">
+<link rel="stylesheet" href="css/admin-events.css?v=1208u">
 <link rel="stylesheet" href="css/admin-mkt.css?v=1208a">
-<link rel="stylesheet" href="css/themes.css?v=1208t">
-<link rel="stylesheet" href="css/admin.css?v=1208t">
+<link rel="stylesheet" href="css/themes.css?v=1208u">
+<link rel="stylesheet" href="css/admin.css?v=1208u">
 </head>
 <body>
 <svg class="ui-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -68,15 +68,15 @@
     <p class="note" id="ver"></p>
   </div>
 </div>
-<script src="js/config.js?v=1208t"></script>
+<script src="js/config.js?v=1208u"></script>
 <script src="js/app.js?v=1208r"></script>
 <script src="js/shop-tiles.js?v=1081"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
-<script src="js/admin-events.js?v=1208t"></script>
-<script src="js/event-offer.js?v=1208t"></script>
-<script src="js/home-carousel.js?v=1208t"></script>
-<script src="js/admin-home-slides.js?v=1208t"></script>
+<script src="js/admin-events.js?v=1208u"></script>
+<script src="js/event-offer.js?v=1208u"></script>
+<script src="js/home-carousel.js?v=1208u"></script>
+<script src="js/admin-home-slides.js?v=1208u"></script>
 <script src="js/admin-mkt.js?v=1208d"></script>
 <script>
 (async function () {
@@ -591,11 +591,34 @@
     const paid = el.querySelector('#o-paid'); if (paid) paid.onclick = () => { if (confirm(moneyCheck())) save({ markPaid: true }); };
     el.querySelector('#o-copy').onclick = async () => {
       const note = [`訂單 ${o.orderNo}`, ''];
-      for (const line of o.lines) {
-        const quantity = line.line === 'topup' ? '' : ` × ${line.qty}${line.unit ? ' ' + line.unit : ''}`;
-        note.push(`${line.name}${quantity}　${money(line.subtotal)}`);
-        if (line.detail) note.push(line.detail);
+      const lines = o.lines || [];
+      const item = (l, name = l.name) => `・${name} × ${l.qty}`;
+      const extra = (t) => t ? [`　└ ${t}`] : [];
+      const cookies = lines.filter((l) => l.temp === 'cookie' && !l.line);
+      if (cookies.length) {
+        note.push(`造型餅乾　共 ${cookies.reduce((sum, l) => sum + Number(l.qty), 0)} 片`);
+        const groups = new Map();
+        for (const l of cookies) {
+          const [series, ...rest] = String(l.detail || '').split('｜');
+          if (!groups.has(series)) groups.set(series, []);
+          groups.get(series).push([l, rest.join('｜')]);
+        }
+        for (const [series, ls] of groups) {
+          note.push(`▍${series || '其他'}`);
+          for (const [l, t] of ls) note.push(item(l), ...extra(t));
+        }
       }
+      const block = (head, ls, fmt) => {
+        if (!ls.length) return;
+        if (note[note.length - 1] !== '') note.push('');
+        note.push(head);
+        for (const l of ls) note.push(...fmt(l));
+      };
+      block('可麗露', lines.filter((l) => l.temp === 'frozen' && !l.line), (l) => l.type === 'canele-assorted'
+        ? [item(l, l.name.replace(/（任選 (\d) 種）/, '・任選$1種')) + ' 盒', ...extra(String(l.detail || '').replace('｜', '・'))]
+        : [item(l, l.name.replace('・單一口味禮盒', '')) + ' 盒']);
+      block('馬林糖', lines.filter((l) => l.temp !== 'cookie' && l.temp !== 'frozen' && !l.line), (l) => [item(l) + (l.unit ? ' ' + l.unit : '')]);
+      block('其他', lines.filter((l) => l.line), (l) => [l.line === 'topup' ? `・${l.name}　${money(l.subtotal)}` : item(l) + (l.unit ? ' ' + l.unit : '')]);
       const delivery = o.date ? `${o.date.slice(0, 4)}年${NTC.fmtDate(o.date)}` : '未定';
       note.push('', isTopupOnly ? '無需配送' : `配送日期　${delivery}`,
         `${isTopupOnly ? '姓名' : '收件人'}　${o.contact.name}`, `手機　${o.contact.phone}`);
