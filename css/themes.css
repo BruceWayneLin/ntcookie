@@ -113,11 +113,7 @@ html[data-signature] body { isolation: isolate; }
 }
 .home-slide-nav::-webkit-scrollbar { display: none; }
 .home-slide-dots { position: relative; display: flex; width: max-content; isolation: isolate; }
-.home-slide-dots::before {
-  content: ""; position: absolute; z-index: -1; inset-inline: 24px; bottom: 8px; height: 11px;
-  border-radius: 999px; background: rgba(0, 0, 0, .18);
-  -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); pointer-events: none;
-}
+/* Plain grey dots only: no pill, no controls (owner decision 12-08). */
 .home-slide-dot {
   appearance: none; border: 0; background: transparent; width: 44px; height: 44px; padding: 0 0 11px;
   display: flex; align-items: flex-end; justify-content: center; cursor: pointer;
@@ -125,8 +121,8 @@ html[data-signature] body { isolation: isolate; }
 /* Bring the end marks inward while keeping the touch targets full size and separate. */
 .home-slide-dot:first-child { padding-inline-start: 28px; }
 .home-slide-dot:last-child { padding-inline-end: 28px; }
-.home-slide-dot::before { content: ""; width: 5px; height: 5px; border-radius: 5px; background: rgba(255, 255, 255, .78); }
-.home-slide-dot[aria-current="true"]::before { width: 10px; background: #fff; }
+.home-slide-dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: rgba(110, 96, 88, .35); transition: background-color .3s; }
+.home-slide-dot[aria-current="true"]::before { background: rgba(110, 96, 88, .85); }
 .home-slide-dot:focus-visible { outline: none; }
 .home-slide-dot:focus-visible::before { outline: 2px solid var(--brown); outline-offset: 1px; }
 /* Portrait poster: gallery-style art and quiet editorial type, with no crop. */
