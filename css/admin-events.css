@@ -88,3 +88,24 @@
 
 .event-save { padding-inline: max(16px, calc((100% - var(--rail) - var(--page)) / 2)); }
 @media (max-width: 600px) { .event-row { padding-inline: 12px; } .event-row [data-edit-event] { gap: 8px; } }
+
+/* Activity storefront preferences; keep the same quiet settings hierarchy. */
+.event-shop-tab .event-tab-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; padding: 4px 0 12px; border-bottom: 1px solid var(--line); }
+.event-tab-setting strong { font: 650 15px/1.4 var(--sans); }
+.event-tab-setting .note { margin: 3px 0 0; }
+.event-fields .event-tab-setting .event-toggle { flex: none; }
+.event-fields .event-tab-setting .event-toggle input { width: 42px; height: 26px; }
+.event-tab-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 12px 18px; }
+.event-shop-tab .event-tab-pair { margin-bottom: 6px; }
+.event-shop-tab select { height: 44px; }
+.event-fields .event-shop-tab > .note { color: var(--ink2); font-weight: 400; margin-bottom: 16px; }
+.event-fields .event-shop-tab > .event-tab-count { margin-bottom: 8px; }
+.event-tab-products { list-style: none; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.event-tab-products li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; font-size: 14px; min-height: 44px; }
+.event-tab-products li + li { border-top: 1px solid var(--line); }
+.event-tab-products li > span { min-width: 0; overflow-wrap: anywhere; }
+.event-tab-products li small { color: var(--muted); }
+.event-tab-actions { display: flex; flex: none; align-items: center; gap: 4px; }
+.event-fields .event-tab-actions button { padding: 4px 8px; min-width: 44px; background: transparent; }
+.event-fields .event-tab-actions button:enabled:hover { background: var(--soft); }
+.event-tab-actions button:disabled { opacity: .35; cursor: default; }

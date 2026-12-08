@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW" class="admin">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1208r"></script>
+<script src="js/event-theme.js?v=1208t"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -13,10 +13,10 @@
 <link rel="preload" as="script" href="https://static.line-scdn.net/liff/edge/2/sdk.js">
 <link rel="stylesheet" href="css/app.css?v=1208r">
 <link rel="stylesheet" href="css/shop-tiles.css?v=1011">
-<link rel="stylesheet" href="css/admin-events.css?v=1208a">
+<link rel="stylesheet" href="css/admin-events.css?v=1208t">
 <link rel="stylesheet" href="css/admin-mkt.css?v=1208a">
-<link rel="stylesheet" href="css/themes.css?v=1208r">
-<link rel="stylesheet" href="css/admin.css?v=1208r">
+<link rel="stylesheet" href="css/themes.css?v=1208t">
+<link rel="stylesheet" href="css/admin.css?v=1208t">
 </head>
 <body>
 <svg class="ui-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -68,14 +68,15 @@
     <p class="note" id="ver"></p>
   </div>
 </div>
-<script src="js/config.js?v=1208r"></script>
+<script src="js/config.js?v=1208t"></script>
 <script src="js/app.js?v=1208r"></script>
 <script src="js/shop-tiles.js?v=1081"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
-<script src="js/admin-events.js?v=1208r"></script>
-<script src="js/event-offer.js?v=1208r"></script>
-<script src="js/admin-home-slides.js?v=1208r"></script>
+<script src="js/admin-events.js?v=1208t"></script>
+<script src="js/event-offer.js?v=1208t"></script>
+<script src="js/home-carousel.js?v=1208t"></script>
+<script src="js/admin-home-slides.js?v=1208t"></script>
 <script src="js/admin-mkt.js?v=1208d"></script>
 <script>
 (async function () {
@@ -417,7 +418,7 @@
     return statusPill('pending', detail ? '未收款' : '未付款', 'flag');
   }
   const matchesOrderFilter = (o,k) => k === 'refunds' ? !!refundBadge(o.payment) : o.status === k && !(k === 'paid' && o.payment.status === 'refunded');
-  function orderPager(total, pageCount, position) {
+  function orderPager(total, pageCount) {
     // First / last page plus a window around the current page; never skip just one page.
     const pages = [];
     for (let n = 1; n <= pageCount; n++) {
@@ -429,8 +430,8 @@
         pages.push(n);
       }
     }
-    return `<nav class="order-pager" aria-label="訂單列表分頁（${position === 'top' ? '上方' : '下方'}）">
-      <span class="order-page-summary" id="order-summary-${position}">共 <strong>${total}</strong> 筆・第 <strong>${orderPage} / ${pageCount}</strong> 頁</span>
+    return `<nav class="order-pager" aria-label="訂單列表分頁">
+      <span class="order-page-summary" id="order-summary">共 <strong>${total}</strong> 筆・第 <strong>${orderPage} / ${pageCount}</strong> 頁</span>
       <label class="order-page-size">每頁 <select data-order-size aria-label="每頁顯示筆數">${orderPageSizes.map(n => `<option value="${n}" ${n === ordersPerPage ? 'selected' : ''}>${n}</option>`).join('')}</select> 筆</label>
       <div class="order-page-links">
         <button type="button" class="order-page-arrow" data-order-page="${orderPage - 1}" aria-label="上一頁" ${orderPage === 1 ? 'disabled' : ''}>‹</button>
@@ -451,7 +452,6 @@
     orderPage = Math.max(1, Math.min(requestedPage, pageCount));
     const start = (orderPage - 1) * ordersPerPage;
     const pageOrders = list.slice(start, start + ordersPerPage);
-    const end = start + pageOrders.length;
     const chip = (k, t) => `<button class="${filter === k ? 'on' : ''}" data-f="${k}" aria-pressed="${filter === k}">${filterLabel(k, t)} <span>${counts[k] || 0}</span></button>`;
     const metric = (key, label, glyph) => `<button class="metric" data-f="${key}" aria-pressed="${filter === key}">
       <span class="metric-label">${glyph}${filterLabel(key, label)}</span><strong>${counts[key] || 0}</strong></button>`;
@@ -464,14 +464,12 @@
         ${metric('all', '全部訂單', '<svg class="ui-icon" aria-hidden="true"><use href="#ui-orders"/></svg>')}
       </div>
       <section class="order-section"><div class="list-tools">
-        <div><h2 tabindex="-1" aria-describedby="order-summary-top${list.length ? ' order-range' : ''}">訂單列表</h2>
-          ${list.length ? `<p id="order-range">第 ${start + 1}${pageOrders.length > 1 ? '–' + end : ''} 筆</p>` : ''}</div>
+        <h2 tabindex="-1" aria-describedby="order-summary">訂單列表 <small>${list.length} 筆</small></h2>
         <div class="list-options"><details class="list-menu"><summary><svg class="ui-icon" aria-hidden="true"><use href="#ui-filter"/></svg>${filterLabel(filter, currentFilter)}<svg class="ui-icon" aria-hidden="true"><use href="#ui-down"/></svg></summary>
           <div class="statusbar one menu-choices">${chip('open', '處理中')}${Object.entries(statuses).filter(([k]) => counts[k] || filter === k).map(([k, t]) => chip(k, t)).join('')}${counts.refunds || filter === 'refunds' ? chip('refunds','退款') : ''}${chip('all', '全部')}</div></details>
         <details class="list-menu"><summary><svg class="ui-icon" aria-hidden="true"><use href="#ui-sort"/></svg>${sortBy === 'created' ? '依下單時間' : '依出貨日期'}<svg class="ui-icon" aria-hidden="true"><use href="#ui-down"/></svg></summary>
           <div class="statusbar menu-choices"><button data-s="created" class="${sortBy === 'created' ? 'on' : ''}">依下單時間</button><button data-s="date" class="${sortBy === 'date' ? 'on' : ''}">依出貨日期</button></div></details></div>
       </div>
-      ${orderPager(list.length, pageCount, 'top')}
       <div class="order-list"><div class="list-columns" aria-hidden="true"><span>訂單明細</span><span>配送與付款</span><span>訂單狀態</span><span>金額</span></div>
       ${pageOrders.map((o) => `<button class="ord order-row${o.status === 'reported' ? ' needs' : ''}" data-no="${esc(o.orderNo)}">
         <span class="order-item"><span class="order-thumb">${o.lines[0]?.photo ? `<img alt="" loading="lazy" src="${esc(asset(o.lines[0].photo))}">` : '<svg class="ui-icon" aria-hidden="true"><use href="#ui-products"/></svg>'}</span>
@@ -484,7 +482,7 @@
         ${o.byShop || o.statusLineLinked === false || o.lineUnconfirmed || o.note || o.status === 'reported' ? `<span class="order-notes">
           ${o.byShop ? '<span class="flag">店家測試單</span>' : ''}${o.statusLineLinked === false ? `<span class="flag${o.shippingLineLinked ? '' : ' line-unlinked'}">${o.shippingLineLinked ? 'LINE 僅通知出貨' : '未連結 LINE・無法通知'}</span>` : ''}${o.lineUnconfirmed ? '<span class="flag">LINE 通知待確認</span>' : ''}
           ${o.note ? `<span>備註・${esc(o.note.slice(0, 60))}</span>` : ''}${o.status === 'reported' ? '<span class="todo">請先核對匯款，再點入訂單確認收款。</span>' : ''}</span>` : ''}</button>`).join('') || '<p class="empty note">沒有訂單</p>'}</div>
-      ${orderPager(list.length, pageCount, 'bottom')}</section>`;
+      ${orderPager(list.length, pageCount)}</section>`;
     app.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; renderOrders(1); }));
     app.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { sortBy = b.dataset.s; renderOrders(1); }));
     app.querySelectorAll('[data-order-page]').forEach(b => (b.onclick = () => {
@@ -1751,7 +1749,8 @@
         <p class="note" style="margin:10px 0 6px">把這個連結傳給要加入的人，用 LINE 打開一次就會變成管理員：</p>
         <code>${esc(liffInvite || inviteUrl)}</code>
         <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost small" id="s-copyinv" style="flex:1">複製邀請連結</button><button class="btn ghost small" id="s-rotate" style="flex:1">換一個新連結</button></div></section></div>`;
-    const homeEditor = NTC.mountHomeSlidesSettings($('#s-home-slides'), { settings: s, upload: uploadBanner, markDirty: setDirty });
+    const publicCatalog = NTC.api('/catalog');
+    const homeEditor = NTC.mountHomeSlidesSettings($('#s-home-slides'), { settings: s, upload: uploadBanner, markDirty: setDirty, publicCatalog });
     let week = [...s.closedWeekdays]; let blocked = [...s.blockedDates];
     app.querySelectorAll('#s-week .chip').forEach((b) => (b.onclick = () => { const d = +b.dataset.d; week = week.includes(d) ? week.filter((x) => x !== d) : [...week, d]; b.classList.toggle('on'); }));
     app.querySelectorAll('#s-blocked [data-d]').forEach((b) => (b.onclick = () => { blocked = blocked.filter((x) => x !== b.dataset.d); b.remove(); }));
@@ -1803,7 +1802,7 @@
       box.insertAdjacentHTML('beforeend', `<div class="grid2" data-i="${n}"><label class="field"><span>${from} 片 ～ 幾片</span><input class="tu" type="text" inputmode="numeric" pattern="[0-9]*" min="1" value="${from + 5}"></label><label class="field"><span>運費</span><input class="tf" type="text" inputmode="numeric" pattern="[0-9]*" min="0" value="${last ? last.querySelector('.tf').value : 0}"></label></div>`); };
     $('#s-ctrm').onclick = () => { const box = $('#s-ctiers'); if (box.children.length > 1) box.lastElementChild.remove(); else NTC.toast('至少要留一級'); };
     // 購物須知: the text that is written automatically comes from what customers really get (/catalog), so it always matches the saved settings
-    NTC.api('/catalog').then((c) => { NTC.shopNotes(c.settings).forEach((r) => { const el = app.querySelector(`.sn-auto[data-k="${r.key}"]`); if (el) el.textContent = `自動寫好的：${r.auto}`; }); })
+    publicCatalog.then((c) => { NTC.shopNotes(c.settings).forEach((r) => { const el = app.querySelector(`.sn-auto[data-k="${r.key}"]`); if (el) el.textContent = `自動寫好的：${r.auto}`; }); })
       .catch(() => app.querySelectorAll('.sn-auto').forEach((el) => (el.textContent = '（自動寫好的內容暫時讀不到，不影響儲存）')));
     $('#sn-add').onclick = () => { const box = $('#sn-extra'); if (box.children.length >= 10) return NTC.toast('最多 10 則'); box.insertAdjacentHTML('beforeend', snExtraRow({})); box.lastElementChild.querySelector('.snt').focus(); setDirty(true); };
     $('#sn-extra').onclick = (e) => { const d = e.target.closest('.sn-del'); if (d) { d.closest('.sn-x').remove(); setDirty(true); } };
@@ -1860,7 +1859,9 @@
     // 暫停接單 is the big switch at the top of this page: keep its value for saving, don't show it a second time
     const pz = $('#s-pause'); if (pz) { const row = pz.closest('label'); row.hidden = true; if (row.nextElementSibling && row.nextElementSibling.matches('p.note')) row.nextElementSibling.hidden = true; }
     setDirty(false);
-    const mark = (e) => { if (!e.target.closest('#s-addphone, #s-addlabel, #s-addday')) setDirty(true); }; // typing a new admin phone / date to add isn't a setting yet
+    // The carousel editor tracks its own draft; merely choosing a file (or a
+    // failed upload) is not a settings change.
+    const mark = (e) => { if (!e.target.closest('#s-addphone, #s-addlabel, #s-addday, #s-home-slides')) setDirty(true); };
     app.oninput = mark; app.onchange = mark;
     ['#s-week', '#s-blocked', '#s-addbtn', '#s-ctadd', '#s-ctrm', '#s-atadd', '#s-atrm'].forEach((q) => { const el = $(q); if (el) el.addEventListener('click', () => setDirty(true)); });
   }

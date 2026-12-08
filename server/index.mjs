@@ -232,10 +232,11 @@ function validateHomeSlides(value, events) {
   const slides = value.slides.map((row, i) => {
     const fail = () => { throw bad(`首頁輪播第 ${i + 1} 張的圖片、連結、活動或日期不正確`); };
     if (!row || typeof row !== 'object' || Array.isArray(row)) return fail();
-    const { id, type, eventId, image, alt = '', link = '', linkType = link ? 'custom' : 'none', enabled = true, start = '', end = '' } = row;
+    const { id, type, eventId, image, display, alt = '', link = '', linkType = link ? 'custom' : 'none', enabled = true, start = '', end = '' } = row;
     if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id) || ids.has(id) ||
         !['image', 'event'].includes(type) || (type === 'event' && !eventIds.has(eventId)) ||
-        typeof image !== 'string' || image.length > 300 || (!image ? type !== 'event' : !IMG_URL.test(image)) ||
+        (display !== undefined && (type !== 'event' || !['auto', 'full', 'poster'].includes(display))) ||
+        typeof image !== 'string' || image.length > 300 || /[\\\x00-\x1f\x7f]/.test(image) || (!image ? type !== 'event' : !IMG_URL.test(image)) ||
         typeof alt !== 'string' || alt.length > 100 || !safeHomeLink(link) || !HOME_LINK_TYPES.includes(linkType) ||
         (linkType === 'none') !== (link === '') || typeof enabled !== 'boolean' ||
         (linkType === 'event' && ![...eventIds].some(id => link === eventOffer.eventLink(id))) ||
@@ -246,7 +247,7 @@ function validateHomeSlides(value, events) {
       try { const u = new URL(image); if (u.username || u.password) return fail(); } catch { return fail(); }
     }
     ids.add(id);
-    return { id, type, ...(type === 'event' ? { eventId } : {}), image, alt: alt.trim(), link, linkType, enabled, start, end };
+    return { id, type, ...(type === 'event' ? { eventId, ...(display === undefined ? {} : { display }) } : {}), image, alt: alt.trim(), link, linkType, enabled, start, end };
   });
   return { version: 2, slides };
 }
@@ -282,6 +283,45 @@ const cleanDesign = (d, legacyPoster, theme) => { d = d && typeof d === 'object'
     posters, posterSpots: [...new Set((Array.isArray(d.posterSpots) ? d.posterSpots : ['page', 'category']).filter((x) => POSTER_SPOTS.includes(x)))],
     accent: /^#[0-9a-f]{6}$/i.test(d.accent || '') ? d.accent.toLowerCase() : '',
   }; };
+// Optional overrides rather than snapshots: old events and untouched fields
+// keep following the event name, dates, eligibility and product count.
+function validateShopTab(value, byId) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw bad('商店頁活動分類設定不正確');
+  const tab = {};
+  for (const key of Object.keys(value)) {
+    if (!['enabled', 'name', 'subtitle', 'productIds', 'layout', 'assortedPosition'].includes(key)) throw bad('商店頁活動分類設定不正確');
+  }
+  if ('enabled' in value) {
+    if (typeof value.enabled !== 'boolean') throw bad('商店頁活動分類開關不正確');
+    tab.enabled = value.enabled;
+  }
+  for (const [key, limit, label] of [['name', 16, '分類名稱'], ['subtitle', 60, '副標題']]) {
+    if (!(key in value)) continue;
+    const v = value[key];
+    if (typeof v !== 'string' || v.length > limit || /[\r\n]/.test(v) || !v.trim()) throw bad(`商店頁活動${label}請填 1～${limit} 字（單行）`);
+    tab[key] = v.trim();
+  }
+  if ('layout' in value) {
+    if (!['large', 'grid'].includes(value.layout)) throw bad('商店頁活動版型不正確');
+    tab.layout = value.layout;
+  }
+  if ('productIds' in value) {
+    const ids = value.productIds;
+    if (!Array.isArray(ids) || ids.length > 300 || ids.some(id => typeof id !== 'string' || !id || id.length > 40) || new Set(ids).size !== ids.length) throw bad('商店頁活動商品需為不重複的商品代號（最多 300 項）');
+    if (byId && ids.some(id => !byId.has(id) || byId.get(id).category === 'topup')) throw bad('商店頁活動商品不存在或不可選，請移除');
+    tab.productIds = ids;
+  }
+  // The configurable assorted canelé box is not a PRODUCT record. Store its
+  // position separately so every actual product id is still validated.
+  if ('assortedPosition' in value) {
+    if (!tab.productIds || !Number.isInteger(value.assortedPosition) || value.assortedPosition < 0 || value.assortedPosition > tab.productIds.length) throw bad('綜合口味禮盒位置不正確');
+    tab.assortedPosition = value.assortedPosition;
+  }
+  return tab;
+}
+const cleanShopTab = value => {
+  try { return validateShopTab(value); } catch { return {}; }
+};
 const cleanEvents = (list) => { const ids = new Set(); return (Array.isArray(list) ? list : []).slice(0, 30).map((e) => {
   const pct = int(e?.pct); const scope = e?.scope === 'some' ? 'some' : 'all';
   return {
@@ -295,6 +335,7 @@ const cleanEvents = (list) => { const ids = new Set(); return (Array.isArray(lis
     poster: typeof e?.poster === 'string' && e.poster.length <= 300 && IMG_URL.test(e.poster) ? e.poster : '', // 活動海報（整張照原圖顯示，不裁切）
     prices: Object.fromEntries(Object.entries(e?.prices && typeof e.prices === 'object' && !Array.isArray(e.prices) ? e.prices : {})
       .map(([k, v]) => [str(k, 40), int(v)]).filter(([k, v]) => k && v > 0 && v <= 999999).slice(0, 300)), // 指定商品的活動價（例：850 → 780），比折數優先
+    shopTab: cleanShopTab(e?.shopTab),
     design: cleanDesign(e?.design, typeof e?.poster === 'string' && e.poster.length <= 300 && IMG_URL.test(e.poster) ? e.poster : '', EVENT_THEMES.includes(e?.theme) ? e.theme : 'sale'),
   }; }).filter((e) => e.id && e.name && !ids.has(e.id) && ids.add(e.id)); };
 const checkEvents = (list) => { for (const e of list) {
@@ -403,7 +444,7 @@ function publicSettings(s, admin = false, products = null, ev = activeEvent(s)) 
     categories: catsOf(s), // 店主自己開的商品分類
     packs: cleanPacks(s.packs), // 馬林糖兩種包裝在頁面上的名稱
     banners: { ...cleanBanners(s.banners), ...(ev ? ev.banners : {}) }, // 商店頁的橫幅（店主換過的那幾張；活動期間換成活動橫幅）
-    event: ev ? { id: ev.id, name: ev.name, theme: ev.theme, pct: ev.pct, start: ev.start, end: ev.end, note: ev.note, freeShipQty: ev.freeShipQty, scope: ev.scope, cats: ev.cats, productIds: ev.productIds, prices: ev.prices, banners: ev.banners, poster: ev.design.posters[0]?.image || ev.poster || '', design: ev.design } : null, // 正在進行的節慶活動：網站主題、折扣
+    event: ev ? { id: ev.id, name: ev.name, theme: ev.theme, pct: ev.pct, start: ev.start, end: ev.end, note: ev.note, freeShipQty: ev.freeShipQty, scope: ev.scope, cats: ev.cats, productIds: ev.productIds, prices: ev.prices, shopTab: ev.shopTab, banners: ev.banners, poster: ev.design.posters[0]?.image || ev.poster || '', design: ev.design } : null, // 正在進行的節慶活動：網站主題、折扣
     homeSlides: publicHomeSlides(s),
     tiles: cleanTiles(s.tiles), // 商店頁每一格分類的順序、隱藏、名稱（11-23 j）
     site: Object.fromEntries(Object.entries(cleanSite(s.site)).map(([k, x]) => [k, x.v])), // 店主在網頁上改過的字、圖、連結（11-23 k）
@@ -2397,8 +2438,13 @@ async function route(event) {
       }
       // 節慶活動（12-06）：整份活動清單一次存（順序＝同一天重疊時的優先順序）
       if (method === 'PUT' && seg[1] === 'events' && !seg[2]) {
-        const events = checkEvents(cleanEvents(parseBody(event).events));
+        const raw = parseBody(event).events;
         const byId = new Map((await listProducts()).map((p) => [p.id, p]));
+        // Validate raw input before the legacy normalizer can discard bad values.
+        if (Array.isArray(raw)) for (const e of raw) {
+          if (e && Object.hasOwn(e, 'shopTab')) validateShopTab(e.shopTab, byId);
+        }
+        const events = checkEvents(cleanEvents(raw));
         for (const e of events) for (const [id, v] of Object.entries(e.prices)) { const p = byId.get(id);
           if (!p) throw bad(`「${e.name}」的活動價商品已經不存在，請移除`);
           if (v >= int(p.price)) throw bad(`「${e.name}」：「${p.name}」的活動價 ${v} 要比原價 ${int(p.price)} 低`); }

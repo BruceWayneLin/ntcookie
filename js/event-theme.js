@@ -232,7 +232,7 @@
     return badge;
   }
   // Public presentation cache only, scoped by API, Taipei day and local settings revision.
-  const homeCache = 'ntc-home-carousel-v3';
+  const homeCache = 'ntc-home-carousel-v4';
   const apiHint = () => new URLSearchParams(location.search).get('api') || localStorage.getItem('ntc-api') || '';
   const eventEndKey = () => 'ntc-home-event-end:' + apiHint();
   const homeHintKey = () => 'ntc-home-carousel:' + apiHint();
@@ -291,6 +291,18 @@
       sessionStorage.setItem(homeCache, JSON.stringify({ day: today(), at: Date.now(), hero, home,
         api: NTC.apiBase, revision: readRevision() }));
     } catch { /* Live rendering also works without storage. */ }
+  }
+  // Use the same chosen artwork in the admin preview and both storefronts.
+  // A category banner is a fallback, never a substitute for the chosen poster.
+  function homeHero(ev, settings, products = []) {
+    const design = designOf(ev);
+    const hero = { ...NTCEventOffer.describe(ev, settings, products), id: ev.id, theme: ev.theme, accent: design.accent };
+    const category = new URL(hero.href, location.href).searchParams.get('c');
+    const key = category ? 'c-' + category : hero.href.split('.')[0];
+    const banner = ev.banners?.[key] || ev.banners?.['page-' + key] || Object.values(ev.banners || {})[0];
+    hero.image = (design.posterSpots.includes('home') && design.posters[0]?.image) || banner || '';
+    if (!hero.image) hero.motif = signatureOf(ev.theme, design.decorations) || design.decorations[0];
+    return hero;
   }
   function catalogFailed() {
     if (!storefront || !carouselSlot()) return;
@@ -474,16 +486,7 @@
     if (!previewTheme && !settings.preview) rememberEventEnd(ev, settings.homeSlides || {}, settings.site);
     const design = ev && designOf(ev);
     if (slot) {
-      let hero = null;
-      if (ev) {
-        hero = { ...NTCEventOffer.describe(ev, settings, products), id: ev.id, theme: ev.theme, accent: design.accent };
-        const category = new URL(hero.href, location.href).searchParams.get('c');
-        const key = category ? 'c-' + category : hero.href.split('.')[0];
-        hero.banner = ev.banners?.[key] || ev.banners?.['page-' + key] || Object.values(ev.banners || {})[0];
-        // Poster placement is independent of the owner's event-specific banners.
-        if (!design.posterSpots.includes('home')) hero.image = hero.banner || '';
-        if (!hero.image) hero.motif = signatureOf(ev.theme, design.decorations) || design.decorations[0];
-      }
+      const hero = ev ? homeHero(ev, settings, products) : null;
       const home = NTCEventOffer.migrateHome(settings, day);
       NTCHomeCarousel.mount(slot, hero, home);
       if (!previewTheme && !settings.preview) cacheHomeHero(hero, home);
@@ -599,5 +602,5 @@
     document.addEventListener('focusout', afterInteraction);
     document.addEventListener('close', afterInteraction, true);
   }
-  window.NTCEventTheme = { names, motifs, defaults, today, previewTheme, storefront, pageLink, designOf, icon, artwork, ribbonLabel, mayHaveHomeEvent, restoreHomeHero, catalogFailed, render, categoryPosters, linkHeroPoster, savedEvents };
+  window.NTCEventTheme = { names, motifs, defaults, today, previewTheme, storefront, pageLink, designOf, icon, artwork, ribbonLabel, mayHaveHomeEvent, restoreHomeHero, homeHero, catalogFailed, render, categoryPosters, linkHeroPoster, savedEvents };
 })();

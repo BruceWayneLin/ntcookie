@@ -91,23 +91,21 @@ html[data-signature] body { isolation: isolate; }
 .paper-scene { background: var(--holiday-ink) center / contain no-repeat; }
 .paper-details { display: none; }
 
-.home-hero { position: relative; z-index: 5; isolation: isolate; } /* above .holiday-weather (z 4) so snow never covers the dots */
-.home-hero > img, .home-slide-view { width: 100%; aspect-ratio: 946 / 307; background: #fbf2e9; }
-.home-slide-view { position: relative; overflow: hidden; }
-/* The shop intro itself reserves the exact same box with or without slides.
-   Keep its editable text in flow, but hide it (including its floral artwork)
-   before first paint for known slides and whenever the carousel replaces it. */
-.shop-hero { position: relative; }
+/* Reserve the artwork's native canvas before either page knows its slides. */
+.home-hero, .shop-hero { position: relative; aspect-ratio: 946 / 307; }
+.home-hero { z-index: 5; isolation: isolate; } /* keep the dots above the seasonal snow */
+.home-hero > img, .home-slide-view { position: absolute; inset: 0; width: 100%; height: 100%; }
+.home-hero > img { object-fit: cover; }
+.home-slide-view { overflow: hidden; container-type: inline-size; }
+.shop-hero { margin-inline: calc(-1 * var(--store-gutter)); overflow: clip; }
+.shop-hero .home-hero, .shop-hero .store-intro { position: absolute; inset: 0; }
+.shop-hero .store-intro { align-content: center; padding: 0 var(--store-gutter); }
+.shop-hero .store-intro::before { left: 0; }
 html[data-hero-pending] .shop-hero .store-intro,
 .shop-hero:has(.home-hero:not([hidden])) .store-intro { visibility: hidden; }
-html[data-hero-pending] .shop-hero { background: #fbf2e9; }
-.shop-hero .home-hero { position: absolute; inset: 0; }
-.shop-hero .home-slide-view { height: 100%; aspect-ratio: auto; container-type: inline-size; }
-/* The original shop intro is shorter than the home banner on wide screens. */
-.shop-hero .holiday-card.wide-art img { object-fit: contain; }
-.shop-hero .home-slide-dot { width: min(44px, calc(100cqw / var(--dot-count))); }
-.shop-hero .home-slide-dot:first-child { padding-inline-start: min(28px, calc(35cqw / var(--dot-count))); }
-.shop-hero .home-slide-dot:last-child { padding-inline-end: min(28px, calc(35cqw / var(--dot-count))); }
+.shop-hero + .store-search, .home-hero + .home-search { margin-block-start: clamp(20px, 5vw, 32px); }
+:is(.store-search, .home-search) input:placeholder-shown { text-overflow: ellipsis; }
+:is(.store-search, .home-search) input::placeholder { color: #7c7068; opacity: 1; }
 
 /* Apply to the hit target as well: nested overflow:hidden layers can
    terminate touch-action ancestor lookup before it reaches the viewport. */
@@ -117,9 +115,8 @@ html[data-hero-pending] .shop-hero { background: #fbf2e9; }
   -webkit-touch-callout: none; -webkit-user-drag: none;
 }
 .home-slide { position: absolute; inset: 0; overflow: hidden; z-index: 0; }
-.home-slide img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
-.home-slide .owner-banner { display: block; width: 100%; height: 100%; background: #f8f0e8; }
-.home-slide .owner-banner img { object-fit: contain; }
+.home-slide img { object-fit: cover; display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+.home-slide .owner-banner { display: block; width: 100%; height: 100%; }
 .home-slide a:focus-visible, .home-hero:focus-visible { outline: 2px solid var(--brown); outline-offset: -3px; }
 .home-slide-nav {
   position: absolute; z-index: 10; bottom: 0; inset-inline: 0; width: max-content; max-width: 100%; margin-inline: auto;
@@ -129,40 +126,53 @@ html[data-hero-pending] .shop-hero { background: #fbf2e9; }
 .home-slide-dots { position: relative; display: flex; width: max-content; isolation: isolate; }
 /* Plain grey dots only: no pill, no controls (owner decision 12-08). */
 .home-slide-dot {
-  appearance: none; border: 0; background: transparent; width: min(44px, calc(100vw / var(--dot-count))); height: 44px; padding: 0 0 11px;
+  appearance: none; border: 0; background: transparent; width: min(44px, calc(100cqw / var(--dot-count))); height: 44px; padding: 0 0 11px;
   display: flex; align-items: flex-end; justify-content: center; cursor: pointer;
 }
 /* Bring the end marks inward while keeping the touch targets separate. */
-.home-slide-dot:first-child { padding-inline-start: min(28px, calc(35vw / var(--dot-count))); }
-.home-slide-dot:last-child { padding-inline-end: min(28px, calc(35vw / var(--dot-count))); }
-.home-slide-dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: rgba(110, 96, 88, .35); transition: background-color .3s; }
-.home-slide-dot[aria-current="true"]::before { background: rgba(110, 96, 88, .85); }
+.home-slide-dot:first-child { padding-inline-start: min(28px, calc(35cqw / var(--dot-count))); }
+.home-slide-dot:last-child { padding-inline-end: min(28px, calc(35cqw / var(--dot-count))); }
+.home-slide-dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: rgba(104, 99, 94, .46); box-shadow: 0 0 0 1px rgba(255, 255, 255, .48); transition: background-color .3s; }
+.home-slide-dot[aria-current="true"]::before { background: rgba(85, 81, 77, .9); }
 .home-slide-dot:focus-visible { outline: none; }
 .home-slide-dot:focus-visible::before { outline: 2px solid var(--brown); outline-offset: 1px; }
 .home-slide-manage { position: absolute; top: 8px; right: 8px; z-index: 9; border-radius: 999px; padding: 10px 14px; background: #fffaf4; color: var(--brown); font-size: 13px; text-decoration: none; }
-/* Portrait poster: gallery-style art and quiet editorial type, with no crop. */
+/* A poster keeps its printed details alongside the offer. A landscape banner fills the canvas. */
 .holiday-card {
-  position: absolute; inset: 0; display: flex; align-items: center; gap: 5%;
-  padding: 1.5% 5%; color: var(--brown); text-decoration: none;
-  background: color-mix(in srgb, var(--holiday-accent, var(--trim)) 7%, #fffaf4);
+  position: absolute; inset: 0; display: flex; align-items: center;
+  color: #42291f; text-decoration: none;
+  background: linear-gradient(110deg, #fff8ed, color-mix(in srgb, var(--holiday-accent, var(--trim)) 11%, #fff1e0));
 }
-.holiday-hero-art { flex: 0 0 39%; height: 100%; min-width: 0; }
-.holiday-hero-art img { object-fit: contain; object-position: center; }
-.holiday-hero-art[hidden] + .holiday-copy { text-align: center; }
-.holiday-hero-motif { display: grid; place-items: center; }
+.holiday-hero-art { position: absolute; inset: 0; }
+/* Carry the full-bleed photograph under the type and keep the printed poster legible at the edge. */
+.holiday-card:not(.wide-art) .holiday-hero-art img {
+  filter: blur(10px);
+  mask-image: linear-gradient(90deg, transparent 3%, rgba(0, 0, 0, .06) 36%, rgba(0, 0, 0, .38) 66%, #000);
+}
+.holiday-card:not(.wide-art) .holiday-hero-art:has(img)::after {
+  content: ""; position: absolute; inset: 0 0 0 auto; width: 49%;
+  background: var(--poster-image, none) right center / contain no-repeat;
+}
+.holiday-hero-art[hidden] + .holiday-copy { width: 100%; text-align: center; }
+.holiday-hero-motif { left: auto; width: 49%; display: grid; place-items: center; }
 .holiday-hero-motif svg { width: 48%; fill: none; stroke: var(--holiday-accent); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-.holiday-copy { flex: 1; min-width: 0; display: grid; gap: clamp(3px, 1.1vw, 8px); overflow-wrap: anywhere; font: 500 14px/1.25 var(--sans); }
-.holiday-kicker { color: #716659; font: 500 clamp(8px, 1.8vw, 11px)/1.1 var(--sans); letter-spacing: .16em; }
-.holiday-copy strong { font: 600 clamp(17px, 4.6vw, 30px)/1.18 var(--serif); text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.holiday-long-title strong { font-size: clamp(14px, 3.8vw, 24px); }
-.holiday-detail { font-size: clamp(12px, 3.2vw, 18px); }
-.holiday-price { color: var(--red); font-variant-numeric: tabular-nums; }
-.holiday-price del { color: #68594e; font-size: .85em; font-weight: 400; }
+.holiday-copy {
+  position: relative; width: 51%; padding-inline: 5cqw 0; padding-bottom: 2cqw;
+  display: grid; gap: clamp(4px, 1.35cqw, 9px); overflow-wrap: anywhere;
+  font: 500 14px/1.25 var(--sans);
+}
+.holiday-kicker { color: #716055; font: 600 clamp(9px, 2.2cqw, 12px)/1.1 var(--sans); letter-spacing: .15em; }
+.holiday-copy strong { font: 700 clamp(17px, 4.7cqw, 30px)/1.2 var(--serif); text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.holiday-long-title strong { font-size: clamp(14px, 3.8cqw, 24px); }
+.holiday-detail { font-size: clamp(12px, 3.3cqw, 18px); }
+.holiday-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: .55em; color: var(--red); font-variant-numeric: tabular-nums; }
+.holiday-price del { color: #715f53; font-size: .82em; font-weight: 400; }
 .holiday-price b, .holiday-price del { white-space: nowrap; }
-.holiday-card.wide-art { padding: 0; }
-.holiday-card.wide-art .holiday-hero-art { flex-basis: 100%; }
-.holiday-card.wide-art img { object-fit: cover; }
+.holiday-price b { font-size: 1.16em; }
 .holiday-card.wide-art .holiday-copy { display: none; }
+/* Wait for the natural ratio before showing a composed card. Keep the slot fixed. */
+.holiday-card.art-pending > * { visibility: hidden; }
+.holiday-card.wide-art .holiday-hero-art img { object-fit: cover; }
 @media (max-width: 959px) {
   /* 12-07 老闆：聖誕樹放背景、半透明約 30%、放大點綴就好 → 手機上只留一棵大的淡淡的樹在頁面背景（被內容蓋住的地方就看不到），不再散落小樹 */
   /* 手機頁面幾乎都是照片，背景大樹只會露出碎片 → 手機改成一棵大的淡淡的樹，放在商店頁標題「每一份精緻，都有堅持」那塊空白的背景（12-07） */
@@ -214,7 +224,7 @@ html[data-hero-pending] .shop-hero { background: #fbf2e9; }
 html[data-event] body:has(dialog[open], .sheet[aria-modal="true"]) :is(.holiday-art, .holiday-entry) { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .holiday-weather { display: none; } .holiday-art .holiday-fleck { animation: none; } }
 /* 只有活動海報整張顯示；店主其他上傳的照片照原本的裁切（活動海報的 /img/ 網址由 event-theme.js 逐張加上） */
-img[src*="assets/events/"] { object-fit: contain !important; object-position: center !important; filter: none !important; }
+img[src*="assets/events/"]:not(.home-slide-image, [data-carousel-fallback]) { object-fit: contain !important; object-position: center !important; filter: none !important; }
 .bag-card-photo img[src*="assets/events/"] { width: 100%; max-width: 100%; }
 .store-collections .event-tile { position: relative; }
 .store-collections .event-tile > .seasonal-poster, .cat-banner > .seasonal-poster {

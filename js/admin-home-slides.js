@@ -3,7 +3,7 @@
   const types = [['none', '無'], ['category', '分類'], ['product', '商品'], ['event', '活動頁'], ['page', '網站內頁'], ['custom', '自訂網址']];
   const pages = [['index.html', '首頁'], ['shop.html', '線上商店'], ['custom.html', '客製專區'], ['contact.html', '聯絡我們'], ['reserve.html', '預約訂購'], ['cart.html', '購物車'], ['orders.html', '我的訂單']];
   const originalArt = 'assets/v2/03-homepage/home-hero.webp';
-  NTC.mountHomeSlidesSettings = (host, { settings, upload, markDirty }) => {
+  NTC.mountHomeSlidesSettings = (host, { settings, upload, markDirty, publicCatalog }) => {
     const esc = NTC.esc, asset = NTC.asset;
     const draft = { version: 2, slides: NTCEventOffer.migrateHome(settings, NTCEventTheme.today()).slides.map(s => ({ ...s })) };
     const opened = new Set();
@@ -12,8 +12,25 @@
     const events = settings.events || [];
     const event = events.find(e => e.enabled && e.start && e.end && e.start <= day && day <= e.end);
     const eventOf = b => events.find(e => e.id === b.eventId);
-    const artOf = b => b.image || NTCEventOffer.eventImage(eventOf(b));
+    let catalog;
     const image = (url, alt = '') => url ? '<img alt="' + esc(alt) + '" src="' + esc(asset(url)) + '">' : '';
+    const displays = [['auto', '自動（依圖片比例）'], ['full', '整張圖片'], ['poster', '海報＋文字']];
+    function paintArt(el, b) {
+      const ev = b.type === 'event' && eventOf(b);
+      if (!ev) {
+        el.innerHTML = image(b.image) || '<span>活動</span>';
+        return;
+      }
+      const activeCatalog = catalog?.settings.event?.id === ev.id ? catalog : null;
+      const hero = NTCEventTheme.homeHero(ev, activeCatalog?.settings || settings, activeCatalog?.products || []);
+      const card = NTCHomeCarousel.eventCard(hero, true, b, true);
+      card.classList.add('event-swatch');
+      card.dataset.event = hero.theme;
+      el.replaceChildren(card);
+    }
+    function paintRowArt(row, b) {
+      row.querySelectorAll('.hs-thumb, .hs-slide-preview').forEach(el => paintArt(el, b));
+    }
     host.innerHTML = `
       <p class="note home-slide-note">自由編排首頁圖片，最多 10 張。建議 946 × 307 橫圖（JPG、PNG、WebP，2 MB 以下）。</p>
       <div class="hs-preview-label"><b>今日播放順序</b><span class="note">台灣時間</span></div>
@@ -37,10 +54,11 @@
       return '顯示中';
     }
     function paintPreview() {
-      const live = draft.slides.filter(b => status(b) === '顯示中').map(b => ({ image: artOf(b), label: label(b, draft.slides.indexOf(b)) }));
+      const live = draft.slides.filter(b => status(b) === '顯示中').map(b => ({ row: b, label: label(b, draft.slides.indexOf(b)) }));
       const fallback = settings.site?.['home.hero'];
-      if (!live.length) live.push({ image: (typeof fallback === 'string' ? fallback : fallback?.v) || originalArt, label: '預設圖片（不列入輪播）' });
-      preview.innerHTML = live.map((x, i) => `<li><div class="hs-preview-art">${image(x.image) || '<span>活動</span>'}</div><small>${i + 1}. ${esc(x.label)}</small></li>`).join('');
+      if (!live.length) live.push({ row: { image: (typeof fallback === 'string' ? fallback : fallback?.v) || originalArt }, label: '預設圖片（不列入輪播）' });
+      preview.innerHTML = live.map((x, i) => `<li><div class="hs-preview-art"></div><small>${i + 1}. ${esc(x.label)}</small></li>`).join('');
+      live.forEach((x, i) => paintArt(preview.children[i].firstElementChild, x.row));
       const summary = host.closest('.acc')?.querySelector('.acc-h small');
       if (summary) summary.textContent = `${draft.slides.length} 張圖片`;
     }
@@ -70,15 +88,18 @@
     function paintRows() {
       rows.innerHTML = draft.slides.map((b, i) => `
         <details class="hs-row" data-id="${esc(b.id)}"${opened.has(b.id) ? ' open' : ''}>
-          <summary><span class="hs-grip" aria-label="拖曳排序" title="拖曳排序">⠿</span><span class="hs-thumb">${image(artOf(b)) || '<span>活動</span>'}</span><span class="hs-title"><b>${i + 1}. ${esc(label(b, i))}</b><small>${status(b)}</small></span><i class="chev"></i></summary>
+          <summary><span class="hs-grip" aria-label="拖曳排序" title="拖曳排序">⠿</span><span class="hs-thumb" aria-hidden="true"></span><span class="hs-title"><b>${i + 1}. ${esc(label(b, i))}</b><small>${status(b)}</small></span><i class="chev"></i></summary>
           <div class="hs-fields">
-            <div class="hs-actions"><label class="btn ghost small" tabindex="0" role="button">更換圖片<input type="file" accept="image/jpeg,image/png,image/webp" data-replace hidden></label>
+            ${b.type === 'event' ? '<div class="hs-slide-preview" aria-label="橫幅預覽"></div>' : ''}
+            <div class="hs-actions"><label class="btn ghost small" tabindex="0" role="button">${b.type === 'event' && !b.image ? '上傳專用圖片' : '更換圖片'}<input type="file" accept="image/jpeg,image/png,image/webp" data-replace hidden></label>
               ${b.type === 'event' && b.image ? '<button type="button" class="btn ghost small" data-action="auto-image">使用活動圖片</button>' : ''}
               <button type="button" class="btn ghost small" data-action="up" aria-label="向上移動${esc(label(b, i))}" ${i === 0 ? 'disabled' : ''}>↑</button>
               <button type="button" class="btn ghost small" data-action="down" aria-label="向下移動${esc(label(b, i))}" ${i === draft.slides.length - 1 ? 'disabled' : ''}>↓</button>
               <button type="button" class="btn ghost small hs-delete" data-action="delete">刪除</button>
             </div>
-            ${b.type === 'event' ? `<label class="field"><span>綁定活動</span><select data-field="eventId">${events.map(e => `<option value="${esc(e.id)}"${e.id === b.eventId ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>` : ''}
+            ${b.type === 'event' ? `<label class="field"><span>顯示方式</span><select data-field="display">${displays.map(([value, name]) => `<option value="${value}"${(b.display || 'auto') === value ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
+            <p class="note hs-display-note">自動：專用圖片或寬高比 2:1 以上的活動海報會填滿橫幅；其他海報會搭配活動文字。建議使用約 3:1 的橫圖，避免裁切。</p>
+            <label class="field"><span>綁定活動</span><select data-field="eventId">${events.map(e => `<option value="${esc(e.id)}"${e.id === b.eventId ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>` : ''}
             <label class="tg hs-toggle"><span>顯示這張橫幅</span><span class="sp"></span><input type="checkbox" data-field="enabled" ${b.enabled ? 'checked' : ''}></label>
             <label class="field"><span>圖片說明（選填，方便辨識與無障礙閱讀）</span><input data-field="alt" maxlength="100" value="${esc(b.alt || '')}" placeholder="例如：夏日禮盒"></label>
             <label class="field"><span>點擊後前往</span><select data-field="linkType">${types.map(([type, name]) => `<option value="${type}"${(b.linkType || 'none') === type ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
@@ -86,9 +107,12 @@
             <div class="grid2 hs-dates"><label class="field"><span>開始日期（選填）</span><input type="date" data-field="start" value="${esc(b.start || '')}"></label><label class="field"><span>結束日期（選填）</span><input type="date" data-field="end" value="${esc(b.end || '')}"></label></div>
           </div>
         </details>`).join('');
-      rows.querySelectorAll('details').forEach(detail => detail.addEventListener('toggle', () => {
-        if (detail.open) opened.add(detail.dataset.id); else opened.delete(detail.dataset.id);
-      }));
+      rows.querySelectorAll('details').forEach((detail, i) => {
+        paintRowArt(detail, draft.slides[i]);
+        detail.addEventListener('toggle', () => {
+          if (detail.open) opened.add(detail.dataset.id); else opened.delete(detail.dataset.id);
+        });
+      });
       add.disabled = draft.slides.length >= 10;
       if (add.disabled) { host.querySelector('.hs-add-options').hidden = true; add.setAttribute('aria-expanded', 'false'); }
       paintPreview();
@@ -158,6 +182,7 @@
       }
       row.querySelector('.hs-title b').textContent = (draft.slides.indexOf(b) + 1) + '. ' + label(b, draft.slides.indexOf(b));
       row.querySelector('.hs-title small').textContent = status(b);
+      if (key === 'display') paintRowArt(row, b);
       dirty(); paintPreview();
     }
     rows.addEventListener('input', e => { if (e.target.matches('input:not([type=file]):not([type=checkbox])')) fieldChanged(e); });
@@ -213,6 +238,12 @@
     rows.addEventListener('pointercancel', endDrag);
     rows.addEventListener('click', e => { if (e.target.closest('.hs-grip')) e.preventDefault(); });
     paintRows();
+    publicCatalog?.then(c => {
+      catalog = c;
+      if (!host.isConnected) return;
+      rows.querySelectorAll('.hs-row').forEach((row, i) => paintRowArt(row, draft.slides[i]));
+      paintPreview();
+    }).catch(() => { /* Arrangement and uploads still work without live offer prices. */ });
     if (draft.slides.some(b => b.linkType === 'product')) loadProducts();
     return {
       value() {

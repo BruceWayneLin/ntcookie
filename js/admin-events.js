@@ -89,6 +89,7 @@
       ev.prices ??= {};
       ev.productIds ??= [];
       ev.cats ??= [];
+      ev.shopTab ??= {};
     }
     const categories = [{ id: 'canele', name: '可麗露' }, { id: 'meringue', name: '馬林糖' }, { id: 'cookie', name: '造型餅乾' }, ...(settings.categories || [])];
     const tiles = new Map(NTC.shopTiles(settings, products).map(tile => [tile.key, tile]));
@@ -135,6 +136,7 @@
       const card = group.closest('.event-card');
       if (!card) return;
       const ev = events.find(item => item.id === card.dataset.id);
+      if (group.classList.contains('event-shop-tab')) return renderTabProducts(card, ev);
       if (group.classList.contains('event-prices')) return priceChoices(card, ev);
       if (!group.hasAttribute('data-category')) return;
       const box = group.querySelector('.event-checks');
@@ -144,6 +146,74 @@
       }));
       box.innerHTML = checkboxes('productIds', rows, ev.productIds);
     }, true);
+    // The assorted box has no product id in the database. Represent it only
+    // in the editor; persistence keeps actual product IDs and its position.
+    const assortedKey = '@assorted';
+    const orderedTabIds = tab => {
+      const ids = [...tab.productIds];
+      if (Number.isInteger(tab.assortedPosition)) ids.splice(tab.assortedPosition, 0, assortedKey);
+      return ids;
+    };
+    function writeTabOrder(tab, ids) {
+      tab.productIds = ids.filter(id => id !== assortedKey);
+      const position = ids.indexOf(assortedKey);
+      if (position < 0) delete tab.assortedPosition;
+      else tab.assortedPosition = position;
+    }
+    const shopTabFields = new Set(['tabEnabled', 'tabName', 'tabSubtitle', 'tabLayout', 'tabMode']);
+    function renderTabProducts(card, ev) {
+      const section = card.querySelector('.event-shop-tab');
+      const tab = ev.shopTab ||= {};
+      const manual = Array.isArray(tab.productIds);
+      const eligible = NTCEventOffer.tabProducts(settings, products, ev, true);
+      const assorted = NTCEventOffer.tabAssorted(settings, products, ev, true);
+      const count = eligible.length + Number(!!assorted);
+      section.querySelector('[name="tabName"]').placeholder = ev.name || '活動';
+      section.querySelector('[name="tabSubtitle"]').placeholder = NTCEventOffer.tabSubtitle({ ...ev, shopTab: {} });
+      section.querySelector('[name="tabLayout"] option[value=""]').textContent = '自動（' + (count <= 2 ? '大卡片' : '雙欄') + '）';
+      section.querySelector('.event-tab-count').textContent = manual
+        ? `已選 ${orderedTabIds(tab).length} 項・由上往下依序顯示`
+        : `自動帶入 ${count} 項優惠適用商品，隨優惠設定更新。`;
+      const list = section.querySelector('.event-tab-products');
+      const ids = manual ? orderedTabIds(tab) : eligible.slice(0, 5).map(p => p.id);
+      list.innerHTML = ids.map((id, i) => {
+        const p = productById.get(id);
+        const name = id === assortedKey ? '綜合口味禮盒' : p ? productName(p) : '已移除商品（' + id + '）';
+        return `<li data-tab-product="${esc(id)}"><span>${esc(name)}${p && !p.active ? ' <small>未上架</small>' : ''}</span>${manual ? `<div class="event-tab-actions">
+          <button type="button" data-tab-move="-1" aria-label="上移 ${esc(name)}"${i === 0 ? ' disabled' : ''}>↑</button>
+          <button type="button" data-tab-move="1" aria-label="下移 ${esc(name)}"${i === ids.length - 1 ? ' disabled' : ''}>↓</button>
+          <button type="button" data-tab-remove aria-label="移除 ${esc(name)}">移除</button></div>` : ''}</li>`;
+      }).join('') + (!manual && assorted ? '<li>綜合口味禮盒</li>' : '');
+      if (!manual && eligible.length > 5) list.insertAdjacentHTML('beforeend', `<li class="note">另有 ${eligible.length - 5} 項商品</li>`);
+      if (!ids.length && !assorted) list.innerHTML = '<li class="note">目前沒有商品</li>';
+      const picker = section.querySelector('[name="tabProduct"]');
+      picker.closest('label').hidden = !manual;
+      const choices = manual && tab.productIds.length < 300 ? products.filter(p => p.active && p.category !== 'topup' && !tab.productIds.includes(p.id)) : [];
+      const addAssorted = manual && !ids.includes(assortedKey) && settings.canele?.assortedPrice != null && products.some(p => p.category === 'canele' && p.active);
+      const entries = [...(addAssorted ? [[assortedKey, '綜合口味禮盒']] : []), ...choices.map(p => [p.id, productName(p)])];
+      picker.innerHTML = options([['', entries.length ? '選擇商品以加入' : '沒有其他可選商品（最多 300 項）'], ...entries], '');
+      picker.disabled = !entries.length;
+    }
+    function tabEdit(card, ev, input) {
+      const tab = ev.shopTab ||= {};
+      if (input.name === 'tabEnabled') tab.enabled = input.checked;
+      else if (input.name === 'tabMode') {
+        if (input.value === 'auto') { delete tab.productIds; delete tab.assortedPosition; }
+        else if (!Array.isArray(tab.productIds)) {
+          const eligible = NTCEventOffer.tabProducts(settings, products, ev, true);
+          const assorted = NTCEventOffer.tabAssorted(settings, products, ev, true);
+          writeTabOrder(tab, [...eligible.slice(0, 300).map(p => p.id), ...(assorted ? [assortedKey] : [])]);
+          if (eligible.length > 300) NTC.toast('自訂商品最多 300 項，已帶入前 300 項');
+        }
+      } else {
+        const key = { tabName: 'name', tabSubtitle: 'subtitle', tabLayout: 'layout' }[input.name];
+        if (input.value.trim()) tab[key] = input.value;
+        else delete tab[key];
+      }
+      // Keep the caret and keyboard focus while typing into the text inputs.
+      if (input.name === 'tabMode' || input.name === 'tabLayout') renderTabProducts(card, ev);
+      changed(true);
+    }
     function priceChoices(card, ev) {
       const picker = card.querySelector('[name="priceProduct"]');
       const full = Object.keys(ev.prices).length >= 300;
@@ -275,7 +345,7 @@
           <details class="event-section event-poster"><summary>海報</summary>
           <p class="note">最多 6 張，每張限 2 MB 的 JPG、PNG 或 WebP 原圖。</p>
           <fieldset><legend>顯示位置</legend><div class="event-checks">${designChecks('posterSpots', spots, d.posterSpots)}</div></fieldset>
-          <p class="note">活動期間首頁主圖會連到活動商品。勾選首頁時使用第一張海報。可指定要顯示海報的分類，留白會自動配對。</p>
+          <p class="note">活動期間首頁主圖會連到活動商品。勾選首頁時使用第一張海報。橫圖建議約 3:1（946 × 307 或更大），會自動填滿首頁及商店橫幅；也可到「設定 › 首頁輪播」指定顯示方式。可指定要顯示海報的分類，留白會自動配對。</p>
           <div class="event-poster-controls"></div>
           <details class="event-banners"><summary>個別橫幅設定</summary><label>橫幅位置<select name="bannerKey">${options([...keys], Object.keys(ev.banners)[0])}</select></label><div class="event-photo"></div></details></details>
           <details class="event-section"><summary>優惠</summary>
@@ -286,6 +356,16 @@
             <p class="note">商品若也有折數，會以這裡的活動價為準。</p>
             <label>新增商品<select name="priceProduct"></select></label><div class="event-price-rows"></div></details>
           <label class="event-free-ship">${NTC.inlineCopy('admin.event-frozen-boxes', '活動冷凍免運盒數', '冷凍可麗露同一張訂單滿')} <input name="freeShipQty" inputmode="numeric" pattern="[0-9]{1,2}" value="${esc(ev.freeShipQty ?? 0)}"> ${NTC.inlineCopy('admin.event-box-unit', '免運盒數單位', '盒免運')}<small>${NTC.inlineCopy('admin.event-ambient-fee', '活動免運說明', '（餅乾、馬林糖常溫另計；0＝不免運）')}</small></label></details>
+          <details class="event-section event-shop-tab"><summary>商店頁活動分類</summary>
+          <div class="event-tab-setting"><div><strong>顯示活動分類</strong><p class="note">活動期間在商店頁顯示獨立分頁。</p></div><label class="event-toggle"><input type="checkbox" role="switch" name="tabEnabled" aria-label="顯示活動分類"${ev.shopTab?.enabled !== false ? ' checked' : ''}></label></div>
+          <div class="event-tab-pair"><label>分類名稱<input name="tabName" maxlength="16" value="${esc(ev.shopTab?.name || '')}"></label>
+          <label>副標題／日期<input name="tabSubtitle" maxlength="60" value="${esc(ev.shopTab?.subtitle || '')}"></label></div>
+          <p class="note">留白會自動沿用活動名稱及活動期間。</p>
+          <div class="event-tab-pair"><label>商品版型<select name="tabLayout">${options([['', '自動'], ['large', '大卡片（單欄）'], ['grid', '雙欄']], ev.shopTab?.layout || '')}</select></label>
+          <label>顯示商品<select name="tabMode">${options([['auto', '自動・優惠適用商品'], ['manual', '自訂商品與排序']], Array.isArray(ev.shopTab?.productIds) ? 'manual' : 'auto')}</select></label></div>
+          <p class="event-tab-count note"></p><ol class="event-tab-products"></ol>
+          <label hidden>新增商品<select name="tabProduct"></select></label>
+          <p class="note">自訂商品只影響分頁顯示，不會變更優惠價格。</p></details>
           ${holiday ? '' : '<button type="button" data-delete>刪除自訂活動</button>'}</div>`;
       updateSummary(card, ev);
       preview(card, ev);
@@ -340,11 +420,13 @@
         const ev = events.find(item => item.id === card.dataset.id);
         validatePrice(input, productById.get(id));
         ev.prices[id] = input.validity.valid ? Number(input.value) : input.value;
+        if (card.querySelector('.event-shop-tab').open) renderTabProducts(card, ev);
         changed(true);
         return;
       }
       if (!card) return;
       const ev = events.find(item => item.id === card.dataset.id);
+      if (shopTabFields.has(input.name)) return tabEdit(card, ev, input);
       const d = ev.design;
       const value = input.type === 'checkbox' ? input.checked : input.value;
       if (input.dataset.pick) {
@@ -390,6 +472,7 @@
       if (input.name === 'theme') posterControls(card, ev);
       if (designFields.has(input.name) || input.dataset.pick === 'decorations' || ['name', 'fold', 'theme'].includes(input.name)) preview(card, ev);
       if (['name', 'enabled', 'start', 'end'].includes(input.name)) showPriority();
+      if (card.querySelector('.event-shop-tab').open) renderTabProducts(card, ev);
       changed(true);
     }
     form.oninput = edit;
@@ -398,6 +481,14 @@
       const card = input.closest('.event-card');
       if (!card) return;
       const ev = events.find(item => item.id === card.dataset.id);
+      if (input.name === 'tabProduct' && input.value) {
+        const tab = ev.shopTab;
+        const ids = orderedTabIds(tab);
+        if (!ids.includes(input.value) && (input.value === assortedKey || tab.productIds.length < 300)) writeTabOrder(tab, [...ids, input.value]);
+        renderTabProducts(card, ev);
+        changed(true);
+        return;
+      }
       if (input.name === 'priceProduct' && input.value) {
         const id = input.value;
         ev.prices[id] = '';
@@ -454,11 +545,29 @@
         finally { button.disabled = false; }
         return;
       }
+      if (button.hasAttribute('data-tab-remove') || button.hasAttribute('data-tab-move')) {
+        const tab = ev.shopTab;
+        const ids = orderedTabIds(tab);
+        const id = button.closest('[data-tab-product]').dataset.tabProduct;
+        const index = ids.indexOf(id);
+        if (button.hasAttribute('data-tab-remove')) ids.splice(index, 1);
+        else {
+          const to = index + Number(button.dataset.tabMove);
+          if (to >= 0 && to < ids.length) [ids[index], ids[to]] = [ids[to], ids[index]];
+        }
+        writeTabOrder(tab, ids);
+        renderTabProducts(card, ev);
+        const row = [...card.querySelectorAll('[data-tab-product]')].find(r => r.dataset.tabProduct === id);
+        (row?.querySelector('button:not(:disabled)') || card.querySelector('[name="tabProduct"]'))?.focus();
+        changed(true);
+        return;
+      }
       if (button.hasAttribute('data-remove-price')) {
         const row = button.closest('.event-price-row');
         delete ev.prices[row.dataset.product];
         row.remove();
         priceChoices(card, ev);
+        if (card.querySelector('.event-shop-tab').open) renderTabProducts(card, ev);
         card.querySelector('[name="priceProduct"]').focus();
       } else if (button.hasAttribute('data-clear-accent')) {
         ev.design.accent = '';
@@ -497,6 +606,10 @@
         let invalid = card.querySelector('[name="fixedPrice"]:invalid, [name="freeShipQty"]:invalid');
         let message = invalid?.name === 'freeShipQty' ? '免運盒數請填 0～99 的整數' : invalid?.validationMessage;
         if (!invalid && error) { invalid = card.querySelector(`[name="${error[0]}"]`); message = error[1]; }
+        if (!invalid && ev.shopTab?.productIds?.some(id => !productById.has(id) || productById.get(id).category === 'topup')) {
+          invalid = card.querySelector('[name="tabMode"]');
+          message = '商店頁活動分類含已移除或不可選商品，請先移除該商品';
+        }
         if (!invalid) {
           invalid = [...card.querySelectorAll('[name="posterLink"]')].find(el => el.value && !pageLink.test(el.value));
           if (invalid) message = '請選站內頁面，或輸入如 category.html?c=xmas 的相對連結';

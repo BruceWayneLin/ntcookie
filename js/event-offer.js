@@ -1,9 +1,60 @@
 // The home hero and the server-rendered LINE card describe the same public offer.
 const NTCEventOffer = (() => {
+  const visibleProducts = products => products.filter(p => p.active !== false && p.category !== 'topup');
+  const discounted = p => p.listPrice != null && p.price < p.listPrice;
+  const shipsFree = (settings, ev, p) => !!(ev?.freeShipQty &&
+    (p.category === 'canele' || (p.unit === '盒' && settings.categories?.some(c => c.id === p.category && c.temp === 'frozen'))) &&
+    (ev.scope === 'all' || ev.cats?.includes(p.category) || ev.productIds?.includes(p.id) || ev.prices?.[p.id]));
+
+  // The event tab uses the effective prices, never computes discounts again.
+  // Include qualifying shipping-only products even if other SKUs have a sale price.
+  function productsOf(settings, products, ev = settings.event) {
+    if (!ev) return [];
+    return visibleProducts(products).filter(p => discounted(p) || shipsFree(settings, ev, p));
+  }
+  function assortedOf(settings, ev = settings.event) {
+    const s = settings.canele;
+    if (!ev || s?.assortedPrice == null) return null;
+    const box = { category: 'canele', price: s.assortedPrice, listPrice: s.assortedListPrice };
+    return discounted(box) || shipsFree(settings, ev, box) ? box : null;
+  }
+
+  const tabName = ev => ev?.shopTab?.name || ev?.name || '活動';
+  const tabSubtitle = ev => ev?.shopTab?.subtitle || [ev?.start, ev?.end].filter(Boolean).map(d => d.slice(5).replace('-', '/')).join(' – ');
+  const tabLayout = (ev, count) => ev?.shopTab?.layout || (count <= 2 ? 'large' : 'grid');
+  function tabProducts(settings, products, ev = settings.event, raw = false) {
+    if (!ev) return [];
+    const visible = visibleProducts(products);
+    if (Array.isArray(ev.shopTab?.productIds)) {
+      const byId = new Map(visible.map(p => [p.id, p]));
+      return ev.shopTab.productIds.map(id => byId.get(id)).filter(Boolean);
+    }
+    if (!raw) return productsOf(settings, visible, ev);
+    // Admin catalog has list prices, not the effective event prices.
+    return visible.filter(p => {
+      const fixed = ev.prices?.[p.id];
+      const covered = ev.pct && (ev.scope === 'all' || ev.cats?.includes(p.category) || ev.productIds?.includes(p.id));
+      return (fixed > 0 && fixed < p.price) || (covered && Math.max(1, Math.round(p.price * ev.pct / 100)) < p.price) || shipsFree(settings, ev, p);
+    });
+  }
+  function tabAssorted(settings, products, ev = settings.event, raw = false) {
+    if (!ev || !products.some(p => p.category === 'canele' && p.active)) return null;
+    if (Array.isArray(ev.shopTab?.productIds)) {
+      return Number.isInteger(ev.shopTab.assortedPosition) && settings.canele?.assortedPrice != null
+        ? { category: 'canele', price: settings.canele.assortedPrice, listPrice: settings.canele.assortedListPrice } : null;
+    }
+    if (!raw) return assortedOf(settings, ev);
+    const price = settings.canele?.assortedPrice;
+    if (price == null) return null;
+    const box = { category: 'canele', price };
+    const covered = ev.pct && (ev.scope === 'all' || ev.cats?.includes('canele'));
+    return (covered && Math.max(1, Math.round(price * ev.pct / 100)) < price) || shipsFree(settings, ev, box) ? box : null;
+  }
+
   // Use the effective catalog prices. This includes the assorted canelé box.
   function offerOf(settings, products, ev = settings.event) {
-    const visible = products.filter(p => p.active !== false && p.category !== 'topup');
-    const offers = visible.filter(p => p.listPrice != null && p.price < p.listPrice);
+    const visible = visibleProducts(products);
+    const offers = visible.filter(discounted);
     const canele = settings.canele;
     if (canele?.assortedListPrice != null && canele.assortedPrice < canele.assortedListPrice) {
       offers.push({ category: 'canele', price: canele.assortedPrice, listPrice: canele.assortedListPrice });
@@ -11,9 +62,7 @@ const NTCEventOffer = (() => {
     // Free-shipping-only events have no listPrice. Match the same scoped
     // frozen boxes that count towards the server's event shipping threshold.
     const targets = !offers.length && ev?.freeShipQty && ev.scope === 'some'
-      ? visible.filter(p => (p.category === 'canele' ||
-          (p.unit === '盒' && settings.categories?.some(c => c.id === p.category && c.temp === 'frozen'))) &&
-        (ev.cats?.includes(p.category) || ev.productIds?.includes(p.id) || ev.prices?.[p.id]))
+      ? visible.filter(p => shipsFree(settings, ev, p))
       : offers;
     const categories = new Set(targets.map(p => p.category));
     let href = 'shop.html';
@@ -91,6 +140,6 @@ const NTCEventOffer = (() => {
     }));
     return { version: 2, slides: [...eventRows, ...owners, ...original] };
   }
-  return { offerOf, describe, migrateHome, originalImage, eventLink, eventImage };
+  return { offerOf, productsOf, assortedOf, tabName, tabSubtitle, tabLayout, tabProducts, tabAssorted, describe, migrateHome, originalImage, eventLink, eventImage };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = NTCEventOffer;

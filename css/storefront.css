@@ -25,6 +25,8 @@ html:has(.storefront) { background: #faf4ed; }
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+.store-header:has(+ .store-main > .shop-hero) { min-height: clamp(60px, 15vw, 76px); }
+
 .store-back, .store-orders {
   display: inline-flex;
   align-items: center;
@@ -105,7 +107,7 @@ html:has(.storefront) { background: #faf4ed; }
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
-  margin: 2px 0 12px;
+  margin: 0 0 clamp(14px, 3vw, 20px);
   border-bottom: 1px solid var(--store-rule);
 }
 
@@ -118,6 +120,36 @@ html:has(.storefront) { background: #faf4ed; }
   color: var(--store-muted);
   font-size: .875rem;
   cursor: pointer;
+}
+
+/* A pending deep link must not leave a tall, invisible category grid. */
+.event-loading { display: none; }
+html[data-shop-filters-pending] .store-filters { visibility: hidden; }
+html[data-event-tab-pending] :is(#collections, #back2, .store-footer) { display: none; }
+/* Cached tabs and tiles are ready to browse while the catalog refreshes. */
+html:is([data-event-tab-pending], [data-shop-tab-remembered]):not(.page-opening, .vchk, .liffgo) { --page-loading-content: none; }
+html[data-event-tab-pending] .event-loading { display: block; margin: 18px 0; color: var(--store-muted); text-align: center; }
+
+.store-filters button[data-filter="event"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+.store-filters button[data-filter="event"]::before {
+  content: "";
+  flex: none;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--holiday-accent, var(--store-accent));
+}
+.store-filters button[data-filter="event"] > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .store-filters button[aria-pressed="true"] { color: var(--store-accent); font-weight: 700; border-bottom-color: currentColor; }
@@ -290,10 +322,10 @@ html:has(.storefront) { background: #faf4ed; }
 }
 
 /* 11-29：商店頁的搜尋（所有商品：造型餅乾系列與每一片、馬林糖、可麗露、其他分類） */
-.store-search { position: relative; display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 0 6px 0 14px; border: 1.5px solid var(--store-rule); border-radius: 999px; background: #fff; }
+.store-search { position: relative; display: flex; align-items: center; gap: 10px; margin: 0 0 clamp(8px, 2.3vw, 14px); padding: 0 6px 0 15px; border: 1px solid var(--store-rule); border-radius: 999px; background: #fff; }
 .store-search:focus-within { border-color: var(--store-accent); box-shadow: 0 0 0 3px rgba(128, 60, 34, .12); }
 .store-search svg { flex: none; width: 18px; height: 18px; color: var(--store-muted); }
-.store-search input { flex: 1; min-width: 0; min-height: 46px; border: 0; outline: 0; background: none; font: 500 16px/1.2 inherit; color: var(--store-ink); }
+.store-search input { flex: 1; min-width: 0; min-height: 46px; border: 0; outline: 0; background: none; font: 400 16px/1.2 var(--sans); color: var(--store-ink); }
 .store-search input::-webkit-search-cancel-button { display: none; }
 .store-search button { flex: none; min-width: 44px; min-height: 44px; border: 0; border-radius: 999px; background: none; color: var(--store-muted); font-size: 1.1rem; cursor: pointer; }
 .store-results { margin: 0 0 18px; }
@@ -337,3 +369,181 @@ html:has(.storefront) { background: #faf4ed; }
 .contact-page .cp-msg.err { color: #a3262a; font-weight: 700; }
 .contact-page .cp-done { padding: 10px 4px; text-align: center; line-height: 1.7; color: var(--store-ink); }
 .contact-page .cp-done p { margin: 6px 0 0; font-size: .875rem; color: var(--store-muted); }
+
+/* The event collection sits below the shop's shared banner and filters. */
+.event-page {
+  --event-ink: #402f24;
+  --event-caption: #725e50;
+  --event-line: #dfd1bf;
+  --event-card: #fffcf6;
+  --event-column-gap: clamp(12px, 3vw, 26px);
+  margin: 0 0 18px;
+  color: var(--event-ink);
+}
+.event-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 18px;
+  padding: clamp(4px, 1vw, 12px) 2px clamp(14px, 2vw, 20px);
+}
+.event-page-header h2 {
+  margin: 0;
+  font: 700 clamp(1.65rem, 4.8vw, 2.2rem)/1.35 var(--serif);
+  letter-spacing: .045em;
+  overflow-wrap: anywhere;
+}
+.event-page-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--event-caption);
+  font: 500 .8125rem/1.6 var(--sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .045em;
+  overflow-wrap: anywhere;
+}
+.event-page-subtitle::before { content: ""; flex: none; width: 22px; border-top: 1px solid #bba183; }
+.event-product-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px var(--event-column-gap);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.event-page[data-layout="grid"] .event-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.event-product-card { display: flex; flex-direction: column; height: 100%; min-width: 0; }
+.event-product-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background: #f3ebe0;
+  color: var(--event-caption);
+  font-size: .8125rem;
+}
+.event-product-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.event-product-details { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.event-product-details h3 {
+  margin: 0;
+  font: 700 clamp(1.08rem, 3.7vw, 1.45rem)/1.45 var(--serif);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.event-product-description {
+  margin: 9px 0 0;
+  color: var(--event-caption);
+  font: 400 .9375rem/1.75 var(--sans);
+  overflow-wrap: anywhere;
+}
+/* Keep listed flavours and their quantities together when a line wraps. */
+.event-product-description span { display: inline-block; max-width: 100%; }
+.event-purchase { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.event-product-price {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--event-caption);
+  font: 400 .8125rem/1.3 var(--sans);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.event-product-price del { text-decoration-thickness: 1px; }
+.event-price-arrow { color: var(--event-caption); }
+.event-product-price strong { color: var(--store-accent); font-weight: 600; font-size: 1.2rem; letter-spacing: -.035em; }
+.event-product-price strong small { margin-inline-end: 2px; font-size: .68em; letter-spacing: 0; }
+.event-product-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--event-ink);
+  color: #fffaf4;
+  font: 600 .875rem/1.4 var(--sans);
+  cursor: pointer;
+}
+.event-product-add span { font-weight: 400; }
+.event-page[data-layout="large"] .event-product-card {
+  padding: clamp(7px, 1vw, 10px);
+  background: var(--event-card);
+  border: 1px solid var(--event-line);
+  border-radius: 16px;
+  box-shadow: 0 5px 18px -12px #6b4c324a;
+}
+.event-page[data-layout="large"] .event-product-details { justify-content: center; padding: clamp(14px, 3.6vw, 30px); }
+.event-page[data-layout="large"] h3 { font-size: clamp(1.35rem, 3.5vw, 1.85rem); }
+.event-page[data-layout="large"] .event-purchase {
+  justify-content: space-between;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--event-line);
+}
+.event-page[data-layout="large"] .event-product-price strong { font-size: 1.45rem; }
+.event-page[data-layout="grid"] .event-product-photo {
+  outline: 1px solid var(--event-line);
+  outline-offset: 4px;
+  margin: 5px;
+}
+/* Let each pair of photographs set its own height, keeping captions aligned. */
+@supports (grid-template-rows: subgrid) and (width: 1cqw) {
+  .event-page[data-layout="grid"] { container-type: inline-size; }
+  .event-page[data-layout="grid"] .event-product-grid > li,
+  .event-page[data-layout="grid"] .event-product-card {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+  .event-page[data-layout="grid"] .event-product-card { height: auto; }
+  .event-page[data-layout="grid"] .event-product-photo { aspect-ratio: auto; min-height: 26cqw; }
+  .event-page[data-layout="grid"] .event-product-photo img {
+    position: static;
+    max-height: calc((100cqw - var(--event-column-gap)) / 2 - 10px);
+  }
+}
+.event-page[data-layout="grid"] .event-product-details { padding: 12px 2px 0; }
+.event-page[data-layout="grid"] .event-purchase { flex-direction: column; align-items: stretch; margin-top: auto; padding-top: 8px; }
+.event-page[data-layout="grid"] .event-product-add { color: var(--event-ink); background: var(--event-card); border-color: #cbb59f; }
+@media (hover: hover) {
+  .event-product-add:enabled:hover { background: #634937; }
+  .event-page[data-layout="grid"] .event-product-add:enabled:hover { background: #f3e8d9; border-color: #a68b74; }
+}
+.event-page[data-layout] .event-product-add:disabled { background: #eee7de; color: #6f6358; border-color: transparent; cursor: default; }
+.event-product-add:enabled:active { filter: brightness(.93); }
+.event-page-empty { margin: 0; padding: 24px 12px; text-align: center; color: var(--event-caption); }
+.event-page:not([hidden]) ~ .nt-back {
+  width: fit-content;
+  height: auto;
+  min-height: 44px;
+  padding: 0 14px;
+  gap: 8px;
+  color: var(--store-muted);
+  background: none;
+  box-shadow: none;
+  font: 500 .875rem/1.5 var(--sans);
+  letter-spacing: .03em;
+}
+.event-page:not([hidden]) ~ .nt-back i { width: 7px; height: 7px; border-color: currentColor; border-width: 0 0 1.5px 1.5px; }
+@media (min-width: 600px) {
+  .event-page[data-layout="large"] .event-product-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+  .event-page[data-layout="large"] .event-purchase { flex-direction: column; align-items: flex-start; gap: 20px; margin-top: 20px; padding-top: 18px; }
+  .event-page[data-layout="large"] .event-product-add { min-width: 10rem; }
+  .event-page[data-layout="grid"] .event-purchase { flex-direction: row; align-items: center; justify-content: space-between; }
+}
+@media (min-width: 640px) {
+  .event-page { margin-inline: max(-96px, calc((var(--page) - 100vw) / 2)); }
+}

@@ -25,9 +25,14 @@
       delete img.dataset.slideSrc;
     }
   }
-  function eventCard(hero, eager) {
-    const card = make(hero.href ? 'a' : 'div', 'holiday-card');
-    if (hero.href) card.href = hero.href;
+  function eventCard(hero, eager, row = {}, preview = false) {
+    const card = make(hero.href && !preview ? 'a' : 'div', 'holiday-card');
+    if (hero.href && !preview) card.href = hero.href;
+    const src = row.image || hero.image;
+    const display = row.display || 'auto';
+    const autoAspect = display === 'auto' && !row.image;
+    card.classList.toggle('wide-art', !!src && (display === 'full' || (display === 'auto' && !!row.image)));
+    card.classList.toggle('art-pending', !!src && autoAspect);
     card.style.setProperty('--holiday-accent', hero.accent || 'var(--trim)');
     const art = make('span', 'holiday-hero-art');
     const copy = make('span', 'holiday-copy');
@@ -35,7 +40,7 @@
     kicker.textContent = 'SEASONAL EDITION';
     const title = make('strong', '');
     title.textContent = hero.title;
-    if (hero.id) NTC.markRecord(title, 'event', hero.id, hero.titleField, hero.titleField === 'title' ? '首頁海報標題' : '活動名稱');
+    if (hero.id && !preview) NTC.markRecord(title, 'event', hero.id, hero.titleField, hero.titleField === 'title' ? '首頁海報標題' : '活動名稱');
     card.classList.toggle('holiday-long-title', [...hero.title].length > 16);
     const detail = make('span', 'holiday-detail');
     if (hero.price != null) {
@@ -43,27 +48,31 @@
       before.textContent = 'NT' + NTC.money(hero.listPrice);
       price.textContent = 'NT' + NTC.money(hero.price);
       detail.classList.add('holiday-price');
-      detail.append(before, ' → ', price);
+      detail.append(price, before);
       card.setAttribute('aria-label', hero.title + '，原價 ' + before.textContent + '，活動價 ' + price.textContent + (hero.href ? '，選購商品' : ''));
     } else {
-      NTC.setCopy(detail, 'home.event-offer', '活動優惠連結', '選購活動商品');
+      if (preview) detail.textContent = '選購活動商品';
+      else NTC.setCopy(detail, 'home.event-offer', '活動優惠連結', '選購活動商品');
       card.setAttribute('aria-label', hero.title + (hero.href ? '・選購活動商品' : ''));
     }
     copy.append(kicker, title, detail);
     card.append(art, copy);
-    if (hero.image) {
-      const img = imageOf(art, hero.image, '', eager);
-      const assess = () => card.classList.toggle('wide-art', !NTC.editRequested() && img.naturalWidth / img.naturalHeight >= 2.5);
+    if (src) {
+      const img = imageOf(art, src, '', eager);
+      const assess = () => {
+        if (!img.naturalWidth) return;
+        if (autoAspect) card.classList.toggle('wide-art', img.naturalWidth >= 2 * img.naturalHeight);
+        if (!card.classList.contains('wide-art')) card.style.setProperty('--poster-image', 'url(' + JSON.stringify(img.currentSrc || img.src) + ')');
+        card.classList.remove('art-pending');
+      };
       img.addEventListener('load', assess);
+      img.addEventListener('error', () => {
+        // Broken artwork must not leave an empty slide or an invisible link.
+        card.classList.remove('art-pending', 'wide-art');
+        art.hidden = true;
+        img.remove();
+      });
       if (img.complete) assess();
-      // Prefer a genuinely wide event banner, not a crop of a portrait poster.
-      if (hero.banner && hero.banner !== hero.image) {
-        const candidate = new Image();
-        candidate.onload = () => {
-          if (candidate.naturalWidth / candidate.naturalHeight >= 2.5) img.src = candidate.src;
-        };
-        candidate.src = NTC.asset(hero.banner);
-      }
     } else if (hero.motif) {
       art.classList.add('holiday-hero-motif');
       art.innerHTML = NTCEventTheme.icon(hero.motif);
@@ -98,8 +107,7 @@
       const label = banner.alt || (banner.type === 'event' ? hero.title : '首頁橫幅 ' + (i + 1));
       if (banner.type === 'event') {
         const offer = { ...hero, href };
-        if (banner.image) { offer.image = banner.image; offer.banner = ''; }
-        add(eventCard(offer, !slides.length), label, 'event', banner.id);
+        add(eventCard(offer, !slides.length, banner), label, 'event', banner.id);
       } else {
         const content = make(href ? 'a' : 'div', 'owner-banner');
         if (href) content.href = href;
@@ -123,6 +131,7 @@
       return;
     }
     if (!slides.length) {
+      original.classList.add('home-slide-image');
       original.draggable = false;
       original.loading = 'eager';
       NTC.applySite(undefined, original);
@@ -339,5 +348,5 @@
     delete document.documentElement.dataset.heroPending;
     controller = { destroy() { dead = true; clearTimeout(timeout); clearTimeout(settle); cleanup.forEach(fn => fn()); } };
   }
-  window.NTCHomeCarousel = { mount };
+  window.NTCHomeCarousel = { mount, eventCard };
 })();

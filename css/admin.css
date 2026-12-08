@@ -348,7 +348,6 @@ p.note { color: var(--muted); }
 .list-tools { justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
 .list-tools h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; font: 600 19px var(--sans); }
 .list-tools h2 small { color: var(--muted); font: 400 13px var(--sans); white-space: nowrap; }
-#order-range { margin: 4px 0 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .list-menu { position: relative; }
 .list-menu > summary { font-size: 13px; color: var(--ink2); padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
 .list-menu .ui-icon { width: 15px; height: 15px; }
@@ -356,7 +355,7 @@ p.note { color: var(--muted); }
 .statusbar.menu-choices button { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 0; border-radius: 6px; padding: 8px 12px; background: transparent; text-align: left; font-weight: 500; }
 .statusbar.menu-choices button.on { background: var(--tint); color: var(--brown); }
 .order-list, .inquiry-list { padding: 0; }
-.order-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-block: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink2); font-size: 14px; font-variant-numeric: tabular-nums; }
+.order-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink2); font-size: 14px; font-variant-numeric: tabular-nums; }
 .order-page-summary { flex: 1 1 auto; }
 .order-page-summary strong { color: var(--ink); font-weight: 650; }
 .order-page-size { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -515,7 +514,16 @@ details[open]:is(.category-picker, .banner-options, .secondary-actions) > summar
 .hs-preview li { min-width: 0; width: clamp(85px, 25%, 132px); }
 .hs-preview li.hs-empty { width: auto; }
 .hs-preview-art { aspect-ratio: 946 / 307; background: var(--tint); border-radius: 6px; overflow: hidden; display: grid; place-items: center; font-size: 11px; }
-.hs-preview-art img, .hs-thumb img { display: block; height: 100%; width: 100%; object-fit: contain; }
+.hs-preview-art, .hs-thumb, .hs-slide-preview { position: relative; container-type: inline-size; }
+.hs-preview-art img, .hs-thumb img, .hs-slide-preview img { display: block; height: 100%; width: 100%; object-fit: cover; }
+.hs-slide-preview { aspect-ratio: 946 / 307; width: 100%; max-width: 560px; border-radius: 8px; overflow: hidden; background: var(--tint); margin: 0 0 12px; }
+/* Miniatures use the storefront card's layout with proportional type. */
+:is(.hs-preview-art, .hs-thumb) .holiday-copy { gap: 1.35cqw; }
+:is(.hs-preview-art, .hs-thumb) .holiday-kicker { font-size: 2.2cqw; }
+:is(.hs-preview-art, .hs-thumb) .holiday-copy strong { font-size: 4.7cqw; }
+:is(.hs-preview-art, .hs-thumb) .holiday-long-title strong { font-size: 3.8cqw; }
+:is(.hs-preview-art, .hs-thumb) .holiday-detail { font-size: 3.3cqw; }
+.hs-display-note { margin: -3px 0 12px; }
 .hs-preview li small { display: block; color: var(--muted); font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 3px; }
 .hs-row { border-top: 1px solid var(--line); }
 .hs-row > summary { display: flex; gap: 12px; align-items: center; min-height: 65px; cursor: pointer; list-style: none; }
@@ -528,6 +536,11 @@ details[open]:is(.category-picker, .banner-options, .secondary-actions) > summar
 .hs-row[open] > summary .chev { transform: rotate(225deg); margin-top: 4px; }
 [data-acc="首頁輪播"] { scroll-margin-top: calc(var(--header) + 12px); }
 .hs-fields { padding: 2px 0 14px; }
+.hs-fields select, .hs-event-picker select {
+  -webkit-appearance: none; appearance: none; height: 44px; min-height: 44px; padding: 0 26px 0 12px;
+  background: linear-gradient(45deg, transparent 50%, var(--brown) 50%) calc(100% - 13px) 50% / 5px 5px no-repeat,
+    linear-gradient(135deg, var(--brown) 50%, transparent 50%) calc(100% - 8px) 50% / 5px 5px no-repeat #fff;
+}
 .hs-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; align-items: center; }
 .hs-actions .hs-delete { margin-left: auto; color: var(--red); }
 .hs-actions button:disabled { opacity: .35; cursor: default; }

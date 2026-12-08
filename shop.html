@@ -2,10 +2,14 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1208r"></script>
+<script src="js/event-theme.js?v=1208t"></script>
 <script>
-  // Reserve the existing intro slot before first paint when slides are known.
+  // Keep the intro behind the reserved banner slot when slides are known.
   if (window.NTCEventTheme?.mayHaveHomeEvent(true)) document.documentElement.dataset.heroPending = '';
+  // Do not show an unconfirmed four-tab row before the remembered or live catalog is painted.
+  document.documentElement.dataset.shopFiltersPending = '';
+  // A direct event link should not flash the ordinary categories while checking the catalog.
+  if (new URLSearchParams(location.search).get('tab') === 'event') document.documentElement.dataset.eventTabPending = '';
 </script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
@@ -18,13 +22,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/app.css?v=1208r">
 <link rel="stylesheet" href="css/shop-tiles.css?v=1011">
-<link rel="stylesheet" href="css/storefront.css?v=1130e">
+<link rel="stylesheet" href="css/storefront.css?v=1208t">
 <style>/* 11-23 j: a category card made from its first photo: the small line under its name */
 .store-category-sub { color: var(--store-muted); font: 600 .875rem/1.35 var(--serif); }
 </style>
 <title>線上商店｜N.T Cookie × N.T Canelé</title>
 <meta name="description" content="N.T Cookie × N.T Canelé 線上商店：可麗露禮盒、馬林糖一口酥，線上下單、LINE Pay 付款。">
-<link rel="stylesheet" href="css/themes.css?v=1208r">
+<link rel="stylesheet" href="css/themes.css?v=1208t">
 </head>
 <body class="storefront">
 <header class="store-header">
@@ -44,7 +48,7 @@
   <div class="store-search" role="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input id="store-q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" data-edit="shop.search-hint" data-edit-label="搜尋欄提示" data-edit-placeholder placeholder="搜尋商品，例如：皮卡丘、抹茶、奶油" aria-label="搜尋所有商品"><button type="button" id="store-q-x" aria-label="清除搜尋" hidden>✕</button></div>
   <div class="store-results" id="store-results" hidden></div>
-  <div class="store-filters" role="group" aria-label="篩選甜點分類" hidden>
+  <div class="store-filters" role="group" aria-label="篩選甜點分類">
     <button type="button" data-filter="all" data-edit="shop.filter-all" data-edit-label="篩選按鈕・全部" aria-controls="collections" aria-pressed="true">全部</button>
     <button type="button" data-filter="cookie" data-edit="shop.filter-cookie" data-edit-label="篩選按鈕・造型餅乾" aria-controls="collections" aria-pressed="false">造型餅乾</button>
     <button type="button" data-filter="gift" data-edit="shop.filter-gift" data-edit-label="篩選按鈕・送禮小點" aria-controls="collections" aria-pressed="false">送禮小點</button>
@@ -88,6 +92,8 @@
       </a>
     </li>
   </ul>
+  <p class="event-loading" role="status">活動商品載入中…</p>
+  <section class="event-page" id="event-products" aria-labelledby="event-page-title" hidden></section>
   <p class="sr-only" id="filter-status" role="status"></p>
   <a class="nt-back" id="back2" href="index.html"><i aria-hidden="true"></i><nt-copy data-edit="nav.back" data-edit-label="返回按鈕">返回上一頁</nt-copy></a>
 </main>
@@ -104,13 +110,13 @@
   </div>
   <form method="dialog"><button type="submit" autofocus data-edit="shop.close" data-edit-label="關閉">關閉</button></form>
 </dialog>
-<script src="js/event-offer.js?v=1208r"></script>
-<script src="js/home-carousel.js?v=1208r"></script>
-<script src="js/config.js?v=1208r"></script>
+<script src="js/event-offer.js?v=1208t"></script>
+<script src="js/home-carousel.js?v=1208t"></script>
+<script src="js/config.js?v=1208t"></script>
 <script src="js/app.js?v=1208r"></script>
 <script src="js/shop-tiles.js?v=1081"></script>
 <script src="js/shop.js?v=1207x"></script>
-<script src="js/search.js?v=1207t"></script>
+<script src="js/search.js?v=1208t"></script>
 <script>
   NTCEventTheme.restoreHomeHero();
   // top-left 「首頁」 always goes to the main menu; 返回上一頁 at the bottom goes back to wherever the customer came from
@@ -124,6 +130,30 @@
   // any other gets a card made from its first photo and its name. Remembered on this phone, so the next visit opens in her order straight away.
   const filters = NTC.$('.store-filters');
   const collections = NTC.$('#collections');
+  const eventProducts = NTC.$('#event-products');
+  let activeEvent = null, eventCount = 0, searching = false, catalogPending = true;
+  // A presentation hint, never cached product/pricing data. Scope it to the
+  // current API and expire it after the event's last Taipei calendar day.
+  const eventTabKey = 'ntc-shop-event-tab:' + NTC.apiBase;
+  function rememberedEventTab() {
+    try {
+      if (NTCEventTheme.previewTheme || NTC.editRequested()) return null;
+      const hint = JSON.parse(localStorage.getItem(eventTabKey));
+      if (typeof hint?.name === 'string' && hint.name && typeof hint.end === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(hint.end) && hint.end >= NTCEventTheme.today()) {
+        return { name: hint.name, end: hint.end };
+      }
+      localStorage.removeItem(eventTabKey);
+    } catch { /* Storage is optional. */ }
+    return null;
+  }
+  function rememberEventTab(ev) {
+    try {
+      if (NTCEventTheme.previewTheme || NTC.editRequested()) return;
+      if (ev) localStorage.setItem(eventTabKey, JSON.stringify({ name: NTCEventOffer.tabName(ev), end: ev.end }));
+      else localStorage.removeItem(eventTabKey);
+    } catch { /* Storage is optional. */ }
+  }
+  let wantsEvent = new URLSearchParams(location.search).get('tab') === 'event';
   const e = NTC.esc;
   const keyOf = (a) => { const h = a.getAttribute('href') || ''; const g = /^cookies\.html\?g=([\w-]+)/.exec(h); return g ? `g-${g[1]}` : (/^(meringue|canele|custom)\.html/.exec(h) || [])[1] || ''; };
   const house = {}; // key → the designer's own tile
@@ -154,32 +184,103 @@
   };
   function applyFilter() {
     const b = filters.querySelector('[aria-pressed="true"]'); const c = b ? b.dataset.filter : 'all'; let n = 0;
+    const eventOn = c === 'event';
     for (const li of collections.children) { li.hidden = c !== 'all' && li.dataset.collection !== c; if (!li.hidden) n++; }
-    NTC.$('#filter-status').innerHTML = NTC.copyParts('shop.filter-count')`${b?.textContent || '全部'}，共 ${n} 個分類`;
+    collections.hidden = searching || eventOn;
+    eventProducts.hidden = searching || !eventOn || catalogPending;
+    filters.hidden = searching || (!activeEvent && filters.children.length < 3);
+    document.documentElement.toggleAttribute('data-event-tab-pending', catalogPending && wantsEvent && !searching);
+    NTC.$('#filter-status').innerHTML = eventOn
+      ? (catalogPending ? '活動商品載入中…' : NTC.copyParts('shop.event-count')`${b.textContent}，共 ${eventCount} 個商品`)
+      : NTC.copyParts('shop.filter-count')`${b?.textContent || '全部'}，共 ${n} 個分類`;
   }
   let painted = '';
   function paint(list) {
     const sig = JSON.stringify(list.map((t) => [t.key, t.name, t.sub, t.banner, t.cover, t.collection, t.featureBanner]));
-    if (sig === painted) return; painted = sig;
-    collections.replaceChildren(...list.map(tileLi));
+    if (sig !== painted) {
+      painted = sig;
+      collections.replaceChildren(...list.map(tileLi));
+    }
+    paintFilters();
+  }
+  function paintFilters() {
     const have = FILTERS.filter(([c]) => [...collections.children].some((li) => li.dataset.collection === c));
-    const was = filters.querySelector('[aria-pressed="true"]'); const cur = was ? was.dataset.filter : 'all';
+    const was = filters.querySelector('[aria-pressed="true"]'); const cur = activeEvent && wantsEvent ? 'event' : was?.dataset.filter === 'event' ? 'all' : was?.dataset.filter || 'all';
     filters.innerHTML = [['all', '全部'], ...have].map(([c, n]) => `<button type="button" data-filter="${c}" aria-controls="collections" aria-pressed="${c === cur}" ${NTC.copyAttrs('shop.filter-' + c, '篩選按鈕・' + n)}>${n}</button>`).join('');
-    if (!filters.querySelector('[aria-pressed="true"]')) filters.firstElementChild.setAttribute('aria-pressed', 'true');
-    filters.style.gridTemplateColumns = `repeat(${have.length + 1}, minmax(0, 1fr))`;
-    filters.hidden = have.length < 2;
+    if (activeEvent) {
+      const name = NTCEventOffer.tabName(activeEvent);
+      const tab = document.createElement('button');
+      tab.type = 'button'; tab.dataset.filter = 'event'; tab.setAttribute('aria-controls', 'event-products');
+      tab.setAttribute('aria-pressed', String(cur === 'event'));
+      const label = document.createElement('span');
+      label.textContent = name;
+      tab.title = name;
+      if (activeEvent.id && !activeEvent.shopTab?.name) NTC.markRecord(label, 'event', activeEvent.id, 'name', '活動名稱');
+      tab.append(label);
+      filters.prepend(tab);
+    }
+    if (!filters.querySelector('[aria-pressed="true"]')) filters.querySelector('[data-filter="all"]').setAttribute('aria-pressed', 'true');
+    filters.style.gridTemplateColumns = `repeat(${filters.children.length}, minmax(0, 1fr))`;
     applyFilter();
+    if (activeEvent || !catalogPending) delete document.documentElement.dataset.shopFiltersPending;
+  }
+  function renderEventPage(ev, rows, catalog) {
+    const title = NTCEventOffer.tabName(ev);
+    const subtitle = NTCEventOffer.tabSubtitle(ev);
+    const layout = NTCEventOffer.tabLayout(ev, rows.length);
+    eventProducts.dataset.layout = layout;
+    const price = r => {
+      const amount = NTC.money(r.lo).replace('$', '<small>NT$</small>');
+      return r.oldLo != null && r.oldLo > r.lo
+        ? `<del aria-label="原價 NT${NTC.money(r.oldLo)}">NT${NTC.money(r.oldLo)}</del><span aria-hidden="true" class="event-price-arrow">→</span><strong aria-label="活動價 NT${NTC.money(r.lo)}">${amount}</strong>`
+        : `<strong>${amount}</strong>`;
+    };
+    eventProducts.innerHTML = `<header class="event-page-header"><h2 id="event-page-title">${e(title)}</h2>${subtitle ? `<p class="event-page-subtitle">${e(subtitle)}</p>` : ''}</header>
+      <ul class="event-product-grid">${rows.map(r => {
+        const product = r.kind === 'product' ? catalog.byId[r.id] : null;
+        return `<li><article class="event-product-card" data-product-id="${e(r.id)}">
+        <div class="event-product-photo">${r.photo ? `<img src="${e(NTC.asset(r.photo))}" alt="" loading="lazy">` : '<span>照片準備中</span>'}</div>
+        <div class="event-product-details"><h3 ${product ? NTC.productAttrs(product) : ''}>${e(r.name)}</h3>
+          ${layout === 'large' && product?.desc ? `<p class="event-product-description" ${NTC.productAttrs(product, 'desc')}><span>${e(product.desc).replace(/([、：])/g, '$1</span><span>')}</span></p>` : ''}
+          <div class="event-purchase">
+            <p class="event-product-price">${price(r)}</p>
+            <button type="button" class="event-product-add" data-event-add="${e(r.id)}"${r.soldOut ? ' disabled' : ''}>${r.soldOut ? '售完' : '<span aria-hidden="true">＋</span>加入購物車'}</button>
+          </div>
+        </div></article></li>`;
+      }).join('')}</ul>`;
+    const byId = new Map(rows.map(r => [r.id, r]));
+    eventProducts.onclick = e => {
+      const button = e.target.closest('[data-event-add]');
+      if (!button || button.disabled) return;
+      const row = byId.get(button.dataset.eventAdd);
+      const p = catalog.byId[row.id];
+      // These existing purchase flows enforce quantity and personalization rules.
+      if (row.kind === 'assorted') NTC.openAssorted();
+      else if (p.category === 'canele') NTC.openCaneleSingle(p);
+      else if (p.category === 'cookie' && p.textLabel) location.href = row.href;
+      else NTC.openProduct(p);
+    };
   }
   filters.addEventListener('click', (event) => {
     const selected = event.target.closest('button[data-filter]');
     if (!selected || selected.getAttribute('aria-pressed') === 'true') return;
+    wantsEvent = selected.dataset.filter === 'event';
+    try {
+      const u = new URL(location.href);
+      if (wantsEvent) u.searchParams.set('tab', 'event');
+      else if (u.searchParams.get('tab') === 'event') u.searchParams.delete('tab');
+      if (u.href !== location.href) history.replaceState(history.state, '', u.href);
+    } catch (err) { /* old browser: no address update */ }
     filters.querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button === selected)));
     applyFilter();
   });
   { // first paint: what this phone saw last time, or the house tiles
     let seen = null; let bans = {};
     try { seen = JSON.parse(localStorage.getItem('ntc-shop-tiles') || 'null'); bans = JSON.parse(localStorage.getItem('ntc-banners') || '{}') || {}; } catch (err) { /* nothing remembered yet */ }
-    paint(Array.isArray(seen) && seen.length ? seen : Object.keys(house).map((k) => ({ key: k, banner: typeof bans[k] === 'string' ? bans[k] : '', href: house[k].querySelector('a').getAttribute('href') })));
+    // Only reveal a remembered tab row together with its remembered categories.
+    if (Array.isArray(seen)) activeEvent = rememberedEventTab();
+    if (activeEvent) document.documentElement.dataset.shopTabRemembered = '';
+    paint(Array.isArray(seen) && (seen.length || activeEvent) ? seen : Object.keys(house).map((k) => ({ key: k, banner: typeof bans[k] === 'string' ? bans[k] : '', href: house[k].querySelector('a').getAttribute('href') })));
   }
   // 11-29：搜尋所有商品。打字時分類格子先收起來，換成結果；每個結果直接連到那個商品的頁面。只搜客人看得到的（上架、分類沒被店家隱藏）
   const qIn = NTC.$('#store-q'); const qX = NTC.$('#store-q-x'); const results = NTC.$('#store-results');
@@ -205,12 +306,11 @@
   function search() {
     const q = qIn.value.trim(); qX.hidden = !q;
     try { const u = new URL(location.href); if (q && !selectedProduct) u.searchParams.set('q', q); else u.searchParams.delete('q'); if (!selectedProduct) u.searchParams.delete('product'); if (u.href !== location.href) history.replaceState(history.state, '', u.href); } catch (err) { /* old browser: no address update */ } // 點進商品再按返回，搜尋結果還在
-    const on = !!q; results.hidden = !on; collections.hidden = on; if (on) filters.hidden = true; else paintFilters();
+    const on = searching = !!q; results.hidden = !on; applyFilter();
     if (!on) return;
     if (!index) { results.innerHTML = `<p class="sr-empty" ${NTC.copyAttrs(loadFailed ? 'shop.search-error' : 'shop.search-loading', '搜尋載入提示')}>${loadFailed ? '商品載入失敗，請重新整理這一頁' : '商品載入中…'}</p>`; return; }
     results.innerHTML = NTC.search.html(selectedProduct ? exactProduct() : NTC.search.find(index, q), q, '換個字試試，或按 ✕ 看全部分類');
   }
-  const paintFilters = () => { filters.hidden = filters.children.length < 3; };
   qIn.addEventListener('input', (ev) => { if (!ev.isComposing) { selectedProduct = ''; search(); } }); // 注音打到一半（ㄆㄧ）先不搜，選好字才搜
   qIn.addEventListener('compositionend', () => { selectedProduct = ''; search(); });
   qIn.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); qIn.blur(); } });
@@ -229,11 +329,25 @@
   NTC.catalog().then((c) => {
     const banners = c.settings.banners || {};
     try { localStorage.setItem('ntc-banners', JSON.stringify(banners)); } catch (err) { /* the 可麗露／馬林糖 pages read this too */ }
-    const list = NTC.shopTiles(c.settings, c.products).filter(NTC.tileShown);
+    const tiles = NTC.shopTiles(c.settings, c.products);
+    const list = tiles.filter(NTC.tileShown);
     for (const t of list) {
       const category = c.settings.categories?.find(cat => cat.id === t.id);
       t.featureBanner = !!c.settings.event && !!t.banner && !house[t.key] && !category?.photo;
     }
+    activeEvent = c.settings.event?.shopTab?.enabled !== false ? c.settings.event || null : null;
+    // An event may deliberately hide its ordinary tile (the tab is its entry point).
+    // Only active, event-eligible products enter this separate view; general search keeps its existing visibility rules.
+    const eventRows = activeEvent ? NTC.search.eventIndex(c, tiles.filter(t => t.live)) : [];
+    eventCount = eventRows.length;
+    // Even an enabled tab needs at least one actually renderable product.
+    if (!eventCount) activeEvent = null;
+    catalogPending = false;
+    if (!activeEvent && wantsEvent) {
+      wantsEvent = false;
+      try { const u = new URL(location.href); u.searchParams.delete('tab'); history.replaceState(history.state, '', u.href); } catch (err) { /* */ }
+    }
+    if (activeEvent) renderEventPage(activeEvent, eventRows, c);
     paint(list);
     const posters = NTCEventTheme.categoryPosters(c.settings, c.products, list);
     for (const li of collections.children) {
@@ -251,6 +365,7 @@
     }
     buildSearch(c, list);
     try { localStorage.setItem('ntc-shop-tiles', JSON.stringify(list.map(({ key, kind, name, sub, href, collection, banner, cover, featureBanner }) => ({ key, kind, name, sub, href, collection, banner, cover, featureBanner })))); } catch (err) { /* this phone cannot remember */ }
+    if (!c.settings.preview) rememberEventTab(activeEvent);
     const rows = NTC.shopNotes(c.settings, true).filter((r) => !r.hidden && (r.title || r.text));
     NTC.$('#shopping-body').innerHTML = `<dl class="store-rules">${rows.map((r) => `<dt ${NTC.copyAttrs('shop.info-title-' + r.key, '購物須知標題・' + r.title)}>${e(r.title)}</dt><dd>${r.text.replace(/\n/g, '<br>')}</dd>`).join('')}</dl>`;
     if (location.hash === '#notes' && typeof info.showModal === 'function') {
@@ -259,7 +374,18 @@
       if (notice) notice.addEventListener('close', () => info.showModal(), { once: true });
       else info.showModal();
     }
-  }).catch(() => { loadFailed = true; if (qIn.value.trim()) search(); }).finally(() => collections.setAttribute('aria-busy', 'false'));
+  }).catch(() => {
+    loadFailed = true;
+    catalogPending = false;
+    activeEvent = null;
+    paintFilters();
+    if (qIn.value.trim()) search();
+  }).finally(() => {
+    collections.setAttribute('aria-busy', 'false');
+    delete document.documentElement.dataset.eventTabPending;
+    delete document.documentElement.dataset.shopFiltersPending;
+    delete document.documentElement.dataset.shopTabRemembered;
+  });
 </script>
 </body>
 </html>
