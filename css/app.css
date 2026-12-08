@@ -42,13 +42,9 @@ html:has(.portrait-notice[open]) { overflow: hidden; overscroll-behavior: none; 
   text-align: center; outline: none;
 }
 .portrait-notice::backdrop { background: #f8ede7; }
-.portrait-pastry { display: block; width: auto; height: min(42dvh, 163px); flex: none; }
+.portrait-spinner { flex: none; }
 .portrait-notice p { margin: min(3dvh, 13px) 0 0; font: 500 clamp(18px, 5.8dvh, 24px)/1.5 var(--sans); letter-spacing: .12em; }
 .portrait-hint { width: 29px; height: 27px; margin-top: min(3dvh, 14px); color: #9b7864; }
-@media (prefers-reduced-motion: no-preference) {
-  .portrait-notice[open] .pastry-turn { animation: pastry-turn 28s linear infinite; transform-origin: 0 0; }
-}
-@keyframes pastry-turn { to { transform: rotate(1turn); } }
 
 /* ---------- pages that ARE the design (scaled 1 design px = --u) ---------- */
 .dz { position: relative; width: min(100vw, var(--page)); margin: 0 auto; }
@@ -310,14 +306,14 @@ html::after {
 }
 .loading-cover { display: none; align-items: center; justify-content: center; flex-direction: column; gap: 6px; font-weight: 700; color: var(--ink2); }
 .loading-cover.show { display: flex; }
-html::after, .loading-cover .spinner {
+html::after, .loading-cover .spinner, .portrait-spinner {
   width: var(--loading-art-width);
   height: var(--loading-art-width);
   background: var(--loading-art) center / contain no-repeat;
 }
 @keyframes loading-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: no-preference) {
-  html::after, .loading-cover .spinner { animation: loading-spin 1.1s linear infinite; }
+  html::after, .loading-cover .spinner, .portrait-spinner { animation: loading-spin 1.1s linear infinite; }
 }
 @media (prefers-reduced-motion: reduce) { .pcard, .sheet, .sheet-mask, .cartbar, .toast { transition: none; } }
 

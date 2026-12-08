@@ -103,7 +103,7 @@ html[data-signature] body { isolation: isolate; }
 .shop-hero .store-intro::before { left: 0; }
 html[data-hero-pending] .shop-hero .store-intro,
 .shop-hero:has(.home-hero:not([hidden])) .store-intro { visibility: hidden; }
-.shop-hero + .store-search, .home-hero + .home-search { margin-block-start: clamp(20px, 5vw, 32px); }
+.shop-hero + .store-search, .home-hero + .home-search { margin-block-start: clamp(10px, 2.5vw, 16px); }
 :is(.store-search, .home-search) input:placeholder-shown { text-overflow: ellipsis; }
 :is(.store-search, .home-search) input::placeholder { color: #7c7068; opacity: 1; }
 
