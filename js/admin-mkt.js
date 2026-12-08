@@ -29,6 +29,8 @@
   const kpi = (label, value, sub, sp) => `<div class="kpi"><span>${label}</span><b>${value}</b>${sub || ''}${sp || ''}</div>`;
 
   // ---------- 圖：每天的折線（來逛）和長條（成交金額）
+  const dailyReadout = (daily, fmt) => `<label class="mk-readout"><span>單日明細</span><select>
+    ${daily.map(d => `<option>${esc(fmt(d))}</option>`).join('')}</select></label>`;
   function lineChart(daily, key, fmt) {
     const W = CW; const H = 170; const L = 34; const R = 8; const T = 10; const B = 22;
     const vals = daily.map((d) => d[key]); const max = Math.max(1, ...vals); const nice = niceMax(max);
@@ -41,7 +43,7 @@
     return `<div class="mk-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="每天的趨勢">${grid}
       <path d="${path} L${x(vals.length - 1)},${y(0)} L${x(0)},${y(0)} Z" class="area"/><path d="${path}" class="line"/>
       ${vals.length <= 1 ? `<circle cx="${x(0)}" cy="${y(vals[0] || 0)}" r="4" class="dot"/>` : ''}
-      <line class="cross" x1="0" x2="0" y1="${T}" y2="${H - B}" style="display:none"/><circle class="cross-dot" r="4.5" cx="0" cy="0" style="display:none"/>${ticks}${hits}</svg></div>`;
+      <line class="cross" x1="0" x2="0" y1="${T}" y2="${H - B}" style="display:none"/><circle class="cross-dot" r="4.5" cx="0" cy="0" style="display:none"/>${ticks}${hits}</svg>${dailyReadout(daily, fmt)}</div>`;
   }
   function barChart(daily, key, fmt) {
     const W = CW; const H = 150; const L = 44; const R = 8; const T = 10; const B = 22;
@@ -52,7 +54,7 @@
     const bars = daily.map((d, i) => { const cx = L + slot * i + slot / 2; const h = y(0) - y(vals[i]);
       return `${vals[i] ? `<path class="bar" d="${roundTop(cx - bw / 2, y(vals[i]), bw, h)}"/>` : ''}<rect class="hit" x="${(L + slot * i).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${H - T - B}" data-tip="${esc(fmt(d))}"/>`; }).join('');
     const ticks = daily.map((d, i) => (showTick(daily, i) ? `<text x="${L + slot * i + slot / 2}" y="${H - 6}" class="ax" text-anchor="middle">${md(d.day)}</text>` : '')).join('');
-    return `<div class="mk-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="每天的金額">${grid}${bars}${ticks}</svg></div>`;
+    return `<div class="mk-chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="每天的金額">${grid}${bars}${ticks}</svg>${dailyReadout(daily, fmt)}</div>`;
   }
   const showTick = (daily, i) => i === 0 || i === daily.length - 1 || ((+daily[i].day.slice(8)) % 7 === 1 && daily.length - 1 - i >= 3); // 最後一天前面三天內不放，免得疊在一起
   const roundTop = (x, y, w, h) => { const r = Math.min(4, w / 2, h); return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`; };
@@ -75,14 +77,16 @@
     const cells = heat.map((row, d) => `<span class="wd">${WEEK[d]}</span>${row.map((n, h) => `<i style="--k:${n ? (0.12 + 0.88 * n / max).toFixed(2) : 0}" data-tip="${esc(`星期${WEEK[d]} ${h}:00–${h + 1}:00：來逛 ${n} 次`)}"></i>`).join('')}`).join('');
     const hours = `<span></span>${Array.from({ length: 24 }, (_, h) => `<b>${h % 6 === 0 ? h : ''}</b>`).join('')}`;
     return `<div class="mk-heat" role="img" aria-label="星期幾、幾點來逛的熱度">${cells}${hours}</div>
-      <div class="mk-legend"><span>少</span><span class="ramp"></span><span>多</span></div>`;
+      <div class="mk-legend"><span>少</span><span class="ramp"></span><span>多</span></div>
+      <label class="mk-readout"><span>時段明細</span><select>${heat.map((row, d) => `<optgroup label="星期${WEEK[d]}">
+        ${row.map((n, h) => `<option>星期${WEEK[d]} ${h}:00–${h + 1}:00・來逛 ${num(n)} 次</option>`).join('')}</optgroup>`).join('')}</select></label>`;
   }
 
   // ---------- 表：一欄附長條
   function barTable(rows, cols) {
     const max = Math.max(1, ...rows.map((r) => r.bar));
-    return `<table class="mk-tbl"><thead><tr>${cols.map((c, i) => `<th${i ? '' : ' class="l"'}>${c}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr class="${r.cls || ''}">
-      <td class="l"><span class="nm">${r.label}</span><span class="mini"><i style="width:${(r.bar / max * 100).toFixed(1)}%"></i></span></td>${r.cells.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    return `<div class="mk-table-scroll"><table class="mk-tbl"><thead><tr>${cols.map((c, i) => `<th${i ? '' : ' class="l"'}>${c}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr class="${r.cls || ''}">
+      <td class="l"><span class="nm">${r.label}</span><span class="mini"><i style="width:${(r.bar / max * 100).toFixed(1)}%"></i></span></td>${r.cells.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
   const hbars = (rows) => { const max = Math.max(1, ...rows.map((r) => r.n)); return `<div class="hb">${rows.map((r) => `<span>${esc(r.label)}</span><span class="bar" data-tip="${esc(r.tip || `${r.label}：${num(r.n)}`)}"><i style="--w:${(r.n / max * 100).toFixed(1)}%"></i></span><span class="v">${r.v || num(r.n)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</span>`).join('')}</div>`; };
 
@@ -159,9 +163,7 @@
       <div class="mk-month"><button id="mk-prev" aria-label="上個月">‹</button><b>${yy} 年 ${+mm} 月</b><button id="mk-next" aria-label="下個月" ${m.month >= thisMonth() ? 'disabled' : ''}>›</button></div>
       ${LS.partial ? `<p class="mk-cap">這個月 1–${m.days} 日；▲▼ 跟上個月同一段日子（1–${LS.days} 日）比</p>` : ''}
 
-      ${ins.length ? `<div class="panel mk-ins"><h2>💡 本月重點</h2><ul>${ins.map(([i, t]) => `<li><span>${i}</span><p>${esc(t)}</p></li>`).join('')}</ul></div>` : ''}
-
-      <div class="panel"><h2>💰 成交</h2>
+      <div class="panel"><h2>成交</h2>
         <div class="kpis">
           ${kpi('實收金額（已扣退款）', money(S.paidAmount), delta(S.paidAmount, LS.sales.paidAmount, money, cmp), spark(m.daily.map((d) => d.paid)))}
           ${kpi('成交筆數', `${num(S.paid)} 筆`, delta(S.paid, LS.sales.paid, (n) => n + ' 筆', cmp))}
@@ -177,7 +179,10 @@
         <p class="note mk-foot">只算客人的訂單（店家自己下的測試單不算），以下單日期算月份。下單率＝有送出訂單的來逛 ÷ 來逛次數。</p>
       </div>
 
-      <div class="panel"><h2>👀 來客</h2>
+      ${ins.length ? `<details class="panel mk-ins"><summary>本月重點 <small>${ins.length} 則</small></summary>
+        <ul>${ins.map(([, t]) => `<li><p>${esc(t)}</p></li>`).join('')}</ul></details>` : ''}
+
+      <div class="panel"><h2>來客</h2>
         <div class="kpis">
           ${kpi('來逛次數', num(T.visits), delta(T.visits, LS.traffic.visits, num, cmp), spark(m.daily.map((d) => d.visits)))}
           ${kpi('不同的人（手機）', num(T.visitors), `<small class="mk-d">第一次來 ${num(T.newVisitors)}・回頭 ${num(Math.max(0, T.visitors - T.newVisitors))}</small>`)}
@@ -194,14 +199,14 @@
         ${m.devices.length ? barTable(srcRows(m.devices, DEV), ['裝置', '來逛', '加購率', '下單率']) : '<p class="note">還沒有資料</p>'}
       </div>
 
-      <div class="panel"><h2>🚪 客人在哪裡停下來</h2>
+      <div class="panel"><h2>客人在哪裡停下來</h2>
         ${funnelChart(f)}
         <div class="mk-sub">在哪一頁離開${worstPage ? ` <span class="flag">最多人在「${esc(worstPage.name)}」離開：${num(worstPage.exits)} 次</span>` : ''}</div>
         ${m.pages.length ? barTable(m.pages.map((p) => ({ label: esc(p.name), bar: p.exits, cls: worstPage && p.id === worstPage.id ? 'mk-hot' : '', cells: [num(p.visits), num(p.exits), pct(p.exitRate)] })), ['頁面', '看過', '在這頁離開', '離開率'])
           + '<p class="note mk-foot">「看過」＝有幾次來逛看過這一頁；「離開率」＝看過這頁的，有多少看完就走了。訂單頁、我的訂單本來就是最後一頁，離開率高是正常的。</p>' : '<p class="note">還沒有資料</p>'}
       </div>
 
-      <div class="panel"><h2>🏆 熱賣商品</h2>
+      <div class="panel"><h2>熱賣商品</h2>
         ${m.rank.products.length ? (() => { const mx = Math.max(...m.rank.products.map((p) => p.amount), 1); return m.rank.products.map((p, i) => `<div class="rk"><span class="no">${i + 1}</span>${p.photo ? `<span class="thumb"><img src="${esc(asset(p.photo))}" alt="" loading="lazy"></span>` : '<span class="ph0"></span>'}
           <div class="i"><b>${esc(p.name)}</b><span>${esc(p.kind)}・${num(p.orders)} 筆訂單</span><span class="mini"><i style="width:${(p.amount / mx * 100).toFixed(1)}%"></i></span></div><div class="v"><b>${num(p.qty)} ${esc(p.unit || '')}</b>${money(p.amount)}</div></div>`).join(''); })() : '<p class="note">這個月還沒有訂單</p>'}
         ${m.seriesFunnel.length ? `<div class="mk-sub">造型餅乾系列：打開看 → 加購 → 賣出</div>${barTable(m.seriesFunnel.map((x) => ({ label: esc(x.name), bar: x.views, cells: [num(x.views), num(x.carts), `${num(x.sold)} 片`, x.views ? pct(rate(x.carts, x.views)) : '—'] })), ['系列', '打開看', '加購', '賣出', '加購率'])}
@@ -209,18 +214,18 @@
         <p class="note mk-foot">熱賣排行算這個月所有沒取消的客人訂單（包含還沒付款的）。</p>
       </div>
 
-      <div class="panel"><h2>🔍 客人搜尋什麼</h2>
+      <div class="panel"><h2>客人搜尋什麼</h2>
         ${m.searches.length ? `<div class="mk-chips">${m.searches.map((x) => `<span class="${x.found ? '' : 'zero'}" data-tip="${esc(`「${x.q}」：${x.n} 次${x.found ? `，找到 ${x.found} 個商品` : '，找不到商品'}`)}">${esc(x.q)} <b>${num(x.n)}</b>${x.found ? '' : '<em>找不到</em>'}</span>`).join('')}</div>
-          <p class="note mk-foot">紅色＝客人搜尋了但找不到東西。可以把這些字加進商品的「搜尋關鍵字」。</p>` : '<p class="note">這個月還沒有人搜尋</p>'}
+          <p class="note mk-foot">標示「找不到」的搜尋詞沒有符合的商品。可以把這些字加進商品的「搜尋關鍵字」。</p>` : '<p class="note">這個月還沒有人搜尋</p>'}
       </div>
 
-      <div class="panel"><h2>💝 客人</h2>
+      <div class="panel"><h2>客人</h2>
         <div class="kpis">
           ${kpi('下單的客人', `${num(C.buyers)} 位`, '<small class="mk-d">用手機號碼算同一位</small>')}
           ${kpi('回頭客', `${num(C.returning)} 位`, `<small class="mk-d">${C.buyers ? pct(rate(C.returning, C.buyers)) : '—'}・以前買過</small>`)}
           ${kpi('這個月買兩次以上', `${num(C.repeatThisMonth)} 位`)}
         </div>
-        ${C.top.length ? `<div class="mk-sub">這個月買最多的客人</div><table class="mk-tbl"><thead><tr><th class="l">客人</th><th>訂單</th><th>金額</th></tr></thead><tbody>${C.top.map((x) => `<tr><td class="l">${esc(x.name || '（未填）')}${x.returning ? ' <span class="flag ok">回頭客</span>' : ''}</td><td>${num(x.orders)}</td><td>${money(x.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
+        ${C.top.length ? `<div class="mk-sub">這個月買最多的客人</div><div class="mk-table-scroll"><table class="mk-tbl"><thead><tr><th class="l">客人</th><th>訂單</th><th>金額</th></tr></thead><tbody>${C.top.map((x) => `<tr><td class="l">${esc(x.name || '（未填）')}${x.returning ? ' <span class="flag ok">回頭客</span>' : ''}</td><td>${num(x.orders)}</td><td>${money(x.amount)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       </div>
 
       <div class="mk-actions"><button class="btn small ghost" id="mk-csv">⬇︎ 下載這個月的報表（Excel）</button></div>
