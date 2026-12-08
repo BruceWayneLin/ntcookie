@@ -314,6 +314,10 @@ p.note { color: var(--muted); }
   color: var(--status-ink, var(--ink2)); background: var(--status-tint, var(--soft)); border: 0; border-radius: 999px;
 }
 .admin :is(.status-pill, .flag)[data-status] { vertical-align: middle; letter-spacing: normal; }
+#o-status button.on {
+  box-shadow: inset 0 0 0 2px currentColor;
+  background-color: color-mix(in srgb, var(--status-tint, var(--soft)) 90%, currentColor);
+}
 #o-status button.on::before { content: "✓"; margin-inline-end: 4px; }
 #o-status button:disabled { opacity: 1; cursor: default; }
 .shopbar { position: relative; }

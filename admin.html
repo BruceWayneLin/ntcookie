@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="css/admin-events.css?v=1208a">
 <link rel="stylesheet" href="css/admin-mkt.css?v=1208a">
 <link rel="stylesheet" href="css/themes.css?v=1207s">
-<link rel="stylesheet" href="css/admin.css?v=1208d">
+<link rel="stylesheet" href="css/admin.css?v=1208e">
 </head>
 <body>
 <svg class="ui-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -244,16 +244,7 @@
   }
 
   async function loadOrders() { const r = await NTC.api('/admin/orders'); orders = r.orders; statuses = r.statuses; canDeleteReal = !!r.canDeleteReal; }
-  function applySettings(next) {
-    settings = next;
-    const today = NTCEventTheme.today();
-    const active = (settings.events || []).find(e => e.enabled && e.start && e.start <= today && today <= e.end);
-    const root = document.documentElement;
-    if (active) root.dataset.event = active.theme;
-    else delete root.dataset.event;
-    document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue('--bg').trim();
-  }
-  async function loadSettings() { const r = await NTC.api('/admin/settings'); applySettings(r.settings); ready = r.ready; }
+  async function loadSettings() { const r = await NTC.api('/admin/settings'); settings = r.settings; ready = r.ready; }
   // waiting badges = things waiting for the shop: transfers to confirm (訂單), new requests (客製)
   function paintTabs() {
     const current = $('#tabs').querySelector('.on');
@@ -288,7 +279,7 @@
         if (!settings) await loadSettings();
         if (!products.length) products = (await NTC.api('/admin/products')).products;
         if (request === viewRequest) NTC.renderEvents(app, { settings, products, upload: uploadBanner,
-          setDirty: value => { dirty = value; }, saved: applySettings });
+          setDirty: value => { dirty = value; }, saved: next => { settings = next; } });
       } catch (err) {
         if (request === viewRequest) { app.innerHTML = '<p class="note">活動載入失敗，請按上方「更新」再試一次。</p>'; NTC.toast(err.message, 3500); }
       }
