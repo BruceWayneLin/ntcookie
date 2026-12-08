@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="css/admin-events.css?v=1208a">
 <link rel="stylesheet" href="css/admin-mkt.css?v=1208a">
 <link rel="stylesheet" href="css/themes.css?v=1207s">
-<link rel="stylesheet" href="css/admin.css?v=1208a">
+<link rel="stylesheet" href="css/admin.css?v=1208b">
 </head>
 <body>
 <svg class="ui-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -243,7 +243,7 @@
 
   async function loadOrders() { const r = await NTC.api('/admin/orders'); orders = r.orders; statuses = r.statuses; canDeleteReal = !!r.canDeleteReal; }
   async function loadSettings() { const r = await NTC.api('/admin/settings'); settings = r.settings; ready = r.ready; }
-  // red number on a tab = things waiting for the shop: transfers to confirm (訂單), new requests (客製)
+  // waiting badges = things waiting for the shop: transfers to confirm (訂單), new requests (客製)
   function paintTabs() {
     const current = $('#tabs').querySelector('.on');
     $('#view-title').textContent = current.dataset.heading;
@@ -251,6 +251,10 @@
     current.setAttribute('aria-current', 'page');
     const n = { orders: orders.filter((o) => o.status === 'reported').length, inq: (inqs || []).filter((x) => x.status === 'new').length };
     $('#tabs').querySelectorAll('button').forEach((b) => { const old = b.querySelector('.tb'); if (old) old.remove(); const k = n[b.dataset.t]; if (k) b.insertAdjacentHTML('beforeend', `<span class="tb">${k}</span>`); });
+    const total = n.orders + n.inq;
+    navToggle.querySelector('.tb')?.remove();
+    if (total) navToggle.insertAdjacentHTML('beforeend', `<span class="tb">${total}</span>`);
+    navToggle.setAttribute('aria-label', total ? `選單，${total} 筆待處理` : '選單');
   }
   function setDirty(v) { dirty = v; let bar = $('#savebar'); if (!v) { if (bar) bar.remove(); return; }
     if (!bar) { document.body.insertAdjacentHTML('beforeend', '<div class="savebar" id="savebar"><span>設定有變更還沒儲存</span><button class="btn small" id="savebar-btn">儲存設定</button></div>'); $('#savebar-btn').onclick = () => $('#s-save') && $('#s-save').click(); } }
