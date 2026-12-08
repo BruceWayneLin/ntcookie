@@ -100,9 +100,9 @@
     bannerKeys.set('page-meringue', '馬林糖頁首');
     for (const key of Object.keys(settings.banners || {})) if (!bannerKeys.has(key)) bannerKeys.set(key, key);
     const themes = Object.entries(names);
-    app.innerHTML = `<section class="event-intro"><h2>節慶活動</h2>
+    app.innerHTML = `<section class="event-intro" aria-label="活動排程">
       <p>選擇節日，開啟後依台灣日期上線。期間重疊時，優先順序最前的活動會顯示在商店。</p></section>
-      <form class="event-editor" novalidate><div class="event-list"></div>
+      <form class="event-editor" novalidate><h2 class="event-list-title">節日排程</h2><div class="event-list"></div>
       <section class="event-custom"><div><h3>自訂活動</h3><button type="button" class="btn ghost small" data-add>＋ 新增自訂活動</button></div><div class="event-extras"></div></section>
       <div class="event-save"><span role="status"></span><button type="submit" class="btn small" disabled>儲存活動</button></div></form>`;
     const form = app.querySelector('.event-editor');
