@@ -170,7 +170,8 @@
           ${kpi('平均每筆', money(S.avg), delta(S.avg, LS.sales.avg, money, cmp))}
           ${kpi('下單率', T.visits ? pct(m.conversion) : '—', delta(m.conversion, LS.conversion, pct, cmp))}
           ${kpi('全部訂單（含未付款）', `${num(S.live)} 筆`, `<small class="mk-d">${money(S.liveAmount)}</small>`, spark(m.daily.map((d) => d.orders)))}
-          ${kpi('還沒付款', `${num(S.unpaid)} 筆`, `<small class="mk-d">${money(S.unpaidAmount)}${S.cancelled ? `・取消 ${S.cancelled} 筆` : ''}${S.refunded ? `・退款 ${S.refunded} 筆` : ''}</small>`)}
+          ${kpi('<span class="status-pill" data-status="pending">還沒付款</span>', `${num(S.unpaid)} 筆`,
+            `<small class="mk-d">${money(S.unpaidAmount)}${S.cancelled ? ` <span class="status-pill" data-status="cancelled">取消 ${num(S.cancelled)} 筆</span>` : ''}${S.refunded ? ` <span class="status-pill" data-status="refunded">退款 ${num(S.refunded)} 筆</span>` : ''}</small>`)}
         </div>
         <div class="mk-sub">每天的訂單金額</div>
         ${barChart(m.daily, 'amount', (d) => `${md(d.day)}　訂單 ${d.orders} 筆・${money(d.amount)}（已付款 ${money(d.paid)}）`)}
