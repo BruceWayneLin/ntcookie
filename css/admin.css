@@ -323,11 +323,12 @@ p.note { color: var(--muted); }
 .metric-label svg { color: var(--muted); width: 17px; height: 17px; }
 .metric strong { color: var(--ink); font: 580 36px/1.1 var(--sans); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .metric[aria-pressed=true] strong, .metric[aria-pressed=true] .metric-label, .metric[aria-pressed=true] svg { color: var(--brown); }
-.order-section { margin-top: 32px; }
+.order-section { margin-top: 32px; scroll-margin-top: calc(var(--header) + 12px); }
 .list-tools, .list-options { display: flex; align-items: center; gap: 8px; }
 .list-tools { justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
 .list-tools h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; font: 600 19px var(--sans); }
 .list-tools h2 small { color: var(--muted); font: 400 13px var(--sans); white-space: nowrap; }
+#order-range { margin: 4px 0 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .list-menu { position: relative; }
 .list-menu > summary { font-size: 13px; color: var(--ink2); padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); }
 .list-menu .ui-icon { width: 15px; height: 15px; }
@@ -335,6 +336,9 @@ p.note { color: var(--muted); }
 .statusbar.menu-choices button { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 0; border-radius: 6px; padding: 8px 12px; text-align: left; font-weight: 500; }
 .statusbar.menu-choices button.on { background: var(--tint); color: var(--brown); }
 .order-list, .inquiry-list { padding: 0; }
+.order-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.order-pager button { padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--brown); font: 500 14px var(--sans); cursor: pointer; }
+.order-pager button:disabled { color: var(--muted); opacity: .5; cursor: default; }
 .list-columns, .order-row { display: grid; align-items: center; grid-template-columns: minmax(240px, 1.85fr) minmax(138px, 1fr) minmax(116px, .9fr) minmax(65px, auto); gap: 8px 16px; padding: 16px 24px; }
 .list-columns { padding-block: 14px; border-radius: 15px 15px 0 0; border-bottom: 1px solid var(--line); background: #fcfcfa; font-size: 12px; font-weight: 550; color: var(--muted); }
 .list-columns :last-child { text-align: right; }
@@ -395,7 +399,7 @@ details[open]:is(.category-picker, .banner-options, .secondary-actions) > summar
 .savebar { max-width: none; padding-inline: max(16px, calc((100vw - var(--rail) - var(--page)) / 2)); }
 .order-list .ord:focus-visible { position: relative; z-index: 1; }
 @media (hover: hover) {
-  :is(.toolbar-action, .nav-group button:not(.on), .store-link, .ord, .btn.ghost, .menu-choices button:not(.on)):hover { background-color: var(--soft); }
+  :is(.toolbar-action, .nav-group button:not(.on), .store-link, .ord, .btn.ghost, .menu-choices button:not(.on), .order-pager button:enabled):hover { background-color: var(--soft); }
   .metric:hover strong, .metric:hover .metric-label { color: var(--brown); }
 }
 @media (min-width: 801px) {

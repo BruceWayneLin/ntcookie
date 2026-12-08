@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="css/admin-events.css?v=1208a">
 <link rel="stylesheet" href="css/admin-mkt.css?v=1208a">
 <link rel="stylesheet" href="css/themes.css?v=1207s">
-<link rel="stylesheet" href="css/admin.css?v=1208b">
+<link rel="stylesheet" href="css/admin.css?v=1208c">
 </head>
 <body>
 <svg class="ui-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -124,6 +124,8 @@
   let canDeleteReal = false; // only the fixed top admin may delete customer orders
   let viewRequest = 0;
   let tab = 'orders'; let statuses = {}; let orders = []; let filter = 'open'; let sortBy = 'created';
+  const ordersPerPage = 20;
+  let orderPage = 1;
   let products = []; let settings = null; let ready = {}; let inqs = null; let inqStatuses = {}; let inqFilter = 'open'; let inqP = null; let dirty = false; let prodCat = null; const openAcc = new Set();
   const NOTE_TOPICS = [['date', '到貨日'], ['cookie', '造型餅乾'], ['canele', '可麗露'], ['meringue', '馬林糖一口酥'], ['pay', '付款'], ['custom', '客製造型'], ['fraud', '防詐騙提醒']]; // 購物須知：自動寫好的六則（同 js/app.js NTC.shopNotes）
 
@@ -378,12 +380,18 @@
   const isOpen = (o) => !['done', 'cancelled'].includes(o.status) && !(o.status === 'paid' && o.payment.status === 'refunded');
   const refundBadge = p => p.status === 'refunded' ? '已全額退款' : p.refunded ? '已退 ' + money(p.refunded) : '';
   const matchesOrderFilter = (o,k) => k === 'refunds' ? !!refundBadge(o.payment) : o.status === k && !(k === 'paid' && o.payment.status === 'refunded');
-  function renderOrders() {
+  function renderOrders(requestedPage = orderPage) {
     const counts = { open: orders.filter(isOpen).length, all: orders.length };
     [...Object.keys(statuses), 'refunds'].forEach(k => counts[k] = orders.filter(o => matchesOrderFilter(o,k)).length);
     let list = filter === 'all' ? orders : filter === 'open' ? orders.filter(isOpen) : orders.filter(o => matchesOrderFilter(o,filter));
     if (sortBy === 'date') list = [...list].sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.orderNo.localeCompare(b.orderNo));
     else if (filter === 'open') list = [...list.filter((o) => o.status === 'reported'), ...list.filter((o) => o.status !== 'reported')]; // transfers waiting to be confirmed come first
+    const pageCount = Math.max(1, Math.ceil(list.length / ordersPerPage));
+    const previousPage = orderPage;
+    orderPage = Math.max(1, Math.min(requestedPage, pageCount));
+    const start = (orderPage - 1) * ordersPerPage;
+    const pageOrders = list.slice(start, start + ordersPerPage);
+    const end = start + pageOrders.length;
     const chip = (k, t) => `<button class="${filter === k ? 'on' : ''}" data-f="${k}" aria-pressed="${filter === k}">${t} <span>${counts[k] || 0}</span></button>`;
     const metric = (key, label, glyph) => `<button class="metric" data-f="${key}" aria-pressed="${filter === key}">
       <span class="metric-label">${glyph}${label}</span><strong>${counts[key] || 0}</strong></button>`;
@@ -395,14 +403,16 @@
         ${metric('reported', '匯款待確認', '<svg class="ui-icon" aria-hidden="true"><use href="#ui-card"/></svg>')}
         ${metric('all', '全部訂單', '<svg class="ui-icon" aria-hidden="true"><use href="#ui-orders"/></svg>')}
       </div>
-      <section class="order-section"><div class="list-tools"><h2>訂單列表 <small>${list.length} 筆</small></h2>
+      <section class="order-section"><div class="list-tools">
+        <div><h2 tabindex="-1"${list.length ? ' aria-describedby="order-range"' : ''}>訂單列表 <small>${list.length} 筆</small></h2>
+          ${list.length ? `<p id="order-range">第 ${start + 1}${pageOrders.length > 1 ? '–' + end : ''} 筆</p>` : ''}</div>
         <div class="list-options"><details class="list-menu"><summary><svg class="ui-icon" aria-hidden="true"><use href="#ui-filter"/></svg>${esc(currentFilter)}<svg class="ui-icon" aria-hidden="true"><use href="#ui-down"/></svg></summary>
           <div class="statusbar one menu-choices">${chip('open', '處理中')}${Object.entries(statuses).filter(([k]) => counts[k] || filter === k).map(([k, t]) => chip(k, t)).join('')}${counts.refunds || filter === 'refunds' ? chip('refunds','退款') : ''}${chip('all', '全部')}</div></details>
         <details class="list-menu"><summary><svg class="ui-icon" aria-hidden="true"><use href="#ui-sort"/></svg>${sortBy === 'created' ? '依下單時間' : '依出貨日期'}<svg class="ui-icon" aria-hidden="true"><use href="#ui-down"/></svg></summary>
           <div class="statusbar menu-choices"><button data-s="created" class="${sortBy === 'created' ? 'on' : ''}">依下單時間</button><button data-s="date" class="${sortBy === 'date' ? 'on' : ''}">依出貨日期</button></div></details></div>
       </div>
       <div class="order-list"><div class="list-columns" aria-hidden="true"><span>訂單明細</span><span>配送與付款</span><span>訂單狀態</span><span>金額</span></div>
-      ${list.map((o) => `<button class="ord order-row${o.status === 'reported' ? ' needs' : ''}" data-no="${esc(o.orderNo)}">
+      ${pageOrders.map((o) => `<button class="ord order-row${o.status === 'reported' ? ' needs' : ''}" data-no="${esc(o.orderNo)}">
         <span class="order-item"><span class="order-thumb">${o.lines[0]?.photo ? `<img alt="" loading="lazy" src="${esc(asset(o.lines[0].photo))}">` : '<svg class="ui-icon" aria-hidden="true"><use href="#ui-products"/></svg>'}</span>
           <span class="order-who"><small>${esc(o.orderNo)}</small><b>${esc(o.contact.name)}</b>
             <span>${esc(o.lines.map((l) => l.line === 'topup' ? `補差額 ${money(l.subtotal)}` : `${l.name} × ${l.qty}`).join('、'))}</span></span></span>
@@ -412,10 +422,20 @@
         <span class="amt">${money(o.total)}</span>
         ${o.byShop || o.statusLineLinked === false || o.lineUnconfirmed || o.note || o.status === 'reported' ? `<span class="order-notes">
           ${o.byShop ? '<span class="flag">店家測試單</span>' : ''}${o.statusLineLinked === false ? `<span class="flag${o.shippingLineLinked ? '' : ' line-unlinked'}">${o.shippingLineLinked ? 'LINE 僅通知出貨' : '未連結 LINE・無法通知'}</span>` : ''}${o.lineUnconfirmed ? '<span class="flag">LINE 通知待確認</span>' : ''}
-          ${o.note ? `<span>備註・${esc(o.note.slice(0, 60))}</span>` : ''}${o.status === 'reported' ? '<span class="todo">請先核對匯款，再點入訂單確認收款。</span>' : ''}</span>` : ''}</button>`).join('') || '<p class="empty note">沒有訂單</p>'}</div></section>`;
-    app.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; renderOrders(); }));
-    app.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { sortBy = b.dataset.s; renderOrders(); }));
+          ${o.note ? `<span>備註・${esc(o.note.slice(0, 60))}</span>` : ''}${o.status === 'reported' ? '<span class="todo">請先核對匯款，再點入訂單確認收款。</span>' : ''}</span>` : ''}</button>`).join('') || '<p class="empty note">沒有訂單</p>'}</div>
+      ${pageCount > 1 ? `<nav class="order-pager" aria-label="訂單列表分頁">
+        <button type="button" data-order-page="${orderPage - 1}" ${orderPage === 1 ? 'disabled' : ''}>‹ 上一頁</button>
+        <span>${orderPage} / ${pageCount}</span>
+        <button type="button" data-order-page="${orderPage + 1}" ${orderPage === pageCount ? 'disabled' : ''}>下一頁 ›</button>
+      </nav>` : ''}</section>`;
+    app.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; renderOrders(1); }));
+    app.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { sortBy = b.dataset.s; renderOrders(1); }));
+    app.querySelectorAll('[data-order-page]').forEach(b => (b.onclick = () => renderOrders(Number(b.dataset.orderPage))));
     app.querySelectorAll('.ord').forEach((b) => (b.onclick = () => openOrder(orders.find((o) => o.orderNo === b.dataset.no))));
+    if (orderPage !== previousPage) {
+      app.querySelector('.list-tools h2').focus({ preventScroll: true });
+      app.querySelector('.order-section').scrollIntoView({ block: 'start' });
+    }
   }
   function openOrder(o) {
     const p = o.payment;
