@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW" class="admin">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1208k"></script>
+<script src="js/event-theme.js?v=1208r"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,12 +11,12 @@
 <meta name="theme-color" content="#f8ede7">
 <link rel="icon" href="assets/favicon.png">
 <link rel="preload" as="script" href="https://static.line-scdn.net/liff/edge/2/sdk.js">
-<link rel="stylesheet" href="css/app.css?v=1125b">
+<link rel="stylesheet" href="css/app.css?v=1208r">
 <link rel="stylesheet" href="css/shop-tiles.css?v=1011">
 <link rel="stylesheet" href="css/admin-events.css?v=1208a">
 <link rel="stylesheet" href="css/admin-mkt.css?v=1208a">
-<link rel="stylesheet" href="css/themes.css?v=1208n">
-<link rel="stylesheet" href="css/admin.css?v=1208k">
+<link rel="stylesheet" href="css/themes.css?v=1208r">
+<link rel="stylesheet" href="css/admin.css?v=1208r">
 </head>
 <body>
 <svg class="ui-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -68,13 +68,14 @@
     <p class="note" id="ver"></p>
   </div>
 </div>
-<script src="js/config.js?v=1208n"></script>
-<script src="js/app.js?v=1208k"></script>
+<script src="js/config.js?v=1208r"></script>
+<script src="js/app.js?v=1208r"></script>
 <script src="js/shop-tiles.js?v=1081"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
-<script src="js/admin-events.js?v=1208k"></script>
-<script src="js/admin-home-slides.js?v=1208k"></script>
+<script src="js/admin-events.js?v=1208r"></script>
+<script src="js/event-offer.js?v=1208r"></script>
+<script src="js/admin-home-slides.js?v=1208r"></script>
 <script src="js/admin-mkt.js?v=1208d"></script>
 <script>
 (async function () {
@@ -125,7 +126,13 @@
   let canDeleteReal = false; // only the fixed top admin may delete customer orders
   let viewRequest = 0;
   let tab = 'orders'; let statuses = {}; let orders = []; let filter = 'open'; let sortBy = 'created';
-  const ordersPerPage = 20;
+  const orderPageSizes = [10, 20, 50];
+  const orderPageSizeKey = 'ntc-admin-orders-per-page';
+  let ordersPerPage = 20;
+  try {
+    const saved = Number(localStorage.getItem(orderPageSizeKey));
+    if (orderPageSizes.includes(saved)) ordersPerPage = saved;
+  } catch (e) { /* private browsing */ }
   let orderPage = 1;
   let products = []; let settings = null; let ready = {}; let inqs = null; let inqStatuses = {}; let inqFilter = 'open'; let inqP = null; let dirty = false; let prodCat = null; const openAcc = new Set();
   const NOTE_TOPICS = [['date', '到貨日'], ['cookie', '造型餅乾'], ['canele', '可麗露'], ['meringue', '馬林糖一口酥'], ['pay', '付款'], ['custom', '客製造型'], ['fraud', '防詐騙提醒']]; // 購物須知：自動寫好的六則（同 js/app.js NTC.shopNotes）
@@ -192,6 +199,15 @@
   }
   $('#tabs').hidden = false;
   if (q.get('tab') === 'site') { history.replaceState(null, '', location.pathname); setTimeout(async () => { tab = 'site'; $('#tabs').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.t === 'site')); await show(); }, 0); } // back from the edit mode (11-23 k)
+  if (q.get('tab') === 'settings' && q.get('section') === 'home-carousel') {
+    openAcc.add('首頁輪播');
+    setTimeout(async () => {
+      tab = 'settings';
+      $('#tabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+      await show();
+      document.querySelector('[data-acc="首頁輪播"]')?.scrollIntoView({ block: 'start' });
+    }, 0);
+  }
   const deepInq = (q.get('inq') || '').toUpperCase();
   if (deepInq) {
     history.replaceState(null, '', location.pathname);
@@ -401,7 +417,30 @@
     return statusPill('pending', detail ? '未收款' : '未付款', 'flag');
   }
   const matchesOrderFilter = (o,k) => k === 'refunds' ? !!refundBadge(o.payment) : o.status === k && !(k === 'paid' && o.payment.status === 'refunded');
-  function renderOrders(requestedPage = orderPage) {
+  function orderPager(total, pageCount, position) {
+    // First / last page plus a window around the current page; never skip just one page.
+    const pages = [];
+    for (let n = 1; n <= pageCount; n++) {
+      if (pageCount <= 7 || n === 1 || n === pageCount || Math.abs(n - orderPage) <= 1 ||
+          (orderPage <= 3 && n <= 5) || (orderPage >= pageCount - 2 && n >= pageCount - 4)) {
+        const gap = n - pages[pages.length - 1];
+        if (gap === 2) pages.push(n - 1);
+        else if (gap > 2) pages.push('…');
+        pages.push(n);
+      }
+    }
+    return `<nav class="order-pager" aria-label="訂單列表分頁（${position === 'top' ? '上方' : '下方'}）">
+      <span class="order-page-summary" id="order-summary-${position}">共 <strong>${total}</strong> 筆・第 <strong>${orderPage} / ${pageCount}</strong> 頁</span>
+      <label class="order-page-size">每頁 <select data-order-size aria-label="每頁顯示筆數">${orderPageSizes.map(n => `<option value="${n}" ${n === ordersPerPage ? 'selected' : ''}>${n}</option>`).join('')}</select> 筆</label>
+      <div class="order-page-links">
+        <button type="button" class="order-page-arrow" data-order-page="${orderPage - 1}" aria-label="上一頁" ${orderPage === 1 ? 'disabled' : ''}>‹</button>
+        <div class="order-page-numbers">${pages.map(n => n === '…' ? '<span class="order-page-gap" aria-hidden="true">…</span>' : `<button type="button" data-order-page="${n}" aria-label="第 ${n} 頁"${n === orderPage ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</div>
+        <span class="order-page-compact" aria-hidden="true">${orderPage} / ${pageCount}</span>
+        <button type="button" class="order-page-arrow" data-order-page="${orderPage + 1}" aria-label="下一頁" ${orderPage === pageCount ? 'disabled' : ''}>›</button>
+      </div>
+    </nav>`;
+  }
+  function renderOrders(requestedPage = orderPage, scrollToList = false) {
     const counts = { open: orders.filter(isOpen).length, all: orders.length };
     [...Object.keys(statuses), 'refunds'].forEach(k => counts[k] = orders.filter(o => matchesOrderFilter(o,k)).length);
     let list = filter === 'all' ? orders : filter === 'open' ? orders.filter(isOpen) : orders.filter(o => matchesOrderFilter(o,filter));
@@ -425,13 +464,14 @@
         ${metric('all', '全部訂單', '<svg class="ui-icon" aria-hidden="true"><use href="#ui-orders"/></svg>')}
       </div>
       <section class="order-section"><div class="list-tools">
-        <div><h2 tabindex="-1"${list.length ? ' aria-describedby="order-range"' : ''}>訂單列表 <small>${list.length} 筆</small></h2>
+        <div><h2 tabindex="-1" aria-describedby="order-summary-top${list.length ? ' order-range' : ''}">訂單列表</h2>
           ${list.length ? `<p id="order-range">第 ${start + 1}${pageOrders.length > 1 ? '–' + end : ''} 筆</p>` : ''}</div>
         <div class="list-options"><details class="list-menu"><summary><svg class="ui-icon" aria-hidden="true"><use href="#ui-filter"/></svg>${filterLabel(filter, currentFilter)}<svg class="ui-icon" aria-hidden="true"><use href="#ui-down"/></svg></summary>
           <div class="statusbar one menu-choices">${chip('open', '處理中')}${Object.entries(statuses).filter(([k]) => counts[k] || filter === k).map(([k, t]) => chip(k, t)).join('')}${counts.refunds || filter === 'refunds' ? chip('refunds','退款') : ''}${chip('all', '全部')}</div></details>
         <details class="list-menu"><summary><svg class="ui-icon" aria-hidden="true"><use href="#ui-sort"/></svg>${sortBy === 'created' ? '依下單時間' : '依出貨日期'}<svg class="ui-icon" aria-hidden="true"><use href="#ui-down"/></svg></summary>
           <div class="statusbar menu-choices"><button data-s="created" class="${sortBy === 'created' ? 'on' : ''}">依下單時間</button><button data-s="date" class="${sortBy === 'date' ? 'on' : ''}">依出貨日期</button></div></details></div>
       </div>
+      ${orderPager(list.length, pageCount, 'top')}
       <div class="order-list"><div class="list-columns" aria-hidden="true"><span>訂單明細</span><span>配送與付款</span><span>訂單狀態</span><span>金額</span></div>
       ${pageOrders.map((o) => `<button class="ord order-row${o.status === 'reported' ? ' needs' : ''}" data-no="${esc(o.orderNo)}">
         <span class="order-item"><span class="order-thumb">${o.lines[0]?.photo ? `<img alt="" loading="lazy" src="${esc(asset(o.lines[0].photo))}">` : '<svg class="ui-icon" aria-hidden="true"><use href="#ui-products"/></svg>'}</span>
@@ -444,16 +484,22 @@
         ${o.byShop || o.statusLineLinked === false || o.lineUnconfirmed || o.note || o.status === 'reported' ? `<span class="order-notes">
           ${o.byShop ? '<span class="flag">店家測試單</span>' : ''}${o.statusLineLinked === false ? `<span class="flag${o.shippingLineLinked ? '' : ' line-unlinked'}">${o.shippingLineLinked ? 'LINE 僅通知出貨' : '未連結 LINE・無法通知'}</span>` : ''}${o.lineUnconfirmed ? '<span class="flag">LINE 通知待確認</span>' : ''}
           ${o.note ? `<span>備註・${esc(o.note.slice(0, 60))}</span>` : ''}${o.status === 'reported' ? '<span class="todo">請先核對匯款，再點入訂單確認收款。</span>' : ''}</span>` : ''}</button>`).join('') || '<p class="empty note">沒有訂單</p>'}</div>
-      ${pageCount > 1 ? `<nav class="order-pager" aria-label="訂單列表分頁">
-        <button type="button" data-order-page="${orderPage - 1}" ${orderPage === 1 ? 'disabled' : ''}>‹ 上一頁</button>
-        <span>${orderPage} / ${pageCount}</span>
-        <button type="button" data-order-page="${orderPage + 1}" ${orderPage === pageCount ? 'disabled' : ''}>下一頁 ›</button>
-      </nav>` : ''}</section>`;
+      ${orderPager(list.length, pageCount, 'bottom')}</section>`;
     app.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { filter = b.dataset.f; renderOrders(1); }));
     app.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => { sortBy = b.dataset.s; renderOrders(1); }));
-    app.querySelectorAll('[data-order-page]').forEach(b => (b.onclick = () => renderOrders(Number(b.dataset.orderPage))));
+    app.querySelectorAll('[data-order-page]').forEach(b => (b.onclick = () => {
+      const next = Number(b.dataset.orderPage);
+      if (next !== orderPage) renderOrders(next);
+    }));
+    app.querySelectorAll('[data-order-size]').forEach(select => (select.onchange = () => {
+      const size = Number(select.value);
+      if (!orderPageSizes.includes(size) || size === ordersPerPage) return;
+      ordersPerPage = size;
+      try { localStorage.setItem(orderPageSizeKey, String(size)); } catch (e) { /* private browsing */ }
+      renderOrders(1, true);
+    }));
     app.querySelectorAll('.ord').forEach((b) => (b.onclick = () => openOrder(orders.find((o) => o.orderNo === b.dataset.no))));
-    if (orderPage !== previousPage) {
+    if (scrollToList || orderPage !== previousPage) {
       app.querySelector('.list-tools h2').focus({ preventScroll: true });
       app.querySelector('.order-section').scrollIntoView({ block: 'start' });
     }
@@ -1790,7 +1836,7 @@
   function foldSettings() {
     const s = settings; const pays = [s.payments.transfer && '銀行轉帳', s.payments.linepay && 'LINE Pay', s.payments.ecpay && '信用卡'].filter(Boolean);
     const sum = {
-      首頁輪播: `${s.homeSlides?.slides?.length || 0} 張自訂・原本圖片${s.homeSlides?.showOriginal === false ? '隱藏' : '顯示'}`,
+      首頁輪播: `${NTCEventOffer.migrateHome(s, NTCEventTheme.today()).slides.length} 張圖片`,
       接單日期: `最早今天＋${s.leadDays} 天${(s.closedWeekdays || []).length ? '・公休週' + [...s.closedWeekdays].sort().map((d) => '日一二三四五六'[d]).join('') : ''}${(s.blockedDates || []).length ? `・${s.blockedDates.length} 天不接單` : ''}`,
       店家出貨提醒: `${s.shippingReminderDays === 0 ? '到貨當天' : '到貨前 ' + s.shippingReminderDays + ' 天'}・上午 9 點`,
       運費: `${s.freeShipBoxes > 0 ? `平常可麗露滿 ${s.freeShipBoxes} 盒冷凍免運・` : ''}冷凍 ${money(s.shipping.frozen.tiers[0].fee)} 起・馬林糖 ${money((s.shipping.ambient.tiers || [{ fee: s.shipping.ambient.fee }])[0].fee)} 起${s.freeShippingOver ? `・滿 ${money(s.freeShippingOver)} 免運` : ''}`,

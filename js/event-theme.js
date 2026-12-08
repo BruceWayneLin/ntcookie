@@ -232,31 +232,44 @@
     return badge;
   }
   // Public presentation cache only, scoped by API, Taipei day and local settings revision.
-  const homeCache = 'ntc-home-carousel-v2';
+  const homeCache = 'ntc-home-carousel-v3';
   const apiHint = () => new URLSearchParams(location.search).get('api') || localStorage.getItem('ntc-api') || '';
   const eventEndKey = () => 'ntc-home-event-end:' + apiHint();
   const homeHintKey = () => 'ntc-home-carousel:' + apiHint();
+  const shopHintKey = () => 'ntc-shop-carousel:' + apiHint();
+  const carouselSlot = () => document.querySelector('[data-carousel-slot], .home-hero');
   const activeThrough = end => /^\d{4}-\d{2}-\d{2}$/.test(end) && end >= today();
-  function mayHaveHomeEvent() {
-    try { return activeThrough(localStorage.getItem(eventEndKey())) || localStorage.getItem(homeHintKey()) === '1'; }
+  function mayHaveHomeEvent(includeOriginal = false) {
+    try { return activeThrough(localStorage.getItem(eventEndKey())) || localStorage.getItem(homeHintKey()) === '1' ||
+      (includeOriginal && localStorage.getItem(shopHintKey()) === '1'); }
     catch { return false; }
   }
-  function rememberEventEnd(ev, home) {
+  function rememberEventEnd(ev, home, site) {
     try {
-      if (activeThrough(ev?.end)) localStorage.setItem(eventEndKey(), ev.end);
-      else localStorage.removeItem(eventEndKey());
+      const rows = home?.slides || [];
+      // A seasonal theme alone no longer implies an event slide. Avoid hiding
+      // the fallback on a new tab after the owner has deleted all slides.
+      if (activeThrough(ev?.end) && (home?.version !== 2 || rows.some(row => row.type === 'event' && row.eventId === ev.id))) {
+        localStorage.setItem(eventEndKey(), ev.end);
+      } else localStorage.removeItem(eventEndKey());
       if (home !== undefined) {
-        if (home?.slides?.length || home?.showOriginal === false) localStorage.setItem(homeHintKey(), '1');
+        const original = site?.['home.hero'] || 'assets/v2/03-homepage/home-hero.webp';
+        const sameAsFallback = rows.length === 1 && rows[0].type === 'image' && rows[0].image === original && !rows[0].link;
+        // The original home image is a real slide on the shop page, not its fallback.
+        if (rows.length || home?.version !== 2 && home?.showOriginal !== false) localStorage.setItem(shopHintKey(), '1');
+        else localStorage.removeItem(shopHintKey());
+        if (rows.length && !sameAsFallback) localStorage.setItem(homeHintKey(), '1');
         else localStorage.removeItem(homeHintKey());
       }
     } catch { /* Storage is optional. */ }
   }
   function restoreHomeHero() {
-    const slot = document.querySelector('.home-hero');
+    const slot = carouselSlot();
     if (!slot) return;
+    const mayHaveSlides = () => mayHaveHomeEvent(slot.hasAttribute('data-carousel-optional'));
     try {
       const cached = JSON.parse(sessionStorage.getItem(homeCache));
-      if (mayHaveHomeEvent() && cached?.home && (!activeThrough(localStorage.getItem(eventEndKey())) || cached.hero) &&
+      if (mayHaveSlides() && cached?.home && (!activeThrough(localStorage.getItem(eventEndKey())) || cached.hero) &&
           cached.api === NTC.apiBase && cached.revision === readRevision() &&
           cached.day === today() && Date.now() - cached.at <= 300000 &&
           (!cached.hero || pageLink.test(cached.hero.href)) && !previewTheme && !NTC.editRequested()) {
@@ -270,20 +283,20 @@
       sessionStorage.removeItem(homeCache);
     } catch { /* Storage or a previous release's cache may be unavailable. */ }
     // With no known custom presentation, keep the original first paint eager.
-    if (!mayHaveHomeEvent() || NTC.editRequested()) NTCHomeCarousel.mount(slot, null, {});
+    if (!mayHaveSlides() || NTC.editRequested()) NTCHomeCarousel.mount(slot, null, {});
   }
   function cacheHomeHero(hero, home) {
     try {
-      if (!hero && !home?.slides?.length && home?.showOriginal !== false) { sessionStorage.removeItem(homeCache); return; }
+      if (!home?.slides?.length) { sessionStorage.removeItem(homeCache); return; }
       sessionStorage.setItem(homeCache, JSON.stringify({ day: today(), at: Date.now(), hero, home,
         api: NTC.apiBase, revision: readRevision() }));
     } catch { /* Live rendering also works without storage. */ }
   }
   function catalogFailed() {
-    if (!storefront || !document.querySelector('.home-hero')) return;
+    if (!storefront || !carouselSlot()) return;
     cacheHomeHero(null, {});
     // A catalog retry has failed; don't leave a restored offer visible.
-    render({ settings: {} });
+    render({ settings: { homeSlides: { version: 2, slides: [] }, site: NTC.site || {} } });
   }
   // The secondary choices are also distinctive objects for their holiday.
   // Ambient decorations such as snow can remain enabled on their own.
@@ -455,10 +468,10 @@
     document.querySelectorAll('[data-season-layer]').forEach(el => el.remove());
     const preview = settings.preview && previewTheme;
     let ev = preview ? { theme: preview, name: names[preview] + '主題預覽' } : settings.event;
-    const slot = document.querySelector('.home-hero');
+    const slot = carouselSlot();
     const day = today();
     if (slot && ev && (ev.enabled === false || ev.start > day || ev.end < day)) ev = null;
-    if (!previewTheme && !settings.preview) rememberEventEnd(ev, slot ? settings.homeSlides || {} : undefined);
+    if (!previewTheme && !settings.preview) rememberEventEnd(ev, settings.homeSlides || {}, settings.site);
     const design = ev && designOf(ev);
     if (slot) {
       let hero = null;
@@ -471,8 +484,9 @@
         if (!design.posterSpots.includes('home')) hero.image = hero.banner || '';
         if (!hero.image) hero.motif = signatureOf(ev.theme, design.decorations) || design.decorations[0];
       }
-      NTCHomeCarousel.mount(slot, hero, settings.homeSlides);
-      if (!previewTheme && !settings.preview) cacheHomeHero(hero, settings.homeSlides);
+      const home = NTCEventOffer.migrateHome(settings, day);
+      NTCHomeCarousel.mount(slot, hero, home);
+      if (!previewTheme && !settings.preview) cacheHomeHero(hero, home);
     }
     if (!ev) {
       delete root.dataset.event;
@@ -561,7 +575,7 @@
     const refreshIfStale = () => {
       clearTimeout(retry);
       const browsing = document.querySelector('.home, .store-collections, #cat-grid');
-      const newHomeDay = openedDay !== today() && document.querySelector('.home-hero');
+      const newHomeDay = openedDay !== today() && carouselSlot();
       if (!browsing || document.visibilityState !== 'visible' ||
           (!newHomeDay && readRevision() === revision)) return;
       const editing = document.activeElement?.matches('input, textarea, select') || document.querySelector('dialog[open], .sheet');
@@ -574,7 +588,7 @@
       location.reload();
     };
     document.addEventListener('DOMContentLoaded', () => {
-      if (!document.querySelector('.home-hero')) return;
+      if (!carouselSlot()) return;
       const midnight = Date.parse(openedDay + 'T00:00:00+08:00') + 86400000;
       setTimeout(refreshIfStale, Math.max(0, midnight - Date.now()));
     });

@@ -144,11 +144,24 @@ const DEFAULT_SETTINGS = {
   pauseOrders: true, // 暫停接單：客人只能看、不能下單（管理員照樣能測）
   testMode: true, // 測試模式：只有管理員能線上結帳；客人看到「用 LINE 傳訂單給店家」
   admins: [],
-  homeSlides: { showOriginal: true, slides: [] },
+  homeSlides: { version: 2, slides: [{ id: 'legacy-original', type: 'image', image: 'assets/v2/03-homepage/home-hero.webp', alt: '原本首頁圖片', enabled: true, linkType: 'none', link: '', start: '', end: '' }] },
 };
 
 async function getSettings() {
-  const s = await get('SETTINGS', 'main');
+  let s = await get('SETTINGS', 'main');
+  if (s && s.homeSlides?.version !== 2) {
+    const homeSlides = eventOffer.migrateHome({ ...s, events: cleanEvents(s.events) }, twDate());
+    // One atomic field update; a concurrent migration/save must never resurrect a deleted slide.
+    try {
+      const result = await ddb.send(new UpdateCommand({ TableName: TABLE, Key: { pk: 'SETTINGS', sk: 'main' },
+        UpdateExpression: 'SET homeSlides = :home', ConditionExpression: 'attribute_not_exists(homeSlides.version) OR homeSlides.version <> :v',
+        ExpressionAttributeValues: { ':home': homeSlides, ':v': 2 }, ReturnValues: 'ALL_NEW' }));
+      s = result.Attributes || { ...s, homeSlides };
+    } catch (e) {
+      if (e.name !== 'ConditionalCheckFailedException') throw e;
+      s = (await ddb.send(new GetCommand({ TableName: TABLE, Key: { pk: 'SETTINGS', sk: 'main' }, ConsistentRead: true }))).Item;
+    }
+  }
   if (s) {
     return {
       ...DEFAULT_SETTINGS, ...s, canele: { ...DEFAULT_SETTINGS.canele, ...(s.canele || {}) },
@@ -183,7 +196,7 @@ const cleanPacks = (p) => Object.fromEntries(['jar', 'bag'].map((k) => { const x
 // 商店頁每個分類那張橫幅（店主自己換的圖）：key＝canele、meringue、custom（客製）、g-<造型餅乾風格 id>。沒有的就用網站原本的圖
 // Homepage banners are stored separately from category banners and the site editor.
 const HOME_PAGES = /^(?:index|home|shop|category|cookies|canele|meringue|meringue-bags|custom|contact|reserve|cart|orders|event)\.html$/;
-const HOME_LINK_TYPES = ['none', 'category', 'product', 'event', 'custom'];
+const HOME_LINK_TYPES = ['none', 'category', 'product', 'event', 'page', 'custom'];
 function safeHomeLink(link) {
   if (link === '') return true;
   if (typeof link !== 'string' || link.length > 600 || /[\s"'<>\\\x00-\x1f\x7f]/.test(link) || link.startsWith('//')) return false;
@@ -212,37 +225,36 @@ function safeHomeLink(link) {
 }
 const validHomeDate = value => value === '' || (typeof value === 'string' && !value.startsWith('0000-') && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   Number.isFinite(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value);
-function validateHomeSlides(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || typeof value.showOriginal !== 'boolean' ||
-      !Array.isArray(value.slides) || value.slides.length > 8) throw bad('首頁輪播最多 8 張，請確認設定');
-  const ids = new Set();
+function validateHomeSlides(value, events) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== 2 ||
+      !Array.isArray(value.slides) || value.slides.length > 10) throw bad('首頁輪播最多 10 張，請確認設定');
+  const ids = new Set(), eventIds = new Set(cleanEvents(events).map(e => e.id));
   const slides = value.slides.map((row, i) => {
-    const fail = () => { throw bad(`首頁輪播第 ${i + 1} 張的圖片、連結或日期不正確`); };
+    const fail = () => { throw bad(`首頁輪播第 ${i + 1} 張的圖片、連結、活動或日期不正確`); };
     if (!row || typeof row !== 'object' || Array.isArray(row)) return fail();
-    const { id, image, alt = '', link = '', linkType = link ? 'custom' : 'none', enabled = true, start = '', end = '' } = row;
+    const { id, type, eventId, image, alt = '', link = '', linkType = link ? 'custom' : 'none', enabled = true, start = '', end = '' } = row;
     if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id) || ids.has(id) ||
-        typeof image !== 'string' || image.length > 300 || !IMG_URL.test(image) ||
+        !['image', 'event'].includes(type) || (type === 'event' && !eventIds.has(eventId)) ||
+        typeof image !== 'string' || image.length > 300 || (!image ? type !== 'event' : !IMG_URL.test(image)) ||
         typeof alt !== 'string' || alt.length > 100 || !safeHomeLink(link) || !HOME_LINK_TYPES.includes(linkType) ||
         (linkType === 'none') !== (link === '') || typeof enabled !== 'boolean' ||
+        (linkType === 'event' && ![...eventIds].some(id => link === eventOffer.eventLink(id))) ||
         !validHomeDate(start) || !validHomeDate(end) || (start && end && start > end)) return fail();
-    // IMG_URL is the existing upload/asset contract; reject malformed and traversing paths too.
     if (image.startsWith('assets/')) {
       if (image.split('/').some(part => !part || part === '.' || part === '..')) return fail();
-    } else {
+    } else if (image) {
       try { const u = new URL(image); if (u.username || u.password) return fail(); } catch { return fail(); }
     }
     ids.add(id);
-    return { id, image, alt: alt.trim(), link, linkType, enabled, start, end };
+    return { id, type, ...(type === 'event' ? { eventId } : {}), image, alt: alt.trim(), link, linkType, enabled, start, end };
   });
-  return { showOriginal: value.showOriginal, slides };
+  return { version: 2, slides };
 }
 function publicHomeSlides(s) {
-  let home;
-  try { home = validateHomeSlides(s.homeSlides || DEFAULT_SETTINGS.homeSlides); }
-  catch { home = DEFAULT_SETTINGS.homeSlides; }
-  const day = twDate();
-  return { showOriginal: home.showOriginal, slides: home.slides.filter(row => row.enabled &&
-    (!row.start || row.start <= day) && (!row.end || row.end >= day)) };
+  const home = s.homeSlides, day = twDate(), event = activeEvent(s, day);
+  return { version: 2, slides: (home?.slides || []).filter(row => row.enabled !== false &&
+    (!row.start || row.start <= day) && (!row.end || row.end >= day) &&
+    (row.type !== 'event' || row.eventId === event?.id)) };
 }
 const cleanBanners = (b) => Object.fromEntries(Object.entries(b && typeof b === 'object' && !Array.isArray(b) ? b : {})
   .filter(([k, v]) => /^[a-z0-9-]{1,26}$/.test(k) && typeof v === 'string' && v.length <= 300 && IMG_URL.test(v)).slice(0, 40));
@@ -2390,9 +2402,32 @@ async function route(event) {
         for (const e of events) for (const [id, v] of Object.entries(e.prices)) { const p = byId.get(id);
           if (!p) throw bad(`「${e.name}」的活動價商品已經不存在，請移除`);
           if (v >= int(p.price)) throw bad(`「${e.name}」：「${p.name}」的活動價 ${v} 要比原價 ${int(p.price)} 低`); }
-        const next = { ...settings, events, pk: 'SETTINGS', sk: 'main' };
+        const eventIds = new Set(events.map(e => e.id));
+        const homeSlides = { version: 2, slides: settings.homeSlides.slides
+          .filter(row => row.type !== 'event' || eventIds.has(row.eventId))
+          .map(row => row.linkType === 'event' && !events.some(e => row.link === eventOffer.eventLink(e.id))
+            ? { ...row, linkType: 'none', link: '' } : row) };
+        // Only new event IDs get a slide; an owner's deleted row stays deleted.
+        const previousIds = new Set(cleanEvents(settings.events).map(e => e.id));
+        const slideIds = new Set(homeSlides.slides.map(row => row.id));
+        let note;
+        for (const e of events) {
+          const link = eventOffer.eventLink(e.id);
+          if (previousIds.has(e.id) || homeSlides.slides.some(row => row.eventId === e.id || row.link === link)) continue;
+          if (homeSlides.slides.length >= 10) {
+            note = '首頁輪播已滿 10 張，新活動沒有加入輪播';
+            break;
+          }
+          const base = 'event-' + e.id;
+          let id = base, n = 1;
+          while (slideIds.has(id)) id = base + '-' + n++;
+          slideIds.add(id);
+          homeSlides.slides.push({ id, type: 'event', eventId: e.id, image: '', alt: '',
+            enabled: true, linkType: 'event', link, start: '', end: '' });
+        }
+        const next = { ...settings, events, homeSlides, pk: 'SETTINGS', sk: 'main' };
         await put(next);
-        return json(200, { settings: adminView(next, [...byId.values()]), active: activeEvent(next)?.id || null });
+        return json(200, { settings: adminView(next, [...byId.values()]), active: activeEvent(next)?.id || null, ...(note ? { note } : {}) });
       }
       // 商店頁上一個分類的橫幅換成店主自己的圖；photo 空的＝用回網站原本的圖。一次改一張
       if (method === 'PUT' && seg[1] === 'banners' && seg[2]) {
@@ -2504,7 +2539,7 @@ async function route(event) {
         const b = parseBody(event);
         const keys = ['leadDays', 'maxDays', 'maxOrdersPerDay', 'closedWeekdays', 'blockedDates', 'dateLabel', 'dateNote', 'shipping', 'freeShippingOver', 'freeShipBoxes', 'payments', 'bank', 'transferDays', 'canele', 'notice', 'shopNotes', 'testMode', 'pauseOrders', 'cookie'];
         const next = { ...settings, ...pick(b, keys), pk: 'SETTINGS', sk: 'main' };
-        if ('homeSlides' in b) next.homeSlides = validateHomeSlides(b.homeSlides);
+        if ('homeSlides' in b) next.homeSlides = validateHomeSlides(b.homeSlides, settings.events);
         if ('freeShipBoxes' in b) next.freeShipBoxes = Math.min(99, Math.max(0, int(b.freeShipBoxes)));
         if (b.shippingReminderDays !== undefined) {
           if (!Number.isInteger(b.shippingReminderDays) || b.shippingReminderDays < 0 || b.shippingReminderDays > 365) throw bad('出貨提醒天數請填 0 到 365 的整數');

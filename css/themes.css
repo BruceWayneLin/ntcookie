@@ -94,6 +94,21 @@ html[data-signature] body { isolation: isolate; }
 .home-hero { position: relative; z-index: 5; isolation: isolate; } /* above .holiday-weather (z 4) so snow never covers the dots */
 .home-hero > img, .home-slide-view { width: 100%; aspect-ratio: 946 / 307; background: #fbf2e9; }
 .home-slide-view { position: relative; overflow: hidden; }
+/* The shop intro itself reserves the exact same box with or without slides.
+   Keep its editable text in flow, but hide it (including its floral artwork)
+   before first paint for known slides and whenever the carousel replaces it. */
+.shop-hero { position: relative; }
+html[data-hero-pending] .shop-hero .store-intro,
+.shop-hero:has(.home-hero:not([hidden])) .store-intro { visibility: hidden; }
+html[data-hero-pending] .shop-hero { background: #fbf2e9; }
+.shop-hero .home-hero { position: absolute; inset: 0; }
+.shop-hero .home-slide-view { height: 100%; aspect-ratio: auto; container-type: inline-size; }
+/* The original shop intro is shorter than the home banner on wide screens. */
+.shop-hero .holiday-card.wide-art img { object-fit: contain; }
+.shop-hero .home-slide-dot { width: min(44px, calc(100cqw / var(--dot-count))); }
+.shop-hero .home-slide-dot:first-child { padding-inline-start: min(28px, calc(35cqw / var(--dot-count))); }
+.shop-hero .home-slide-dot:last-child { padding-inline-end: min(28px, calc(35cqw / var(--dot-count))); }
+
 /* Apply to the hit target as well: nested overflow:hidden layers can
    terminate touch-action ancestor lookup before it reaches the viewport. */
 .home-slide-view, .home-slide-view * {
@@ -101,30 +116,30 @@ html[data-signature] body { isolation: isolate; }
   -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none; -webkit-user-drag: none;
 }
-.home-slide { position: absolute; inset: 0; overflow: hidden; }
+.home-slide { position: absolute; inset: 0; overflow: hidden; z-index: 0; }
 .home-slide img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
 .home-slide .owner-banner { display: block; width: 100%; height: 100%; background: #f8f0e8; }
 .home-slide .owner-banner img { object-fit: contain; }
 .home-slide a:focus-visible, .home-hero:focus-visible { outline: 2px solid var(--brown); outline-offset: -3px; }
-.home-slide-empty { height: 100%; display: grid; place-items: center; font: 500 clamp(17px, 4vw, 30px)/1.3 var(--serif); color: #795b4d; }
 .home-slide-nav {
-  position: absolute; bottom: 0; inset-inline: 0; width: max-content; max-width: 100%; margin-inline: auto;
+  position: absolute; z-index: 10; bottom: 0; inset-inline: 0; width: max-content; max-width: 100%; margin-inline: auto;
   overflow-x: auto; scrollbar-width: none;
 }
 .home-slide-nav::-webkit-scrollbar { display: none; }
 .home-slide-dots { position: relative; display: flex; width: max-content; isolation: isolate; }
 /* Plain grey dots only: no pill, no controls (owner decision 12-08). */
 .home-slide-dot {
-  appearance: none; border: 0; background: transparent; width: 44px; height: 44px; padding: 0 0 11px;
+  appearance: none; border: 0; background: transparent; width: min(44px, calc(100vw / var(--dot-count))); height: 44px; padding: 0 0 11px;
   display: flex; align-items: flex-end; justify-content: center; cursor: pointer;
 }
-/* Bring the end marks inward while keeping the touch targets full size and separate. */
-.home-slide-dot:first-child { padding-inline-start: 28px; }
-.home-slide-dot:last-child { padding-inline-end: 28px; }
+/* Bring the end marks inward while keeping the touch targets separate. */
+.home-slide-dot:first-child { padding-inline-start: min(28px, calc(35vw / var(--dot-count))); }
+.home-slide-dot:last-child { padding-inline-end: min(28px, calc(35vw / var(--dot-count))); }
 .home-slide-dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: rgba(110, 96, 88, .35); transition: background-color .3s; }
 .home-slide-dot[aria-current="true"]::before { background: rgba(110, 96, 88, .85); }
 .home-slide-dot:focus-visible { outline: none; }
 .home-slide-dot:focus-visible::before { outline: 2px solid var(--brown); outline-offset: 1px; }
+.home-slide-manage { position: absolute; top: 8px; right: 8px; z-index: 9; border-radius: 999px; padding: 10px 14px; background: #fffaf4; color: var(--brown); font-size: 13px; text-decoration: none; }
 /* Portrait poster: gallery-style art and quiet editorial type, with no crop. */
 .holiday-card {
   position: absolute; inset: 0; display: flex; align-items: center; gap: 5%;

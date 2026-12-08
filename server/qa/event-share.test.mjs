@@ -20,6 +20,7 @@ const get = (path, headers = {}) => handler({
 });
 function fixture(t, events, products = [product], { strong = false } = {}) {
   t.mock.method(DynamoDBDocumentClient.prototype, 'send', async ({ input }) => {
+    if (input.UpdateExpression === 'SET homeSlides = :home') return {};
     if (strong) assert.equal(input.ConsistentRead, true, 'share cards must read current settings and products');
     if (input.Key?.pk === 'SETTINGS') return { Item: { events, admins: [{ sub: 'owner' }], categories: [
       { id: 'xmas', name: '聖誕', unit: '盒', temp: 'frozen' },

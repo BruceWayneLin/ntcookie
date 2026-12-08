@@ -2,6 +2,115 @@
 (function () {
   const CFG = window.NTC_CONFIG || {};
 
+  // Each section shares the same fluted outline. Stacking the tapered sections
+  // in perspective lets the pastry turn upright, with a stationary shadow.
+  function caneleIllustration() {
+    const ring = (petal) => Array.from({ length: 10 }, (_, i) =>
+      `<use href="#${petal}" transform="rotate(${36 * i})"/>`).join('');
+    const crust = Array.from({ length: 49 }, (_, i) => {
+      const t = i / 48;
+      const radius = 1.13 - .2 * t + .035 * Math.sin(Math.PI * t)
+        - .036 * Math.pow(1 - t, 18) - .03 * Math.pow(t, 15);
+      return `<g transform="translate(90 ${110 - 62 * t}) scale(${radius} ${radius * .5})"><use class="pastry-turn" href="#turn-crust"/></g>`;
+    }).join('');
+    return `<svg class="portrait-pastry" viewBox="0 0 180 160" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="turn-caramel" x1="0" y1=".25" x2=".98" y2=".75" gradientUnits="objectBoundingBox">
+          <stop stop-color="#3d1c12"/><stop offset=".24" stop-color="#75371e"/>
+          <stop offset=".49" stop-color="#b36b37"/><stop offset=".66" stop-color="#9f5028"/>
+          <stop offset="1" stop-color="#492116"/>
+        </linearGradient>
+        <radialGradient id="turn-honey" cx=".42" cy=".81" r=".77">
+          <stop stop-color="#dfa260"/><stop offset=".47" stop-color="#b76a34"/>
+          <stop offset=".81" stop-color="#904a26"/><stop offset="1" stop-color="#70391f"/>
+        </radialGradient>
+        <radialGradient id="turn-well" cx=".52" cy=".76" r=".72">
+          <stop stop-color="#a25e34"/><stop offset=".57" stop-color="#824224"/><stop offset="1" stop-color="#522819"/>
+        </radialGradient>
+        <radialGradient id="turn-shadow">
+          <stop stop-color="#73452e" stop-opacity=".23"/><stop offset="1" stop-color="#73452e" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="turn-glaze" x1="0" y1=".3" x2="1" y2=".62">
+          <stop stop-color="#462010" stop-opacity=".3"/><stop offset=".31" stop-color="#ffc98b" stop-opacity=".18"/>
+          <stop offset=".58" stop-color="#92421b" stop-opacity=".02"/><stop offset=".88" stop-color="#421c10" stop-opacity=".43"/>
+          <stop offset="1" stop-color="#773f23" stop-opacity=".2"/>
+        </linearGradient>
+        <rect id="turn-light" width="124" height="122" fill="url(#turn-glaze)"/>
+        <filter id="turn-finish" filterUnits="userSpaceOnUse" x="28" y="21" width="124" height="122">
+          <feImage href="#turn-light" x="28" y="21" width="124" height="122"/>
+          <feComposite in2="SourceGraphic" operator="atop" result="glazed"/>
+          <feTurbulence type="fractalNoise" baseFrequency=".29 .42" numOctaves="3"/>
+          <feColorMatrix values="0 0 0 0 .20  0 0 0 0 .075  0 0 0 0 .025  .55 0 0 0 -.22"/>
+          <feComposite in2="SourceGraphic" operator="in"/>
+          <feBlend in2="glazed" mode="multiply"/>
+        </filter>
+        <path id="turn-lobe" d="M0 0 L-14 42.9 C-9.8 44.2 -10.2 52 -2 53.5 C8.5 55.4 8.7 45.4 14 42.9 Z"/>
+        <g id="turn-crust" fill="url(#turn-caramel)">
+          <circle r="45" fill="#69331f"/>${ring('turn-lobe')}
+        </g>
+        <g id="turn-petal">
+          <use href="#turn-lobe" fill="url(#turn-honey)"/>
+          <path d="M-6 47 Q-4 51 .7 50.6 M3.5 49.7 L5 48.2" fill="none" stroke="#f3c18b" stroke-opacity=".72" stroke-linecap="round" stroke-width="1.25"/>
+          <path d="M-8 42 Q-6.6 36 -4.8 32 M4 28 l1.3 -2.6" fill="none" stroke="#864825" stroke-opacity=".56" stroke-linecap="round" stroke-width="1.1"/>
+          <path d="M-3.6 39l.4 -.6 M1.2 44h.4 M3.7 33.1l.6 -.8" stroke="#713721" stroke-opacity=".65" stroke-width="1.5" stroke-linecap="round"/>
+        </g>
+        <g id="turn-crown">
+          <circle r="45" fill="#93512e"/>${ring('turn-petal')}
+          <path d="M-15 -4 Q-14 -13 -6 -12 Q0 -17 7 -12 Q16 -12 16 -4 Q21 3 13 8 Q10 15 2 13 Q-6 17 -11 10 Q-20 8 -15 -4Z" fill="url(#turn-well)"/>
+          <path d="M-13 8 Q-9 15 -3 13 M5 13 Q10 13 12 9" fill="none" stroke="#e2a469" stroke-width="1.5" stroke-linecap="round"/>
+        </g>
+      </defs>
+      <ellipse cx="92" cy="142" rx="59" ry="8" fill="url(#turn-shadow)"/>
+      <g filter="url(#turn-finish)">
+        ${crust}
+        <g transform="translate(90 48) scale(.9 .45)"><use class="pastry-turn" href="#turn-crown"/></g>
+      </g>
+    </svg>`;
+  }
+
+  const sideways = matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)');
+  let portraitNotice;
+  let portraitScrollY = sideways.matches ? null : scrollY;
+  if (matchMedia('(pointer: coarse)').matches) {
+    // A wide layout can be shorter than the old scroll offset (e.g. admin order rows).
+    window.addEventListener('scroll', () => {
+      // WebKit may dispatch the resize-induced scroll before the media query updates.
+      if (innerWidth <= innerHeight && !portraitNotice?.open) portraitScrollY = scrollY;
+    }, { passive: true });
+  }
+  function syncOrientation() {
+    // Exclude short tablet/laptop windows and portrait phones with the keyboard up.
+    const shortSide = Math.min(screen.width, screen.height);
+    if (!sideways.matches || shortSide > 500 || innerWidth <= shortSide) {
+      if (portraitNotice?.open) {
+        portraitNotice.close();
+        if (portraitScrollY !== null) window.scrollTo({ top: portraitScrollY, behavior: 'instant' });
+      }
+      return;
+    }
+    if (!portraitNotice) {
+      portraitNotice = document.createElement('dialog');
+      portraitNotice.className = 'portrait-notice';
+      portraitNotice.setAttribute('aria-labelledby', 'portrait-instruction');
+      portraitNotice.innerHTML = `${caneleIllustration()}
+        <p id="portrait-instruction">請將手機轉為直式瀏覽</p>
+        <svg class="portrait-hint" viewBox="0 0 32 30" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="16" y="6" width="11" height="19" rx="2.8"/><path d="M20 21.8h3 M4.5 16.5a9 9 0 0 1 7.9-9.2 M9 4.8l3.5 2.5-2.6 3.6"/>
+        </svg>`;
+      portraitNotice.addEventListener('cancel', event => event.preventDefault());
+      portraitNotice.addEventListener('click', event => event.stopPropagation());
+      // After Tab, WebKit can target the document body even with a modal open.
+      window.addEventListener('keydown', event => {
+        if (portraitNotice.open) event.stopPropagation();
+      }, true);
+      document.body.append(portraitNotice);
+    }
+    if (!portraitNotice.open) portraitNotice.showModal();
+  }
+  sideways.addEventListener('change', syncOrientation);
+  screen.orientation?.addEventListener('change', syncOrientation);
+  syncOrientation();
+
   // Keep the loading backdrop visible briefly on fast page loads.
   let openingTimer;
   function showPageOpening() {

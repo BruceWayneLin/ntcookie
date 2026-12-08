@@ -18,6 +18,7 @@ const ymd = (n) => { const d = new Date(Date.now() + 8 * 3600e3); d.setUTCDate(d
 
 const before = (await db.send(new GetCommand({ TableName, Key: { pk: 'SETTINGS', sk: 'main' } }))).Item;
 const saved = before?.events;
+const savedHome = before?.homeSlides;
 try {
   await api('PUT', '/admin/settings', { pauseOrders: false, testMode: false, payments: { linepay: false, ecpay: false, transfer: true }, bank: { name: 'QA', code: '999', account: '111', holder: 'QA' } }, ADMIN);
   await api('PUT', '/admin/events', { events: [] }, ADMIN); // start with no events (restored at the end)
@@ -153,7 +154,15 @@ try {
   const o2 = (await api('GET', `/orders/${r.json.orderNo}?t=${r.json.token}`)).json.order;
   ok('order outside event: full price, no event', o2.subtotal === base.mer && !o2.lines[0].listPrice && !o2.event, o2);
 } finally {
-  await db.send(new UpdateCommand({ TableName, Key: { pk: 'SETTINGS', sk: 'main' }, ...(saved ? { UpdateExpression: 'SET events = :e', ExpressionAttributeValues: { ':e': saved } } : { UpdateExpression: 'REMOVE events' }) }));
+  // Event deletion also removes its carousel bindings. Restore both fields,
+  // including absence on a pre-migration settings record.
+  const fields = [['events', ':e', saved], ['homeSlides', ':h', savedHome]];
+  const sets = fields.filter(([, , value]) => value !== undefined);
+  const removes = fields.filter(([, , value]) => value === undefined);
+  const expression = [sets.length ? 'SET ' + sets.map(([field, key]) => field + ' = ' + key).join(', ') : '',
+    removes.length ? 'REMOVE ' + removes.map(([field]) => field).join(', ') : ''].filter(Boolean).join(' ');
+  await db.send(new UpdateCommand({ TableName, Key: { pk: 'SETTINGS', sk: 'main' }, UpdateExpression: expression,
+    ...(sets.length ? { ExpressionAttributeValues: Object.fromEntries(sets.map(([, key, value]) => [key, value])) } : {}) }));
 }
 console.log(`\nevents: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

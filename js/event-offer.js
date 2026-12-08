@@ -55,6 +55,42 @@ const NTCEventOffer = (() => {
       listPrice: product?.listPrice, price: product?.price,
     };
   }
-  return { offerOf, describe };
+  // V2 is an explicit list, including when empty. Never infer slides after migration.
+  const originalImage = 'assets/v2/03-homepage/home-hero.webp';
+  const eventLink = id => 'shop.html?event=' + encodeURIComponent(id);
+  const eventImage = ev => ev?.design?.posters?.[0]?.image || ev?.poster || Object.values(ev?.banners || {})[0] || '';
+  function migrateHome(settings, day) {
+    const old = settings.homeSlides || {};
+    if (old.version === 2 && Array.isArray(old.slides)) return old;
+    const events = settings.events || (settings.event ? [{ ...settings.event, enabled: true }] : []);
+    const owners = (Array.isArray(old.slides) ? old.slides : []).map(row => {
+      const normalized = { alt: '', link: '', enabled: true, start: '', end: '', ...row, type: 'image', linkType: row.linkType || (row.link ? 'custom' : 'none') };
+      // Old public catalogs omit the other events; leave existing links alone there.
+      if (settings.events && normalized.linkType === 'event' && !events.some(ev => normalized.link === eventLink(ev.id))) {
+        normalized.linkType = normalized.link ? 'custom' : 'none';
+      }
+      return normalized;
+    });
+    const ids = new Set(owners.map(row => row.id));
+    const unique = base => { let id = base, n = 1; while (ids.has(id)) id = base + '-' + n++; ids.add(id); return id; };
+    const siteHero = settings.site?.['home.hero'];
+    const original = [{
+      id: unique('legacy-original'), type: 'image', image: (typeof siteHero === 'string' ? siteHero : siteHero?.v) || originalImage,
+      alt: '原本首頁圖片', enabled: old.showOriginal !== false, linkType: 'none', link: '', start: '', end: '',
+    }];
+    // Keep existing owner banners and the currently active event first. Future
+    // events fill remaining capacity in the old event priority order.
+    const eligible = events.filter(ev => ev.enabled && ev.start && ev.end && ev.end >= day);
+    const active = eligible.find(ev => ev.start <= day);
+    const ordered = [...(active ? [active] : []), ...eligible.filter(ev => ev !== active)];
+    // A blank event-row image is an explicit binding to the event's poster/banner;
+    // an uploaded nonempty image overrides the event artwork.
+    const eventRows = ordered.slice(0, Math.max(0, 10 - owners.length - original.length)).map(ev => ({
+      id: unique('legacy-event-' + ev.id), type: 'event', eventId: ev.id, image: '', alt: '',
+      enabled: true, linkType: 'event', link: eventLink(ev.id), start: '', end: '',
+    }));
+    return { version: 2, slides: [...eventRows, ...owners, ...original] };
+  }
+  return { offerOf, describe, migrateHome, originalImage, eventLink, eventImage };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = NTCEventOffer;

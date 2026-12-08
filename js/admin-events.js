@@ -479,7 +479,7 @@
         delete ev.banners[card.querySelector('[name="bannerKey"]').value];
         bannerControls(card, ev);
       } else if (button.hasAttribute('data-delete')) {
-        if (!confirm(`確定刪除「${ev.name}」嗎？儲存後會移除這個活動。`)) return;
+        if (!confirm(`確定刪除「${ev.name}」嗎？儲存後會移除活動及綁定的首頁輪播圖片。`)) return;
         events.splice(i, 1);
         card.remove();
         cards.delete(ev.id);
@@ -518,7 +518,9 @@
         eventShare = r.settings.eventShare;
         saved(r.settings);
         NTCEventTheme.savedEvents();
-        if (form.isConnected) { changed(false); NTC.toast('活動已儲存'); }
+        if (form.isConnected) changed(false);
+        if (r.note) NTC.toast(r.note, 4500);
+        else if (form.isConnected) NTC.toast('活動已儲存');
       } catch (err) { submit.disabled = false; NTC.toast(err.message, 3500); }
       finally { app.inert = false; NTC.loading(false); }
     };

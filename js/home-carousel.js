@@ -1,6 +1,6 @@
-// One fixed-size hero. Reparent the original image, never copy or replace its edit hook.
+// Shared fixed-size carousel. A page may provide an editable fallback image or its own hero.
 (() => {
-  let controller, signature;
+  let controller, signature, original;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const canHover = matchMedia('(any-hover: hover)');
   const interval = 5000;
@@ -26,8 +26,8 @@
     }
   }
   function eventCard(hero, eager) {
-    const card = make('a', 'holiday-card');
-    card.href = hero.href;
+    const card = make(hero.href ? 'a' : 'div', 'holiday-card');
+    if (hero.href) card.href = hero.href;
     card.style.setProperty('--holiday-accent', hero.accent || 'var(--trim)');
     const art = make('span', 'holiday-hero-art');
     const copy = make('span', 'holiday-copy');
@@ -44,10 +44,10 @@
       price.textContent = 'NT' + NTC.money(hero.price);
       detail.classList.add('holiday-price');
       detail.append(before, ' → ', price);
-      card.setAttribute('aria-label', hero.title + '，原價 ' + before.textContent + '，活動價 ' + price.textContent + '，選購商品');
+      card.setAttribute('aria-label', hero.title + '，原價 ' + before.textContent + '，活動價 ' + price.textContent + (hero.href ? '，選購商品' : ''));
     } else {
       NTC.setCopy(detail, 'home.event-offer', '活動優惠連結', '選購活動商品');
-      card.setAttribute('aria-label', hero.title + '・選購活動商品');
+      card.setAttribute('aria-label', hero.title + (hero.href ? '・選購活動商品' : ''));
     }
     copy.append(kicker, title, detail);
     card.append(art, copy);
@@ -77,56 +77,77 @@
     const edit = NTC.editRequested();
     const day = NTCEventTheme.today();
     const banners = (Array.isArray(home.slides) ? home.slides : []).filter(s => s.enabled !== false &&
-      (!s.start || s.start <= day) && (!s.end || s.end >= day));
-    const showOriginal = edit || home.showOriginal !== false;
-    const nextSignature = JSON.stringify([hero, banners, showOriginal, edit]);
+      (!s.start || s.start <= day) && (!s.end || s.end >= day) &&
+      (s.type !== 'event' || s.eventId === hero?.id));
+    const nextSignature = JSON.stringify([hero, banners, edit]);
     if (signature === nextSignature && controller) { delete document.documentElement.dataset.heroPending; return; }
     controller?.destroy();
     signature = nextSignature;
-    const original = slot.querySelector('[data-edit-img="home.hero"]');
-    const originalSlide = make('div', 'home-slide original-slide');
-    originalSlide.append(original);
-    original.draggable = false;
-    original.loading = 'lazy';
+    original ||= slot.querySelector('[data-carousel-fallback], :scope > [data-edit-img]');
     const slides = [];
-    function add(content, label, kind) {
+    function add(content, label, kind, id) {
       const slide = make('div', 'home-slide');
       slide.dataset.kind = kind;
       slide.dataset.label = label;
+      if (id) slide.dataset.id = id;
       slide.append(content); slides.push(slide);
     }
-    if (hero) add(eventCard(hero, true), hero.title, 'event');
     banners.forEach((banner, i) => {
       let href = banner.link;
-      if (banner.linkType === 'event' && hero && href === 'shop.html?event=' + hero.id) href = hero.href;
-      const content = make(href ? 'a' : 'div', 'owner-banner');
-      if (href) content.href = href;
-      const label = banner.alt || '首頁橫幅 ' + (i + 1);
-      imageOf(content, banner.image, label, !slides.length);
-      add(content, label, 'owner');
+      if (banner.linkType === 'event' && hero && href === NTCEventOffer.eventLink(hero.id)) href = hero.href;
+      const label = banner.alt || (banner.type === 'event' ? hero.title : '首頁橫幅 ' + (i + 1));
+      if (banner.type === 'event') {
+        const offer = { ...hero, href };
+        if (banner.image) { offer.image = banner.image; offer.banner = ''; }
+        add(eventCard(offer, !slides.length), label, 'event', banner.id);
+      } else {
+        const content = make(href ? 'a' : 'div', 'owner-banner');
+        if (href) content.href = href;
+        imageOf(content, banner.image, label, !slides.length);
+        add(content, label, 'owner', banner.id);
+      }
     });
-    if (showOriginal) {
-      originalSlide.dataset.kind = 'original';
-      originalSlide.dataset.label = 'N.T Cookie × N.T Canelé';
-      slides.push(originalSlide);
-    } else { originalSlide.hidden = true; originalSlide.inert = true; }
+    // The fallback is never stored as a row and cannot resurrect a deleted row.
+    if (!slides.length && !original) {
+      // Optional carousel: reveal the page's own hero, without changing its layout.
+      slot.replaceChildren();
+      slot.hidden = true;
+      slot.removeAttribute('role');
+      slot.removeAttribute('aria-roledescription');
+      slot.removeAttribute('aria-label');
+      slot.removeAttribute('tabindex');
+      delete slot.dataset.index;
+      slot.dataset.ready = '';
+      delete document.documentElement.dataset.heroPending;
+      controller = { destroy() {} };
+      return;
+    }
+    if (!slides.length) {
+      original.draggable = false;
+      original.loading = 'eager';
+      NTC.applySite(undefined, original);
+      add(original, 'N.T Cookie × N.T Canelé', 'original');
+    }
     const view = make('div', 'home-slide-view');
     const nav = make('div', 'home-slide-nav');
     const dots = make('div', 'home-slide-dots');
     dots.setAttribute('role', 'group'); dots.setAttribute('aria-label', '選擇輪播圖片');
     nav.append(dots);
+    nav.style.setProperty('--dot-count', slides.length);
     const status = make('span', 'sr-only'); status.setAttribute('role', 'status');
     slot.replaceChildren(view, status);
+    slot.hidden = false;
     view.append(...slides);
-    if (!showOriginal) view.append(originalSlide);
-    if (!slides.length) {
-      const empty = make('div', 'home-slide-empty'); empty.textContent = 'N.T Cookie × N.T Canelé';
-      view.append(empty);
+    if (edit && banners.length) {
+      const manage = make('a', 'home-slide-manage');
+      manage.href = 'admin.html?tab=settings&section=home-carousel';
+      manage.textContent = '管理首頁輪播';
+      view.append(manage);
     }
     view.append(nav);
     slot.setAttribute('role', 'region');
     slot.setAttribute('aria-roledescription', 'carousel');
-    slot.setAttribute('aria-label', '首頁精選');
+    slot.setAttribute('aria-label', slot.dataset.carouselLabel || '首頁精選');
     slot.tabIndex = slides.length > 1 ? 0 : -1;
     slot.dataset.ready = '';
     let active = 0, timeout, settle, pointer, blockedClick = 0;
@@ -223,7 +244,7 @@
       on(view, 'dragstart', e => e.preventDefault());
       function begin(id, x, y, type, target) {
         blockedClick = 0;
-        pointer = { id, x, y, type, dx: 0, dir: 0, dragging: false, vertical: false, draggable: view.contains(target) };
+        pointer = { id, x, y, type, dx: 0, dir: 0, dragging: false, vertical: false, draggable: view.contains(target) && !target.closest('.home-slide-nav, .home-slide-manage') };
         schedule();
       }
       function move(x, y, claim) {
