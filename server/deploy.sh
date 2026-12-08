@@ -32,7 +32,7 @@ fi
 aws iam put-role-policy --role-name $ROLE --policy-name ntcookie-tables --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"dynamodb:GetItem\",\"dynamodb:PutItem\",\"dynamodb:UpdateItem\",\"dynamodb:DeleteItem\",\"dynamodb:Query\"],\"Resource\":[\"arn:aws:dynamodb:$REGION:$ACCOUNT:table/ntcookie\",\"arn:aws:dynamodb:$REGION:$ACCOUNT:table/ntcookie/index/*\",\"arn:aws:dynamodb:$REGION:$ACCOUNT:table/ntcookie-*\",\"arn:aws:dynamodb:$REGION:$ACCOUNT:table/ntcookie-*/index/*\"]}]}"
 aws iam put-role-policy --role-name $ROLE --policy-name ntcookie-mail --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["ses:SendEmail"],"Resource":"arn:aws:ses:'"$REGION"':'"$ACCOUNT"':identity/*"}]}' # 11-30 聯絡我們表單寄信（Amazon SES）：只能用這個帳號在 SES 驗證過的寄件者
 
-rm -f /tmp/ntcookie-api.zip && zip -q -j /tmp/ntcookie-api.zip index.mjs
+rm -f /tmp/ntcookie-api.zip && zip -q -j /tmp/ntcookie-api.zip index.mjs ../js/event-offer.js
 if ! aws lambda get-function --region $REGION --function-name $FN >/dev/null 2>&1; then
   aws lambda create-function --region $REGION --function-name $FN --runtime nodejs22.x --architectures arm64 \
     --handler index.handler --role arn:aws:iam::$ACCOUNT:role/$ROLE --zip-file fileb:///tmp/ntcookie-api.zip \

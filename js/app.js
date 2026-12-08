@@ -125,6 +125,7 @@
   if (qs.get('devuser')) sess.set('ntc-devuser', qs.get('devuser'));
   if (qs.get('api')) sess.set('ntc-api', qs.get('api'));
   const API = sess.get('ntc-api') || CFG.api;
+  NTC.apiBase = API;
 
   // ---------------- toast / loading
   let toastEl, toastTimer;
@@ -281,7 +282,11 @@
     c.byId = Object.fromEntries(c.products.map(p => [p.id, p]));
     window.NTCEventTheme?.render(c);
     return c;
-  }).catch(e => { catP = null; throw e; })); // a failed load is not remembered: the next call asks again
+  }).catch(e => {
+    catP = null;
+    window.NTCEventTheme?.catalogFailed();
+    throw e;
+  })); // a failed load is not remembered: the next call asks again
 
   // ---------------- cart (kept in this browser)
   const CK = 'ntc-cart-v1';

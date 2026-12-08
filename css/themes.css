@@ -91,53 +91,47 @@ html[data-signature] body { isolation: isolate; }
 .paper-scene { background: var(--holiday-ink) center / contain no-repeat; }
 .paper-details { display: none; }
 
-.home:has(.holiday-band) {
-  --band-height: min(98px, 18vh);
-  min-height: calc(100vh + var(--band-height));
-  min-height: calc(100dvh + var(--band-height));
-}
-.home:has(.holiday-long-title) { --band-height: min(114px, 20vh); }
-.holiday-band { flex: none; height: var(--band-height); padding: 5px max(12px, 3%); }
+/* Reserve both rows before the catalog arrives, including when only one slide is available. */
+.home-hero { display: grid; grid-template-rows: auto 28px; isolation: isolate; }
+.home-hero > img, .home-slide-view { width: 100%; aspect-ratio: 946 / 307; background: #fbf2e9; }
+.home-slide-view { position: relative; overflow: hidden; touch-action: pan-y pinch-zoom; }
+.home-slide { position: absolute; inset: 0; overflow: hidden; }
+.home-slide img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+.home-slide .owner-banner { display: block; width: 100%; height: 100%; background: #f8f0e8; }
+.home-slide .owner-banner img { object-fit: contain; }
+.home-slide a:focus-visible, .home-hero:focus-visible { outline: 2px solid var(--brown); outline-offset: -3px; }
+.home-slide-empty { height: 100%; display: grid; place-items: center; font: 500 clamp(17px, 4vw, 30px)/1.3 var(--serif); color: #795b4d; }
+.home-slide-dots { display: flex; align-items: center; justify-content: center; }
+.home-slide-dot { border: 0; background: none; padding: 0; width: 24px; height: 24px; display: grid; place-items: center; cursor: pointer; }
+.home-slide-play { display: grid; place-items: center; background: none; border: 0; color: #5e493b; padding: 0; width: 24px; height: 24px; font: 600 11px/1 var(--sans); cursor: pointer; }
+.home-slide-dot::before { content: ""; width: 5px; height: 5px; border-radius: 5px; background: #9b8b80; }
+.home-slide-dot[aria-current="true"]::before { width: 12px; background: #5e493b; }
+.home-playing .home-slide-dot[aria-current="true"]::before { animation: home-dwell 5s linear both; transform-origin: left center; }
+@keyframes home-dwell { from { transform: scaleX(.55); opacity: .7; } to { transform: scaleX(1); opacity: 1; } }
+/* Portrait poster: gallery-style art and quiet editorial type, with no crop. */
 .holiday-card {
-  isolation: isolate; position: relative; display: flex; height: 100%; align-items: center;
-  gap: clamp(6px, 2vw, 12px); padding: 0 7px; border: 1px solid var(--holiday-accent); border-radius: 11px;
-  color: var(--brown); text-decoration: none;
-  background: radial-gradient(ellipse 22% 90% at 86% 48%, #fff7d8 10%, transparent 100%),
-    linear-gradient(104deg, var(--pill), #fffaf0 29%, #fffaf0 59%, var(--pill));
-  box-shadow: inset 0 0 0 3px #fff8eb, inset 0 0 0 4px #ccb995, 0 2px 6px #694d3320;
+  position: absolute; inset: 0; display: flex; align-items: center; gap: 5%;
+  padding: 1.5% 5%; color: var(--brown); text-decoration: none;
+  background: color-mix(in srgb, var(--holiday-accent, var(--trim)) 7%, #fffaf4);
 }
-.holiday-card:not(:has(> img)) { padding-inline-start: clamp(20px, 6%, 36px); }
-.holiday-card::before {
-  content: ""; position: absolute; inset: 2px; z-index: -1; pointer-events: none; border-radius: 9px;
-  background-image: var(--card-lights, none), var(--card-garland, none);
-  background-position: center top; background-size: 120px 20px; background-repeat: repeat-x;
-  opacity: var(--ink-opacity, .92);
-}
-html[data-event="fathers-day"][data-signature] .holiday-card::before {
-  background: repeating-linear-gradient(125deg, #81949d52 0 1px, transparent 1px 4px, #81949d2b 4px 5px, transparent 5px 12px);
-  mask-image: linear-gradient(105deg, transparent 48%, #000);
-}
-.holiday-card > img {
-  flex: none; width: auto; height: min(70px, 88%); aspect-ratio: 1; object-fit: contain;
-  background: #fff9ed; box-shadow: 0 0 0 1px #cbb79d;
-}
-.holiday-copy { min-width: min-content; display: grid; gap: 3px; overflow-wrap: anywhere; font: 700 14px/1.2 var(--sans); }
-html[data-event="christmas"] .holiday-copy { background: #fffaf0; box-shadow: 0 0 0 4px #fffaf0, 0 0 6px 5px #fffaf0; }
-.holiday-copy strong { font: 800 clamp(17px, 4.6vw, 22px)/1.2 var(--serif); }
-.holiday-price { color: var(--red); font-size: clamp(14px, 4vw, 16px); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.holiday-price del { color: #665547; font-size: .85em; font-weight: 400; }
-.holiday-price b { font-weight: 800; }
-html[data-signature] .holiday-card::after {
-  content: ""; flex: 1 3 90px; min-width: 40px; height: 100%; z-index: -1; pointer-events: none;
-  background: var(--holiday-ink) right center / contain no-repeat; opacity: var(--ink-opacity);
-}
-.holiday-long-title .holiday-copy { gap: 1px; }
-.holiday-long-title .holiday-copy strong { font-size: 16px; line-height: 1.2; }
-@media (max-width: 480px) {
-  .holiday-long-title > img { height: min(52px, 88%); }
-  .holiday-long-title .holiday-copy strong { font-size: 14px; }
-  html[data-signature] .holiday-long-title::after { flex-basis: 60px; }
-}
+.holiday-hero-art { flex: 0 0 39%; height: 100%; min-width: 0; }
+.holiday-hero-art img { object-fit: contain; object-position: center; }
+.holiday-hero-art[hidden] + .holiday-copy { text-align: center; }
+.holiday-hero-motif { display: grid; place-items: center; }
+.holiday-hero-motif svg { width: 48%; fill: none; stroke: var(--holiday-accent); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.holiday-copy { flex: 1; min-width: 0; display: grid; gap: clamp(3px, 1.1vw, 8px); overflow-wrap: anywhere; font: 500 14px/1.25 var(--sans); }
+.holiday-kicker { color: #716659; font: 500 clamp(8px, 1.8vw, 11px)/1.1 var(--sans); letter-spacing: .16em; }
+.holiday-copy strong { font: 600 clamp(17px, 4.6vw, 30px)/1.18 var(--serif); text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.holiday-long-title strong { font-size: clamp(14px, 3.8vw, 24px); }
+.holiday-detail { font-size: clamp(12px, 3.2vw, 18px); }
+.holiday-price { color: var(--red); font-variant-numeric: tabular-nums; }
+.holiday-price del { color: #68594e; font-size: .85em; font-weight: 400; }
+.holiday-price b, .holiday-price del { white-space: nowrap; }
+.holiday-card.wide-art { padding: 0; }
+.holiday-card.wide-art .holiday-hero-art { flex-basis: 100%; }
+.holiday-card.wide-art img { object-fit: cover; }
+.holiday-card.wide-art .holiday-copy { display: none; }
+@media (prefers-reduced-motion: reduce) { .home-slide-dot::before { animation: none !important; } }
 @media (max-width: 959px) {
   /* 12-07 老闆：聖誕樹放背景、半透明約 30%、放大點綴就好 → 手機上只留一棵大的淡淡的樹在頁面背景（被內容蓋住的地方就看不到），不再散落小樹 */
   /* 手機頁面幾乎都是照片，背景大樹只會露出碎片 → 手機改成一棵大的淡淡的樹，放在商店頁標題「每一份精緻，都有堅持」那塊空白的背景（12-07） */
@@ -210,8 +204,3 @@ img[src*="assets/events/"] { object-fit: contain !important; object-position: ce
 
 .hero-poster-target { position: absolute; inset: 0; z-index: 1; }
 .cm-head:has(.hero-poster-target) :is(.cm-hot, .cm-cart) { z-index: 2; }
-
-.holiday-copy strong { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; } /* 中文標題在「・」換行，太長才硬斷 */
-
-/* 首頁活動橫幅裡的裝飾維持清楚；只有頁面背景的樹是 30% */
-.holiday-card::before, html[data-signature] .holiday-card::after { opacity: .92; }

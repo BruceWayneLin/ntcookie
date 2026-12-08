@@ -219,29 +219,6 @@
       }
     }
   }
-  // Use the effective catalog prices. The public event omits its private price rules.
-  function offerOf(settings, products) {
-    const offers = products.filter(p => p.active !== false && p.category !== 'topup' && p.listPrice != null && p.price < p.listPrice);
-    const canele = settings.canele;
-    if (canele?.assortedListPrice != null && canele.assortedPrice < canele.assortedListPrice) {
-      offers.push({ category: 'canele', price: canele.assortedPrice, listPrice: canele.assortedListPrice });
-    }
-    const categories = new Set(offers.map(p => p.category));
-    let href = 'shop.html';
-    if (categories.size === 1) {
-      const { category } = offers[0];
-      if (category === 'cookie') {
-        const series = new Set(offers.map(p => p.series));
-        const commonGroup = settings.cookie?.groups?.find(g => [...series].every(id =>
-          settings.cookie.series?.some(s => s.id === id && s.groups?.includes(g.id))));
-        href = series.size === 1 && offers[0].series ? 'cookies.html?s=' + encodeURIComponent(offers[0].series)
-          : commonGroup ? 'cookies.html?g=' + encodeURIComponent(commonGroup.id) : 'cookies.html';
-      } else if (category === 'meringue') href = offers.every(p => p.unit === '包') ? 'meringue-bags.html' : 'meringue.html';
-      else if (category === 'canele') href = 'canele.html';
-      else href = 'category.html?c=' + encodeURIComponent(category);
-    }
-    return { href, hasOffers: offers.length > 0, product: offers.length === 1 ? offers[0] : null };
-  }
   function entryBadge(ev, design, href) {
     const badge = document.createElement('div');
     badge.className = 'holiday-entry';
@@ -254,56 +231,59 @@
     badge.append(link);
     return badge;
   }
-  // Older events put the product name and both prices in a single note.
-  function bannerTitle(ev, poster) {
-    if (!poster) return ev.name;
-    const priceStart = /(?:原價|定價|售價|優惠價|活動價|特價)(?=\s*[:：]?\s*(?:NT|[$＄]|\d))|(?:NTD?|(?:NT\s*)?[$＄])\s*\d|\d[\d,]*\s*(?:元|→)/iu;
-    const namePart = value => (value || '').split(priceStart, 1)[0]
-      .replace(/[\s・·｜|，,：:（(／/–—-]+$/u, '').trim();
-    const noteTitle = namePart(ev.note).split(/[\n｜|，。；;／]|,(?!\d)/u, 1)[0].trim();
-    return namePart(poster.title) || noteTitle || ev.name;
+  // Public presentation cache only, scoped by API, Taipei day and local settings revision.
+  const homeCache = 'ntc-home-carousel-v2';
+  const apiHint = () => new URLSearchParams(location.search).get('api') || localStorage.getItem('ntc-api') || '';
+  const eventEndKey = () => 'ntc-home-event-end:' + apiHint();
+  const homeHintKey = () => 'ntc-home-carousel:' + apiHint();
+  const activeThrough = end => /^\d{4}-\d{2}-\d{2}$/.test(end) && end >= today();
+  function mayHaveHomeEvent() {
+    try { return activeThrough(localStorage.getItem(eventEndKey())) || localStorage.getItem(homeHintKey()) === '1'; }
+    catch { return false; }
   }
-  function homeBanner(ev, design, offer) {
-    const poster = design.posters[0];
-    const band = document.createElement('div');
-    band.className = 'holiday-band';
-    const card = document.createElement('a');
-    card.className = 'holiday-card';
-    card.href = offer.href;
-    if (poster) {
-      const image = new Image();
-      image.src = NTC.asset(poster.image);
-      image.alt = '';
-      card.append(image);
-    }
-    if (ev.theme === 'christmas') {
-      for (const id of ['garland', 'lights']) {
-        if (design.decorations.includes(id)) card.style.setProperty('--card-' + id, paperSource(id));
+  function rememberEventEnd(ev, home) {
+    try {
+      if (activeThrough(ev?.end)) localStorage.setItem(eventEndKey(), ev.end);
+      else localStorage.removeItem(eventEndKey());
+      if (home !== undefined) {
+        if (home?.slides?.length || home?.showOriginal === false) localStorage.setItem(homeHintKey(), '1');
+        else localStorage.removeItem(homeHintKey());
       }
-    }
-    const text = document.createElement('span');
-    text.className = 'holiday-copy';
-    const title = document.createElement('strong');
-    // 標題只在「・」或空白後面換行，不會剩一個字掉到下一行（12-07 SE：「盒」自己一行）
-    bannerTitle(ev, poster).split(/(?<=[・·\s])/u).forEach((part, i) => { if (i) title.append(document.createElement('wbr')); title.append(part); });
-    if (ev.id) NTC.markRecord(title, 'event', ev.id, poster ? 'title' : 'name', poster ? '首頁海報標題' : '活動名稱');
-    if (Array.from(title.textContent).length > 16) card.classList.add('holiday-long-title');
-    const detail = document.createElement('span');
-    if (poster && offer.product) {
-      const original = document.createElement('del');
-      const price = document.createElement('b');
-      original.textContent = 'NT' + NTC.money(offer.product.listPrice);
-      price.textContent = 'NT' + NTC.money(offer.product.price);
-      detail.className = 'holiday-price';
-      detail.append(original, ' → ', price);
-      card.setAttribute('aria-label', title.textContent + '，原價 ' + original.textContent + '，活動價 ' + price.textContent);
-    } else {
-      NTC.setCopy(detail, 'home.event-offer', '活動優惠連結', '活動優惠中 ›');
-    }
-    text.append(title, detail);
-    card.append(text);
-    band.append(card);
-    return band;
+    } catch { /* Storage is optional. */ }
+  }
+  function restoreHomeHero() {
+    const slot = document.querySelector('.home-hero');
+    if (!slot) return;
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(homeCache));
+      if (mayHaveHomeEvent() && cached?.home && (!activeThrough(localStorage.getItem(eventEndKey())) || cached.hero) &&
+          cached.api === NTC.apiBase && cached.revision === readRevision() &&
+          cached.day === today() && Date.now() - cached.at <= 300000 &&
+          (!cached.hero || pageLink.test(cached.hero.href)) && !previewTheme && !NTC.editRequested()) {
+        if (cached.hero) {
+          document.documentElement.dataset.event = cached.hero.theme;
+          document.documentElement.style.setProperty('--holiday-accent', cached.hero.accent || 'var(--trim)');
+        }
+        NTCHomeCarousel.mount(slot, cached.hero, cached.home);
+        return;
+      }
+      sessionStorage.removeItem(homeCache);
+    } catch { /* Storage or a previous release's cache may be unavailable. */ }
+    // With no known custom presentation, keep the original first paint eager.
+    if (!mayHaveHomeEvent() || NTC.editRequested()) NTCHomeCarousel.mount(slot, null, {});
+  }
+  function cacheHomeHero(hero, home) {
+    try {
+      if (!hero && !home?.slides?.length && home?.showOriginal !== false) { sessionStorage.removeItem(homeCache); return; }
+      sessionStorage.setItem(homeCache, JSON.stringify({ day: today(), at: Date.now(), hero, home,
+        api: NTC.apiBase, revision: readRevision() }));
+    } catch { /* Live rendering also works without storage. */ }
+  }
+  function catalogFailed() {
+    if (!storefront || !document.querySelector('.home-hero')) return;
+    cacheHomeHero(null, {});
+    // A catalog retry has failed; don't leave a restored offer visible.
+    render({ settings: {} });
   }
   // The secondary choices are also distinctive objects for their holiday.
   // Ambient decorations such as snow can remain enabled on their own.
@@ -474,13 +454,31 @@
     stopPlacement = undefined;
     document.querySelectorAll('[data-season-layer]').forEach(el => el.remove());
     const preview = settings.preview && previewTheme;
-    const ev = preview ? { theme: preview, name: names[preview] + '主題預覽' } : settings.event;
+    let ev = preview ? { theme: preview, name: names[preview] + '主題預覽' } : settings.event;
+    const slot = document.querySelector('.home-hero');
+    const day = today();
+    if (slot && ev && (ev.enabled === false || ev.start > day || ev.end < day)) ev = null;
+    if (!previewTheme && !settings.preview) rememberEventEnd(ev, slot ? settings.homeSlides || {} : undefined);
+    const design = ev && designOf(ev);
+    if (slot) {
+      let hero = null;
+      if (ev) {
+        hero = { ...NTCEventOffer.describe(ev, settings, products), id: ev.id, theme: ev.theme, accent: design.accent };
+        const category = new URL(hero.href, location.href).searchParams.get('c');
+        const key = category ? 'c-' + category : hero.href.split('.')[0];
+        hero.banner = ev.banners?.[key] || ev.banners?.['page-' + key] || Object.values(ev.banners || {})[0];
+        // Poster placement is independent of the owner's event-specific banners.
+        if (!design.posterSpots.includes('home')) hero.image = hero.banner || '';
+        if (!hero.image) hero.motif = signatureOf(ev.theme, design.decorations) || design.decorations[0];
+      }
+      NTCHomeCarousel.mount(slot, hero, settings.homeSlides);
+      if (!previewTheme && !settings.preview) cacheHomeHero(hero, settings.homeSlides);
+    }
     if (!ev) {
       delete root.dataset.event;
       root.style.removeProperty('--holiday-accent');
       return;
     }
-    const design = designOf(ev);
     root.dataset.event = ev.theme;
     root.style.setProperty('--holiday-accent', design.accent || 'var(--trim)');
     const append = (host, el) => {
@@ -488,14 +486,6 @@
       host.append(el);
     };
     if (design.decorations.length) append(document.body, weather(ev.theme, design));
-    const home = document.querySelector('.home');
-    const offer = offerOf(settings, products);
-    const showBanner = home && design.posterSpots.includes('home') && (design.posters.length || offer.hasOffers);
-    if (showBanner) {
-      const band = homeBanner(ev, design, offer);
-      band.dataset.seasonLayer = '';
-      home.querySelector('.home-search').before(band);
-    }
     const signature = signatureOf(ev.theme, design.decorations);
     if (signature) stopPaper = mountPaper(signature, design);
     // 12-07：浮動的「聖誕節 ›」小標籤拿掉了（每頁版面不同，總會壓到別的東西）；入口＝首頁活動橫幅＋商店的活動分類
@@ -504,7 +494,7 @@
       const css = document.createElement('style');
       const sources = design.posters.map(p => 'img[src="' + CSS.escape(NTC.asset(p.image)) + '"]');
       const posterImages = ':is(' + sources.join(',') + ')';
-      css.textContent = posterImages + '{object-fit:contain!important;object-position:center!important;filter:none!important}'
+      css.textContent = posterImages + ':not(.home-slide-image){object-fit:contain!important;object-position:center!important;filter:none!important}'
         + '.bag-card-photo ' + posterImages + '{width:100%;max-width:100%}';
       append(document.head, css);
     }
@@ -516,7 +506,7 @@
     if (!settings.event) return map;
     const design = designOf(settings.event);
     if (!design.posterSpots.includes('category')) return map;
-    const href = offerOf(settings, products).href;
+    const href = NTCEventOffer.offerOf(settings, products).href;
     const linked = new Set();
     for (const p of design.posters) {
       const tile = tiles.find(t => t.href === p.link || (p.link === 'meringue-bags.html' && t.key === 'meringue'));
@@ -558,21 +548,42 @@
   // A storefront restored by LINE/Safari keeps the old catalog promise. After a
   // successful local admin save, reopen that catalog together with its prices.
   const revisionKey = 'ntc-event-revision';
+  function readRevision() {
+    try { return localStorage.getItem(revisionKey); } catch { return null; }
+  }
   function savedEvents() {
     try { localStorage.setItem(revisionKey, String(Date.now())); } catch { /* private browsing */ }
   }
   if (storefront) {
-    try {
-      const revision = localStorage.getItem(revisionKey);
-      const refreshIfStale = () => {
-        const browsing = document.querySelector('.home, .store-collections, #cat-grid');
-        const editing = document.activeElement?.matches('input, textarea, select') || document.querySelector('dialog[open], .sheet');
-        if (browsing && !editing && document.visibilityState === 'visible' && localStorage.getItem(revisionKey) !== revision) location.reload();
-      };
-      window.addEventListener('pageshow', refreshIfStale);
-      document.addEventListener('visibilitychange', refreshIfStale);
-      window.addEventListener('storage', e => { if (e.key === revisionKey) refreshIfStale(); });
-    } catch { /* the next navigation still fetches the current catalog */ }
+    const revision = readRevision();
+    const openedDay = today();
+    let retry;
+    const refreshIfStale = () => {
+      clearTimeout(retry);
+      const browsing = document.querySelector('.home, .store-collections, #cat-grid');
+      const newHomeDay = openedDay !== today() && document.querySelector('.home-hero');
+      if (!browsing || document.visibilityState !== 'visible' ||
+          (!newHomeDay && readRevision() === revision)) return;
+      const editing = document.activeElement?.matches('input, textarea, select') || document.querySelector('dialog[open], .sheet');
+      if (editing) {
+        // Don't interrupt a customer typing or using a dialog. Keep retrying
+        // even if a custom sheet closes without emitting a focus/close event.
+        retry = setTimeout(refreshIfStale, 1000);
+        return;
+      }
+      location.reload();
+    };
+    document.addEventListener('DOMContentLoaded', () => {
+      if (!document.querySelector('.home-hero')) return;
+      const midnight = Date.parse(openedDay + 'T00:00:00+08:00') + 86400000;
+      setTimeout(refreshIfStale, Math.max(0, midnight - Date.now()));
+    });
+    window.addEventListener('pageshow', refreshIfStale);
+    document.addEventListener('visibilitychange', refreshIfStale);
+    window.addEventListener('storage', e => { if (e.key === revisionKey) refreshIfStale(); });
+    const afterInteraction = () => { clearTimeout(retry); retry = setTimeout(refreshIfStale, 0); };
+    document.addEventListener('focusout', afterInteraction);
+    document.addEventListener('close', afterInteraction, true);
   }
-  window.NTCEventTheme = { names, motifs, defaults, today, previewTheme, storefront, pageLink, designOf, icon, artwork, ribbonLabel, render, categoryPosters, linkHeroPoster, savedEvents };
+  window.NTCEventTheme = { names, motifs, defaults, today, previewTheme, storefront, pageLink, designOf, icon, artwork, ribbonLabel, mayHaveHomeEvent, restoreHomeHero, catalogFailed, render, categoryPosters, linkHeroPoster, savedEvents };
 })();

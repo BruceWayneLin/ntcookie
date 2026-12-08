@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1081"></script>
+<script src="js/event-theme.js?v=1208k"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -20,7 +20,7 @@
 </style>
 <title>線上商店｜N.T Cookie × N.T Canelé</title>
 <meta name="description" content="N.T Cookie × N.T Canelé 線上商店：可麗露禮盒、馬林糖一口酥，線上下單、LINE Pay 付款。">
-<link rel="stylesheet" href="css/themes.css?v=1207s">
+<link rel="stylesheet" href="css/themes.css?v=1208k">
 </head>
 <body class="storefront">
 <header class="store-header">
@@ -97,8 +97,9 @@
   </div>
   <form method="dialog"><button type="submit" autofocus data-edit="shop.close" data-edit-label="關閉">關閉</button></form>
 </dialog>
-<script src="js/config.js?v=1208a"></script>
-<script src="js/app.js?v=1207y"></script>
+<script src="js/event-offer.js?v=1208k"></script>
+<script src="js/config.js?v=1208k"></script>
+<script src="js/app.js?v=1208k"></script>
 <script src="js/shop-tiles.js?v=1081"></script>
 <script src="js/shop.js?v=1207x"></script>
 <script src="js/search.js?v=1207t"></script>
@@ -174,21 +175,38 @@
   // 11-29：搜尋所有商品。打字時分類格子先收起來，換成結果；每個結果直接連到那個商品的頁面。只搜客人看得到的（上架、分類沒被店家隱藏）
   const qIn = NTC.$('#store-q'); const qX = NTC.$('#store-q-x'); const results = NTC.$('#store-results');
   let index = null; let loadFailed = false;
-  function buildSearch(c, shown) { index = NTC.search.index(c, shown); if (qIn.value.trim()) search(); } // js/search.js（首頁的放大鏡也用同一套）
+  // A homepage banner can point at an exact product (including a piece in a cookie series).
+  let selectedProduct = new URLSearchParams(location.search).get('product') || '';
+  function exactProduct() {
+    if (!selectedProduct || !index) return [];
+    return index.flatMap(r => {
+      if (r.kind === 'product' && r.id === selectedProduct) return [{ r, got: [] }];
+      const got = (r.pieces || []).filter(p => p.id === selectedProduct);
+      return got.length ? [{ r, got }] : [];
+    });
+  }
+  function buildSearch(c, shown) {
+    index = NTC.search.index(c, shown);
+    if (selectedProduct) {
+      const hit = exactProduct()[0];
+      qIn.value = hit?.got[0]?.name || hit?.r.name || '指定商品';
+    }
+    if (qIn.value.trim()) search();
+  } // js/search.js（首頁的放大鏡也用同一套）
   function search() {
     const q = qIn.value.trim(); qX.hidden = !q;
-    try { const u = new URL(location.href); if (q) u.searchParams.set('q', q); else u.searchParams.delete('q'); if (u.href !== location.href) history.replaceState(history.state, '', u.href); } catch (err) { /* old browser: no address update */ } // 點進商品再按返回，搜尋結果還在
+    try { const u = new URL(location.href); if (q && !selectedProduct) u.searchParams.set('q', q); else u.searchParams.delete('q'); if (!selectedProduct) u.searchParams.delete('product'); if (u.href !== location.href) history.replaceState(history.state, '', u.href); } catch (err) { /* old browser: no address update */ } // 點進商品再按返回，搜尋結果還在
     const on = !!q; results.hidden = !on; collections.hidden = on; if (on) filters.hidden = true; else paintFilters();
     if (!on) return;
     if (!index) { results.innerHTML = `<p class="sr-empty" ${NTC.copyAttrs(loadFailed ? 'shop.search-error' : 'shop.search-loading', '搜尋載入提示')}>${loadFailed ? '商品載入失敗，請重新整理這一頁' : '商品載入中…'}</p>`; return; }
-    results.innerHTML = NTC.search.html(NTC.search.find(index, q), q, '換個字試試，或按 ✕ 看全部分類');
+    results.innerHTML = NTC.search.html(selectedProduct ? exactProduct() : NTC.search.find(index, q), q, '換個字試試，或按 ✕ 看全部分類');
   }
   const paintFilters = () => { filters.hidden = filters.children.length < 3; };
-  qIn.addEventListener('input', (ev) => { if (!ev.isComposing) search(); }); // 注音打到一半（ㄆㄧ）先不搜，選好字才搜
-  qIn.addEventListener('compositionend', search);
+  qIn.addEventListener('input', (ev) => { if (!ev.isComposing) { selectedProduct = ''; search(); } }); // 注音打到一半（ㄆㄧ）先不搜，選好字才搜
+  qIn.addEventListener('compositionend', () => { selectedProduct = ''; search(); });
   qIn.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); qIn.blur(); } });
-  qX.addEventListener('click', () => { qIn.value = ''; search(); qIn.focus(); });
-  { const q0 = new URLSearchParams(location.search).get('q'); if (q0) { qIn.value = q0.slice(0, 60); search(); } } // 從首頁的搜尋框來的（shop.html?q=…）
+  qX.addEventListener('click', () => { selectedProduct = ''; qIn.value = ''; search(); qIn.focus(); });
+  { const q0 = new URLSearchParams(location.search).get('q'); if (selectedProduct || q0) { qIn.value = selectedProduct ? '指定商品' : q0.slice(0, 60); search(); } } // 從首頁的搜尋框來的（shop.html?q=…）
   if (new URLSearchParams(location.search).get('search') === '1') { qIn.focus({ preventScroll: true }); try { const u = new URL(location.href); u.searchParams.delete('search'); history.replaceState(history.state, '', u.href); } catch (err) { /* */ } } // 首頁右上角的放大鏡
   const info = NTC.$('#shopping-info');
   const infoButton = NTC.$('#show-shopping-info');

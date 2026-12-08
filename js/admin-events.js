@@ -65,6 +65,7 @@
   }
 
   NTC.renderEvents = (app, { settings, products, upload, setDirty, saved }) => {
+    let eventShare = settings.eventShare;
     const events = JSON.parse(JSON.stringify(settings.events || []));
     const holidays = new Map();
     const custom = new Set(events);
@@ -112,6 +113,9 @@
     const submit = form.querySelector('[type="submit"]');
     const changed = yes => {
       setDirty(yes);
+      for (const button of form.querySelectorAll('[data-share-event]')) {
+        button.hidden = yes || button.closest('.event-card').dataset.id !== eventShare?.id;
+      }
       submit.disabled = !yes;
       form.querySelector('[role="status"]').textContent = yes ? '有變更尚未儲存' : '';
     };
@@ -256,7 +260,8 @@
           <div class="event-pair event-period"><label>開始日期<input type="date" name="start" value="${esc(ev.start)}" required></label>
           <label>結束日期<input type="date" name="end" value="${esc(ev.end)}" required></label></div>
           <label>活動說明<input name="note" maxlength="60" value="${esc(ev.note)}" placeholder="顯示於首頁活動橫幅"></label>
-          <label>優先順序<select name="priority"></select></label><p class="event-priority note"></p></details>
+          <label>優先順序<select name="priority"></select></label><p class="event-priority note"></p>
+          <button type="button" class="btn ghost small" data-share-event${ev.id === eventShare?.id ? '' : ' hidden'}>複製活動分享連結</button></details>
           <details class="event-section"><summary>外觀裝飾</summary>
           <label>商店主題<select name="theme">${options(themes, ev.theme)}</select></label>
           <div class="event-mini event-swatch" aria-label="裝飾預覽"></div>
@@ -270,7 +275,7 @@
           <details class="event-section event-poster"><summary>海報</summary>
           <p class="note">最多 6 張，每張限 2 MB 的 JPG、PNG 或 WebP 原圖。</p>
           <fieldset><legend>顯示位置</legend><div class="event-checks">${designChecks('posterSpots', spots, d.posterSpots)}</div></fieldset>
-          <p class="note">首頁使用第一張。點選海報即可選購優惠商品。可指定要顯示海報的分類，留白會自動配對。</p>
+          <p class="note">活動期間首頁主圖會連到活動商品。勾選首頁時使用第一張海報。可指定要顯示海報的分類，留白會自動配對。</p>
           <div class="event-poster-controls"></div>
           <details class="event-banners"><summary>個別橫幅設定</summary><label>橫幅位置<select name="bannerKey">${options([...keys], Object.keys(ev.banners)[0])}</select></label><div class="event-photo"></div></details></details>
           <details class="event-section"><summary>優惠</summary>
@@ -423,7 +428,7 @@
       } catch (err) { input.value = ''; NTC.toast(err.message || '照片上傳失敗，請再試一次', 3500); }
       finally { app.inert = false; NTC.loading(false); }
     };
-    form.onclick = e => {
+    form.onclick = async e => {
       const button = e.target.closest('button[type="button"]');
       if (!button) return;
       const card = button.closest('.event-card');
@@ -431,6 +436,24 @@
       if (button.hasAttribute('data-edit-event')) return setOpen(card, button.getAttribute('aria-expanded') === 'false');
       const i = events.findIndex(item => item.id === card.dataset.id);
       const ev = events[i];
+      if (button.hasAttribute('data-share-event') && ev.id === eventShare?.id) {
+        button.disabled = true;
+        try {
+          // The event itself may be unchanged while a product price or its
+          // availability has changed. Never copy the link captured at render.
+          const fresh = (await NTC.api('/admin/settings')).settings.eventShare;
+          if (!form.isConnected || button.hidden) return;
+          if (fresh?.id !== ev.id || !fresh.url) {
+            button.hidden = true;
+            NTC.toast('活動已變更，請更新頁面後再試一次', 3500);
+            return;
+          }
+          if (await NTC.copyText(fresh.url)) NTC.toast('已複製活動分享連結');
+          else prompt('複製活動分享連結', fresh.url);
+        } catch (err) { NTC.toast(err.message, 3500); }
+        finally { button.disabled = false; }
+        return;
+      }
       if (button.hasAttribute('data-remove-price')) {
         const row = button.closest('.event-price-row');
         delete ev.prices[row.dataset.product];
@@ -492,6 +515,7 @@
       NTC.loading(true, '儲存活動中…');
       try {
         const r = await NTC.api('/admin/events', { method: 'PUT', body: { events } });
+        eventShare = r.settings.eventShare;
         saved(r.settings);
         NTCEventTheme.savedEvents();
         if (form.isConnected) { changed(false); NTC.toast('活動已儲存'); }

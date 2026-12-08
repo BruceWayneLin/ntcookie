@@ -9,6 +9,8 @@ import crypto from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 
 const env = process.env;
+// deploy.sh places this shared storefront helper beside the Lambda entry point.
+const { default: eventOffer } = await import(env.LAMBDA_TASK_ROOT ? './event-offer.js' : '../js/event-offer.js');
 const TABLE = env.TABLE || 'ntcookie';
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
   marshallOptions: { removeUndefinedValues: true },
@@ -142,6 +144,7 @@ const DEFAULT_SETTINGS = {
   pauseOrders: true, // 暫停接單：客人只能看、不能下單（管理員照樣能測）
   testMode: true, // 測試模式：只有管理員能線上結帳；客人看到「用 LINE 傳訂單給店家」
   admins: [],
+  homeSlides: { showOriginal: true, slides: [] },
 };
 
 async function getSettings() {
@@ -178,6 +181,69 @@ const DEFAULT_PACKS = { jar: { name: '小罐裝', note: '約 30 顆', extra: '' 
 const cleanPacks = (p) => Object.fromEntries(['jar', 'bag'].map((k) => { const x = p?.[k]; const d = DEFAULT_PACKS[k];
   return [k, { name: str(x?.name, 10) || d.name, note: x?.note === undefined ? d.note : str(x.note, 16), extra: x?.extra === undefined ? d.extra : str(x.extra, 20) }]; }));
 // 商店頁每個分類那張橫幅（店主自己換的圖）：key＝canele、meringue、custom（客製）、g-<造型餅乾風格 id>。沒有的就用網站原本的圖
+// Homepage banners are stored separately from category banners and the site editor.
+const HOME_PAGES = /^(?:index|home|shop|category|cookies|canele|meringue|meringue-bags|custom|contact|reserve|cart|orders|event)\.html$/;
+const HOME_LINK_TYPES = ['none', 'category', 'product', 'event', 'custom'];
+function safeHomeLink(link) {
+  if (link === '') return true;
+  if (typeof link !== 'string' || link.length > 600 || /[\s"'<>\\\x00-\x1f\x7f]/.test(link) || link.startsWith('//')) return false;
+  try {
+    const base = new URL(SITE_URL);
+    const liff = new URL(ADMIN_URL);
+    const rawPath = link.split(/[?#]/)[0];
+    if (/%|(?:^|\/)\.\.(?:\/|$)/.test(rawPath)) return false;
+    const url = new URL(link, base);
+    // Relative storefront paths inherit the configured preview site's origin,
+    // which is HTTP in local QA. Absolute destinations still require HTTPS.
+    const isRelative = !/^[a-z][a-z0-9+.-]*:/i.test(link);
+    const localRelative = isRelative && base.protocol === 'http:' && url.origin === base.origin;
+    if ((!localRelative && url.protocol !== 'https:') || url.username || url.password) return false;
+    const liffBase = liff.origin === 'https://liff.line.me' ? liff.pathname.replace(/[^/]*$/, '') : '';
+    if ((url.origin === base.origin && url.pathname === base.pathname.slice(0, -1)) ||
+        (liffBase && url.origin === liff.origin && url.pathname === liffBase.slice(0, -1))) {
+      url.pathname += '/';
+    }
+    const prefix = url.origin === base.origin && url.pathname.startsWith(base.pathname) ? base.pathname
+      : liffBase && url.origin === liff.origin && url.pathname.startsWith(liffBase) ? liffBase : null;
+    if (prefix === null || (url.pathname.slice(prefix.length) && !HOME_PAGES.test(url.pathname.slice(prefix.length)))) return false;
+    // Public storefront destinations only; don't allow admin/QA or LIFF forwarding controls.
+    return [...url.searchParams.keys()].every(k => ['q', 'c', 'g', 's', 'search', 'product', 'event', '_v', 'utm_source', 'utm_campaign'].includes(k));
+  } catch { return false; }
+}
+const validHomeDate = value => value === '' || (typeof value === 'string' && !value.startsWith('0000-') && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value);
+function validateHomeSlides(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || typeof value.showOriginal !== 'boolean' ||
+      !Array.isArray(value.slides) || value.slides.length > 8) throw bad('首頁輪播最多 8 張，請確認設定');
+  const ids = new Set();
+  const slides = value.slides.map((row, i) => {
+    const fail = () => { throw bad(`首頁輪播第 ${i + 1} 張的圖片、連結或日期不正確`); };
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return fail();
+    const { id, image, alt = '', link = '', linkType = link ? 'custom' : 'none', enabled = true, start = '', end = '' } = row;
+    if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id) || ids.has(id) ||
+        typeof image !== 'string' || image.length > 300 || !IMG_URL.test(image) ||
+        typeof alt !== 'string' || alt.length > 100 || !safeHomeLink(link) || !HOME_LINK_TYPES.includes(linkType) ||
+        (linkType === 'none') !== (link === '') || typeof enabled !== 'boolean' ||
+        !validHomeDate(start) || !validHomeDate(end) || (start && end && start > end)) return fail();
+    // IMG_URL is the existing upload/asset contract; reject malformed and traversing paths too.
+    if (image.startsWith('assets/')) {
+      if (image.split('/').some(part => !part || part === '.' || part === '..')) return fail();
+    } else {
+      try { const u = new URL(image); if (u.username || u.password) return fail(); } catch { return fail(); }
+    }
+    ids.add(id);
+    return { id, image, alt: alt.trim(), link, linkType, enabled, start, end };
+  });
+  return { showOriginal: value.showOriginal, slides };
+}
+function publicHomeSlides(s) {
+  let home;
+  try { home = validateHomeSlides(s.homeSlides || DEFAULT_SETTINGS.homeSlides); }
+  catch { home = DEFAULT_SETTINGS.homeSlides; }
+  const day = twDate();
+  return { showOriginal: home.showOriginal, slides: home.slides.filter(row => row.enabled &&
+    (!row.start || row.start <= day) && (!row.end || row.end >= day)) };
+}
 const cleanBanners = (b) => Object.fromEntries(Object.entries(b && typeof b === 'object' && !Array.isArray(b) ? b : {})
   .filter(([k, v]) => /^[a-z0-9-]{1,26}$/.test(k) && typeof v === 'string' && v.length <= 300 && IMG_URL.test(v)).slice(0, 40));
 // 節慶活動（12-06）：店主排好一年的活動（情人節、父親節、聖誕節…）。打開＋今天在活動期間內＝網站換成那個主題、換上活動橫幅、指定商品打折。
@@ -304,8 +370,7 @@ const linepayReady = () => !!(env.LINEPAY_CHANNEL_ID && env.LINEPAY_CHANNEL_SECR
 const ecpayReady = () => !!(env.ECPAY_MERCHANT_ID && env.ECPAY_HASH_KEY && env.ECPAY_HASH_IV);
 
 const isAdminOf = (s, u) => !!(u && (u.shopAdmin || OWNER_IDS.has(u.sub) || (s.admins || []).some((a) => a.sub === u.sub)));
-function publicSettings(s, admin = false, products = null) {
-  const ev = activeEvent(s);
+function publicSettings(s, admin = false, products = null, ev = activeEvent(s)) {
   const caneleEv = eventCovers(ev, 'canele') && s.canele?.assortedPrice != null;
   const bankReady = !!(s.bank?.account);
   const open = !s.testMode || admin; // while testing, only admins can pay online
@@ -326,7 +391,8 @@ function publicSettings(s, admin = false, products = null) {
     categories: catsOf(s), // 店主自己開的商品分類
     packs: cleanPacks(s.packs), // 馬林糖兩種包裝在頁面上的名稱
     banners: { ...cleanBanners(s.banners), ...(ev ? ev.banners : {}) }, // 商店頁的橫幅（店主換過的那幾張；活動期間換成活動橫幅）
-    event: ev ? { id: ev.id, name: ev.name, theme: ev.theme, pct: ev.pct, start: ev.start, end: ev.end, note: ev.note, freeShipQty: ev.freeShipQty, scope: ev.scope, cats: ev.cats, productIds: ev.productIds, prices: ev.prices, poster: ev.design.posters[0]?.image || ev.poster || '', design: ev.design } : null, // 正在進行的節慶活動：網站主題、折扣
+    event: ev ? { id: ev.id, name: ev.name, theme: ev.theme, pct: ev.pct, start: ev.start, end: ev.end, note: ev.note, freeShipQty: ev.freeShipQty, scope: ev.scope, cats: ev.cats, productIds: ev.productIds, prices: ev.prices, banners: ev.banners, poster: ev.design.posters[0]?.image || ev.poster || '', design: ev.design } : null, // 正在進行的節慶活動：網站主題、折扣
+    homeSlides: publicHomeSlides(s),
     tiles: cleanTiles(s.tiles), // 商店頁每一格分類的順序、隱藏、名稱（11-23 j）
     site: Object.fromEntries(Object.entries(cleanSite(s.site)).map(([k, x]) => [k, x.v])), // 店主在網頁上改過的字、圖、連結（11-23 k）
     preview: admin ? { closed: !!s.pauseOrders, testMode: !!s.testMode } : undefined, // 店家登入時：客人實際看到的狀態
@@ -337,6 +403,65 @@ const PRODUCT_FIELDS = ['id', 'category', 'name', 'price', 'unit', 'photo', 'car
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 const listProducts = async () => (await queryAll({ KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': 'PRODUCT' } }))
   .map((p) => pick(p, PRODUCT_FIELDS)).sort((a, b) => (a.sort ?? 999) - (b.sort ?? 999) || a.id.localeCompare(b.id));
+
+// Use the same visible products, prices and assortment for the shop and its share cards.
+function catalogView(settings, products, admin, ev) {
+  const seriesIds = new Set(seriesOf(settings).map(x => x.id));
+  const cats = catIds(settings);
+  return {
+    products: products.filter(p => (p.active || (admin && p.category === 'cookie')) &&
+      (p.category !== 'cookie' || seriesIds.has(p.series)) && cats.has(p.category)).map(p => eventProduct(p, ev)),
+    settings: publicSettings(settings, admin, products, ev),
+  };
+}
+
+function shareUrl(ev, tags, destination) {
+  const revision = crypto.createHash('sha256').update(JSON.stringify({ tags, destination })).digest('hex').slice(0, 12);
+  return API_URL + '/share/event/' + ev.id + '?v=' + revision;
+}
+
+function eventShareCard(settings, products, ev) {
+  const base = ADMIN_URL.startsWith('https://liff.line.me/') ? ADMIN_URL : SITE_URL;
+  const catalog = catalogView(settings, products, false, ev);
+  const offer = eventOffer.describe(ev, catalog.settings, catalog.products);
+  const destination = new URL(offer.href, base).href;
+  const money = value => 'NT$' + value.toLocaleString('en-US');
+  const description = offer.price != null ? money(offer.listPrice) + ' → ' + money(offer.price)
+    : ev.note || (ev.pct ? (ev.pct % 10 ? ev.pct : ev.pct / 10) + ' 折' : ev.start + ' – ' + ev.end);
+  let image = new URL('assets/v2/03-homepage/home-hero.webp', SITE_URL).href;
+  if (offer.image) {
+    try { image = new URL(offer.image, SITE_URL).href; } catch { /* use the site's safe fallback art */ }
+  }
+  const tags = { type: 'website', title: offer.title, description, image };
+  return { destination, tags: { ...tags, url: shareUrl(ev, tags, destination) } };
+}
+
+// Other admin mutations only need the active id to show the share button.
+// Settings reads and event saves include a link computed from the current
+// public catalog. The button fetches a fresh settings read before copying.
+function activeShare(settings, products) {
+  const ev = activeEvent(settings);
+  if (!ev || !API_URL) return null;
+  return products ? { id: ev.id, url: eventShareCard(settings, products, ev).tags.url } : { id: ev.id };
+}
+
+async function shareEvent(id) {
+  const settings = await getSettings();
+  const ev = activeEvent(settings);
+  const base = ADMIN_URL.startsWith('https://liff.line.me/') ? ADMIN_URL : SITE_URL;
+  if (!ev || ev.id !== id) return redirect(new URL('shop.html', base).href);
+  const { tags, destination } = eventShareCard(settings, await listProducts(), ev);
+  const escape = value => value.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+  const meta = Object.entries(tags).map(([key, value]) => `<meta property="og:${key}" content="${escape(value)}">`).join('\n');
+  // A 200 HTML response lets LINE read the card. Only a visitor's browser follows the LIFF link.
+  return text(200, `<!doctype html><html lang="zh-Hant-TW"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escape(tags.title)}</title>
+${meta}
+</head><body><a id="product" href="${escape(destination)}">${escape(tags.title)}・選購商品</a>
+<script>window.addEventListener('load', () => location.replace(document.getElementById('product').href))</script></body></html>`,
+    { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+}
 
 // A storefront edit changes the shared record and keeps its first value for the Website tab.
 const RECORD_LIMITS = { product: { name: 40, desc: 300 }, category: { name: 16, intro: 200 },
@@ -437,7 +562,7 @@ const OWNER_IDS = new Set(String(env.OWNER_LINE_IDS || '').split(',').map((x) =>
 const ADMIN_URL = env.ADMIN_URL || 'https://liff.line.me/2012677349-KI6PM6Pz/admin.html';
 const adminLink = (no) => `${ADMIN_URL}?order=${no}`;
 const isOwnerOf = (s, u) => !!(u && (OWNER_IDS.has(u.sub) || (s.admins || []).some((a) => a.sub === u.sub && a.owner)));
-const adminView = (s) => ({ ...s, pk: undefined, sk: undefined, adminPass: undefined, sessionSecret: undefined, menuSubs: undefined, hasAdminPass: !!s.adminPass,
+const adminView = (s, products) => ({ ...s, eventShare: activeShare(s, products), pk: undefined, sk: undefined, adminPass: undefined, sessionSecret: undefined, menuSubs: undefined, hasAdminPass: !!s.adminPass,
   admins: [...(s.admins || []).map((a) => (OWNER_IDS.has(a.sub) ? { ...a, owner: true, fixed: true } : a)),
     ...[...OWNER_IDS].filter((id) => !(s.admins || []).some((a) => a.sub === id)).map((id) => ({ sub: id, name: '負責人（還沒登入過）', owner: true, fixed: true }))],
   adminPhones: [...(OWNER_PHONE ? [{ phone: OWNER_PHONE, label: '負責人', owner: true }] : []), ...(s.adminPhones || []).filter((p) => p.phone !== OWNER_PHONE)] });
@@ -1922,18 +2047,16 @@ async function route(event) {
   const method = event.requestContext?.http?.method || 'GET';
   const path = (event.rawPath || '/').replace(/\/+$/, '') || '/';
   const seg = path.split('/').filter(Boolean);
-  STRONG = seg[0] === 'admin'; photoMap = null;
+  STRONG = seg[0] === 'admin' || (method === 'GET' && seg[0] === 'share' && seg[1] === 'event'); photoMap = null;
   let lock = null;
   try {
     // ---- public
     if (method === 'POST' && path === '/line/webhook') return await lineWebhook(event);
+    if (method === 'GET' && /^\/share\/event\/[a-z0-9-]{1,24}$/.test(path)) return await shareEvent(seg[2]);
     if (method === 'GET' && path === '/catalog') {
       const [settings, products, viewer] = await Promise.all([getSettings(), listProducts(), getUser(event).catch(() => null)]);
-      const admin = isAdminOf(settings, viewer); const ev = activeEvent(settings); const seriesIds = new Set(seriesOf(settings).map((x) => x.id)); const cats = catIds(settings);
       return json(200, {
-        // customers: only 上架 products; admins also get 未上架 cookies (cookie preview marks them)
-        products: products.filter((p) => (p.active || (admin && p.category === 'cookie')) && (p.category !== 'cookie' || seriesIds.has(p.series)) && cats.has(p.category)).map((p) => eventProduct(p, ev)),
-        settings: publicSettings(settings, admin, products),
+        ...catalogView(settings, products, isAdminOf(settings, viewer), activeEvent(settings)),
         fullDates: await fullDates(settings),
       }, { 'cache-control': 'no-cache' });
     }
@@ -2269,7 +2392,7 @@ async function route(event) {
           if (v >= int(p.price)) throw bad(`「${e.name}」：「${p.name}」的活動價 ${v} 要比原價 ${int(p.price)} 低`); }
         const next = { ...settings, events, pk: 'SETTINGS', sk: 'main' };
         await put(next);
-        return json(200, { settings: adminView(next), active: activeEvent(next)?.id || null });
+        return json(200, { settings: adminView(next, [...byId.values()]), active: activeEvent(next)?.id || null });
       }
       // 商店頁上一個分類的橫幅換成店主自己的圖；photo 空的＝用回網站原本的圖。一次改一張
       if (method === 'PUT' && seg[1] === 'banners' && seg[2]) {
@@ -2374,12 +2497,14 @@ async function route(event) {
       if (method === 'DELETE' && seg[1] === 'products' && seg[2]) { await del('PRODUCT', seg[2]); return json(200, { ok: true }); }
       if (method === 'POST' && path === '/admin/images') return json(200, { url: await putImage(parseBody(event)) });
       if (method === 'GET' && path === '/admin/settings') {
-        return json(200, { settings: adminView(settings), ready: { linepay: linepayReady(), ecpay: ecpayReady(), linepayEnv: env.LINEPAY_ENV || 'sandbox', ecpayEnv: env.ECPAY_ENV || 'stage', messaging: !!env.LINE_MESSAGING_TOKEN } });
+        const products = activeShare(settings) ? await listProducts() : undefined;
+        return json(200, { settings: adminView(settings, products), ready: { linepay: linepayReady(), ecpay: ecpayReady(), linepayEnv: env.LINEPAY_ENV || 'sandbox', ecpayEnv: env.ECPAY_ENV || 'stage', messaging: !!env.LINE_MESSAGING_TOKEN } });
       }
       if (method === 'PUT' && path === '/admin/settings') {
         const b = parseBody(event);
         const keys = ['leadDays', 'maxDays', 'maxOrdersPerDay', 'closedWeekdays', 'blockedDates', 'dateLabel', 'dateNote', 'shipping', 'freeShippingOver', 'freeShipBoxes', 'payments', 'bank', 'transferDays', 'canele', 'notice', 'shopNotes', 'testMode', 'pauseOrders', 'cookie'];
         const next = { ...settings, ...pick(b, keys), pk: 'SETTINGS', sk: 'main' };
+        if ('homeSlides' in b) next.homeSlides = validateHomeSlides(b.homeSlides);
         if ('freeShipBoxes' in b) next.freeShipBoxes = Math.min(99, Math.max(0, int(b.freeShipBoxes)));
         if (b.shippingReminderDays !== undefined) {
           if (!Number.isInteger(b.shippingReminderDays) || b.shippingReminderDays < 0 || b.shippingReminderDays > 365) throw bad('出貨提醒天數請填 0 到 365 的整數');

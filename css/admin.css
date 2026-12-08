@@ -486,3 +486,31 @@ details[open]:is(.category-picker, .banner-options, .secondary-actions) > summar
   .ec-table { max-width: 100%; }
   .sorow, .grow { min-width: 0; }
 }
+
+/* Homepage carousel settings, grouped like the other preference rows. */
+.home-slide-note { margin: 0 0 14px; }
+.hs-preview-label { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; margin-bottom: 6px; }
+.hs-preview { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0 0 12px; list-style: none; }
+.hs-preview li { min-width: 0; width: clamp(85px, 25%, 132px); }
+.hs-preview li.hs-empty { width: auto; }
+.hs-preview-art { aspect-ratio: 946 / 307; background: var(--tint); border-radius: 6px; overflow: hidden; display: grid; place-items: center; font-size: 11px; }
+.hs-preview-art img, .hs-thumb img { display: block; height: 100%; width: 100%; object-fit: contain; }
+.hs-preview li small { display: block; color: var(--muted); font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 3px; }
+.hs-row { border-top: 1px solid var(--line); }
+.hs-row > summary { display: flex; gap: 12px; align-items: center; min-height: 65px; cursor: pointer; list-style: none; }
+.hs-row > summary::-webkit-details-marker { display: none; }
+.hs-thumb { width: 96px; aspect-ratio: 946 / 307; flex: none; border-radius: 5px; background: var(--tint); overflow: hidden; }
+.hs-title { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.hs-title b { font-size: 14px; font-weight: 550; overflow-wrap: anywhere; }
+.hs-title small { font-size: 12px; color: var(--muted); }
+.hs-row[open] > summary .chev { transform: rotate(225deg); }
+.hs-fields { padding: 2px 0 14px; }
+.hs-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; align-items: center; }
+.hs-actions .hs-delete { margin-left: auto; color: var(--red); }
+.hs-actions button:disabled { opacity: .35; cursor: default; }
+.hs-original, .hs-toggle { display: flex; align-items: center; margin: 10px 0; min-height: 44px; }
+.hs-original { border-top: 1px solid var(--line); padding-top: 8px; }
+.hs-add { margin-top: 10px; cursor: pointer; }
+.hs-dates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hs-dates .field { min-width: 0; }
+.hs-dates input { min-width: 0; width: 100%; }
