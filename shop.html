@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1209c"></script>
+<script src="js/event-theme.js?v=1210a"></script>
 <script>
   // Keep the intro behind the reserved banner slot when slides are known.
   if (window.NTCEventTheme?.mayHaveHomeEvent(true)) document.documentElement.dataset.heroPending = '';
@@ -20,15 +20,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/app.css?v=1209c">
+<link rel="stylesheet" href="css/app.css?v=1210a">
 <link rel="stylesheet" href="css/shop-tiles.css?v=1011">
-<link rel="stylesheet" href="css/storefront.css?v=1209c">
+<link rel="stylesheet" href="css/storefront.css?v=1210a">
 <style>/* 11-23 j: a category card made from its first photo: the small line under its name */
 .store-category-sub { color: var(--store-muted); font: 600 .875rem/1.35 var(--serif); }
 </style>
 <title>線上商店｜N.T Cookie × N.T Canelé</title>
 <meta name="description" content="N.T Cookie × N.T Canelé 線上商店：可麗露禮盒、馬林糖一口酥，線上下單、LINE Pay 付款。">
-<link rel="stylesheet" href="css/themes.css?v=1209c">
+<link rel="stylesheet" href="css/themes.css?v=1210a">
 </head>
 <body class="storefront">
 <header class="store-header">
@@ -97,7 +97,6 @@
   <p class="event-loading" role="status">活動商品載入中…</p>
   <section class="event-page" id="event-products" aria-labelledby="event-page-title" hidden></section>
   <p class="sr-only" id="filter-status" role="status"></p>
-  <a class="nt-back" id="back2" href="index.html"><i aria-hidden="true"></i><nt-copy data-edit="nav.back" data-edit-label="返回按鈕">返回上一頁</nt-copy></a>
 </main>
 <footer class="store-footer" aria-label="購物資訊">
   <button type="button" id="show-shopping-info" aria-haspopup="dialog" hidden data-edit="shop.info" data-edit-label="購物須知標題與按鈕">購物須知</button>
@@ -112,21 +111,16 @@
   </div>
   <form method="dialog"><button type="submit" autofocus data-edit="shop.close" data-edit-label="關閉">關閉</button></form>
 </dialog>
-<script src="js/event-offer.js?v=1209c"></script>
-<script src="js/home-carousel.js?v=1209c"></script>
-<script src="js/config.js?v=1209c"></script>
-<script src="js/app.js?v=1209c"></script>
+<script src="js/event-offer.js?v=1210a"></script>
+<script src="js/home-carousel.js?v=1210a"></script>
+<script src="js/config.js?v=1210a"></script>
+<script src="js/app.js?v=1210a"></script>
 <script src="js/shop-tiles.js?v=1081"></script>
 <script src="js/shop.js?v=1207x"></script>
-<script src="js/search.js?v=1209c"></script>
+<script src="js/search.js?v=1210a"></script>
 <script>
   NTCEventTheme.restoreHomeHero();
-  // top-left 「首頁」 always goes to the main menu; 返回上一頁 at the bottom goes back to wherever the customer came from
-  NTC.$('#back2').addEventListener('click', (event) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    NTC.back();
-  });
+  // only the top-left 「首頁」 button; the bottom 返回上一頁 was removed (12-10)
   // 11-23 j: the tiles follow the owner's own list (admin → 商品): her order, her names, hidden ones left out, every category she opens added by itself.
   // The six house tiles keep the designer's art (taken from the markup above); a category with her own banner shows that picture;
   // any other gets a card made from its first photo and its name. Remembered on this phone, so the next visit opens in her order straight away.
@@ -219,7 +213,7 @@
       tab.title = name;
       if (activeEvent.id && !activeEvent.shopTab?.name) NTC.markRecord(label, 'event', activeEvent.id, 'name', '活動名稱');
       tab.append(label);
-      filters.prepend(tab);
+      filters.querySelector('[data-filter="all"]').after(tab); // 全部 always first, the event tab second
     }
     if (!filters.querySelector('[aria-pressed="true"]')) filters.querySelector('[data-filter="all"]').setAttribute('aria-pressed', 'true');
     filters.style.gridTemplateColumns = `repeat(${filters.children.length}, minmax(0, 1fr))`;
