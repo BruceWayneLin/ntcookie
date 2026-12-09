@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1210a"></script>
+<script src="js/event-theme.js?v=1210b"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,11 +12,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/app.css?v=1210a">
-<link rel="stylesheet" href="css/storefront.css?v=1210a">
+<link rel="stylesheet" href="css/app.css?v=1210b">
+<link rel="stylesheet" href="css/storefront.css?v=1210b">
 <title>聯絡我們｜N.T Cookie × N.T Canelé</title>
 <meta name="description" content="N.T Cookie × N.T Canelé 聯絡我們：客製化糖霜餅乾、可麗露、手工甜點的訂購與詢問。">
-<link rel="stylesheet" href="css/themes.css?v=1210a">
+<link rel="stylesheet" href="css/themes.css?v=1210b">
 </head>
 <body class="storefront">
 <header class="store-header">
@@ -48,10 +48,9 @@
     <button type="submit" class="cp-send" data-edit="contact.send" data-edit-label="送出">送出</button>
     <p class="cp-msg" id="cp-msg" role="status"></p>
   </form>
-  <a class="nt-back" id="back2" href="index.html"><i aria-hidden="true"></i><nt-copy data-edit="nav.back" data-edit-label="返回按鈕">返回上一頁</nt-copy></a>
 </main>
-<script src="js/config.js?v=1210a"></script>
-<script src="js/app.js?v=1210a"></script>
+<script src="js/config.js?v=1210b"></script>
+<script src="js/app.js?v=1210b"></script>
 <script>
   NTC.refreshCart();
   // 11-30 留言表單：送出 → 伺服器存起來、LINE 通知店家、寄一封信到店家信箱
@@ -71,8 +70,6 @@
       finally { sending = false; const b = f.querySelector('.cp-send'); if (b) b.disabled = false; }
     });
   })();
-  // 返回上一頁：從本站來的就回去，不然（直接打開這一頁）就到首頁（href）
-  document.getElementById('back2').addEventListener('click', (event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; let same = false; try { same = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (err) { /* no referrer */ } if (same && history.length > 1) { event.preventDefault(); history.back(); } });
 </script>
 </body>
 </html>
