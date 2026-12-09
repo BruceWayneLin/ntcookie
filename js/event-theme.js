@@ -118,7 +118,7 @@
     // The narrow paper seam below the orders pill continues into the service
     // menu's top margin. It stays available when both home banners are replaced.
     ['.home img[src="assets/v2/03-homepage/home-orders.webp"]:not([data-edit-own])', [[0, .885, 1, 1]]],
-    ['.home img[src="assets/v2/03-homepage/home-nav-thin.webp"]:not([data-edit-own])', [[0, 0, 1, .04]]],
+    ['.home img[src="assets/v2/03-homepage/home-nav-shop.webp"]:not([data-edit-own])', [[0, 0, 1, .04]]],
     ['.cm-head:not(.own):not(:has(img))', [
       [.16, .025, .244, .49], [.76, .025, .855, .49], [.19, .38, .81, .50],
       [.009, .49, .125, .985], [.878, .49, .992, .985],
