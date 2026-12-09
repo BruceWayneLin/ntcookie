@@ -19,7 +19,8 @@ html:has(.storefront) { background: #faf4ed; }
 
 .store-header {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(92px, 1fr) minmax(0, auto) minmax(92px, 1fr);
+  column-gap: 4px;
   align-items: center;
   min-height: 58px;
   padding-top: env(safe-area-inset-top, 0px);
@@ -27,7 +28,7 @@ html:has(.storefront) { background: #faf4ed; }
 
 .store-header:has(+ .store-main > .shop-hero) { min-height: clamp(60px, 15vw, 76px); }
 
-.store-back, .store-orders {
+.store-back {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -48,8 +49,9 @@ html:has(.storefront) { background: #faf4ed; }
 }
 .storefront .nt-back { margin: 18px auto 6px; text-decoration: none; }
 
-.store-brand { margin: 0; font: 700 clamp(1.15rem, 5.4vw, 1.7rem)/1 Georgia, serif; }
-.store-orders { justify-self: end; font-size: .875rem; white-space: nowrap; }
+.store-brand { margin: 0; text-align: center; overflow-wrap: anywhere; font: 700 clamp(1.15rem, 5.4vw, 1.7rem)/1 Georgia, serif; }
+.store-actions { display: flex; justify-self: end; gap: 4px; }
+.store-actions .circle-btn { width: 44px; height: 44px; box-shadow: 0 2px 8px rgba(120, 70, 45, .14), inset 0 0 0 1px var(--store-rule); }
 
 .store-intro {
   position: relative;
@@ -244,7 +246,7 @@ html[data-event-tab-pending] .event-loading { display: block; margin: 18px 0; co
   cursor: pointer;
 }
 
-.store-orders:hover, .store-footer > *:hover, .store-collections a:hover h2 { text-decoration: underline; text-underline-offset: .2em; }
+.store-footer > *:hover, .store-collections a:hover h2 { text-decoration: underline; text-underline-offset: .2em; }
 .store-info {
   width: min(calc(100% - 32px), 380px);
   padding: 22px;
@@ -273,7 +275,6 @@ html[data-event-tab-pending] .event-loading { display: block; margin: 18px 0; co
   box-shadow: none;
 }
 .storefront .cartbar .ico svg { stroke: currentColor; }
-.storefront .cartbar .ico .badge { background: var(--store-accent); color: #fff; }
 .storefront .cartbar a:has(.sum:not(:empty)) .ico { display: none; }
 .storefront .cartbar .sum { font-size: 1.1875rem; font-variant-numeric: tabular-nums; }
 .storefront .cartbar .sum:not(:empty)::before { content: "NT"; }

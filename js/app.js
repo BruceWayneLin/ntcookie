@@ -488,7 +488,7 @@
   NTC.mountCartBar = () => {
     const bar = document.createElement('div');
     bar.className = 'cartbar';
-    bar.innerHTML = `<a href="cart.html"><span class="ico">${CART_SVG}<span class="badge" data-cart-count></span></span><span class="sum"></span><span class="go" data-edit="cartbar.checkout" data-edit-label="購物車列結帳按鈕">去結帳 ›</span></a>`;
+    bar.innerHTML = `<a href="cart.html"><span class="ico">${CART_SVG}</span><span class="sum"></span><span class="go"><nt-copy data-edit="cartbar.checkout" data-edit-label="購物車列結帳按鈕">去結帳 ›</nt-copy><span class="badge" data-cart-count></span></span></a>`;
     document.body.appendChild(bar);
     NTC.refreshCart();
   };

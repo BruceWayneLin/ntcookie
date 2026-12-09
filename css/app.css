@@ -108,7 +108,7 @@ html:has(.portrait-notice[open]) { overflow: hidden; overscroll-behavior: none; 
   box-shadow: 0 2px 8px rgba(120, 70, 50, .14); cursor: pointer; text-decoration: none; flex: none;
 }
 .circle-btn svg { width: 22px; height: 22px; stroke: var(--ink); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.circle-btn .badge, .cart-fab .badge {
+.circle-btn .badge, .cart-fab .badge, .cartbar .go .badge {
   position: absolute; top: -3px; right: -3px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px;
   background: var(--red); color: #fff; font: 700 11px/19px var(--sans); text-align: center;
 }
@@ -132,10 +132,10 @@ html:has(.portrait-notice[open]) { overflow: hidden; overscroll-behavior: none; 
 }
 .cartbar .ico { position: relative; width: 26px; height: 26px; }
 .cartbar .ico svg { width: 26px; height: 26px; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.cartbar .ico .badge { position: absolute; top: -8px; right: -10px; min-width: 19px; height: 19px; border-radius: 999px; background: #fff; color: var(--brown); font: 800 11px/19px var(--sans); text-align: center; padding: 0 5px; }
 .cartbar .sum { flex: 1; font: 700 15px/1.2 var(--sans); }
 .cartbar .sum small { display: block; font-weight: 500; opacity: .85; font-size: 12px; margin-top: 2px; }
-.cartbar .go { font: 800 16px/1 var(--serif); letter-spacing: .1em; }
+.cartbar .go { position: relative; padding: 10px 12px 10px 0; font: 800 16px/1 var(--serif); letter-spacing: .1em; }
+.cartbar .go .badge { top: -4px; right: -6px; box-shadow: 0 0 0 2px #fffaf7; letter-spacing: 0; }
 .has-cartbar { padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
 
 /* ---------- bottom sheet ---------- */

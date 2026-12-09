@@ -2,26 +2,6 @@
   padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
 }
 
-.reserve-cart {
-  gap: 4px;
-}
-
-.reserve-cart .badge {
-  min-width: 20px;
-  padding: 3px 5px;
-  border-radius: 99px;
-  background: var(--store-accent);
-  color: #fff;
-  font-size: .75rem;
-  font-weight: 700;
-  line-height: 1.15;
-  text-align: center;
-}
-
-.reserve-cart .badge:empty {
-  display: none;
-}
-
 .reserve-loading {
   margin: 24px 0;
   color: var(--store-muted);
