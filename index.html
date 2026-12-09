@@ -2,13 +2,13 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1209b"></script>
+<script src="js/event-theme.js?v=1209c"></script>
 <script>
   // Reserve the fixed hero slot while a previously seen carousel may be active.
   if (window.NTCEventTheme?.mayHaveHomeEvent()) document.documentElement.dataset.heroPending = '';
 </script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
-<script>/* LINE opens liff.line.me/…/admin.html (or orders.html, shop.html…) by loading this page first and letting its SDK move on to the real one. Do that straight away, behind the spinner, instead of after the whole home page has loaded and been shown. */try{(function(){var s=new URLSearchParams(location.search).get('liff.state')||'',p=s.split(/[?#]/)[0].replace(/^\/+/,'');if(!p||p==='index.html')return;window.__liffGo=1;document.documentElement.className+=' liffgo';var n=0,fb=function(){location.replace(s.replace(/^\/+/,''))},go=function(){if(++n<2)return;try{liff.init({liffId:NTC_CONFIG.liffId})}catch(e){fb()}};['js/config.js?v=1209b','https://static.line-scdn.net/liff/edge/2/sdk.js'].forEach(function(u){var x=document.createElement('script');x.src=u;x.onload=go;x.onerror=fb;document.head.appendChild(x)});setTimeout(fb,8000)})()}catch(e){}</script>
+<script>/* LINE opens liff.line.me/…/admin.html (or orders.html, shop.html…) by loading this page first and letting its SDK move on to the real one. Do that straight away, behind the spinner, instead of after the whole home page has loaded and been shown. */try{(function(){var s=new URLSearchParams(location.search).get('liff.state')||'',p=s.split(/[?#]/)[0].replace(/^\/+/,'');if(!p||p==='index.html')return;window.__liffGo=1;document.documentElement.className+=' liffgo';var n=0,fb=function(){location.replace(s.replace(/^\/+/,''))},go=function(){if(++n<2)return;try{liff.init({liffId:NTC_CONFIG.liffId})}catch(e){fb()}};['js/config.js?v=1209c','https://static.line-scdn.net/liff/edge/2/sdk.js'].forEach(function(u){var x=document.createElement('script');x.src=u;x.onload=go;x.onerror=fb;document.head.appendChild(x)});setTimeout(fb,8000)})()}catch(e){}</script>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>N.T Cookie × N.T Canelé｜客製糖霜餅乾・豪宅裡の可麗露</title>
@@ -23,7 +23,7 @@
 <meta property="og:image:height" content="311">
 <link rel="icon" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1209b">
+<link rel="stylesheet" href="css/app.css?v=1209c">
 <style>
   /* The designer's homepage (nt-homepage-my-orders-slices, 946 px wide) in its five sections. The page always fills the screen:
      when the screen is taller than the design, the spare height is shared out between the sections (never stretched);
@@ -37,9 +37,6 @@
   html[data-hero-pending] .home-hero > img { visibility: hidden; }
   .blk .hot { left: calc(var(--x) / 946 * 100%); top: calc(var(--y) / var(--h0) * 100%); width: calc(var(--w) / 946 * 100%); height: calc(var(--h) / var(--h0) * 100%); border-radius: calc(24 * var(--u)); }
   .blk .hot.pill { border-radius: 999px; }
-  /* Keep the cart above the artwork, including owner-uploaded carousel slides. */
-  .home-tools { display: flex; flex: none; justify-content: flex-end; padding: calc(6px + env(safe-area-inset-top, 0px)) 14px 4px; }
-  .home-tools .circle-btn { width: 44px; height: 44px; }
   /* 11-29：首頁的搜尋框 → 打字按搜尋就到商店頁，直接列出結果 */
   .home-search { flex: none; display: flex; align-items: center; gap: 8px; margin: 0 calc(28 * var(--u)); padding: 0 6px 0 14px; border: 1px solid #e6cfc2; border-radius: 999px; background: #fff; }
   .home-search:focus-within { border-color: var(--brown); box-shadow: 0 0 0 3px rgba(122, 65, 40, .14); }
@@ -47,12 +44,11 @@
   .home-search input { flex: 1; min-width: 0; min-height: 46px; border: 0; outline: 0; background: none; font: 500 16px/1.2 var(--sans); color: var(--ink); }
   .home-search button { flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--brown); color: #fff; font: 700 14px var(--sans); cursor: pointer; }
 </style>
-<link rel="stylesheet" href="css/themes.css?v=1209b">
+<link rel="stylesheet" href="css/themes.css?v=1209c">
 </head>
 <body>
 <main class="home">
   <h1 class="sr-only">N.T Cookie × N.T Canelé — 客製糖霜餅乾 × 豪宅裡の可麗露</h1>
-  <div class="home-tools"><a class="circle-btn" href="cart.html" aria-label="購物車"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2L21 8H6.2"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg><span class="badge" data-cart-count></span></a></div>
   <div class="blk home-hero" data-carousel-slot><img data-carousel-fallback data-edit-img="home.hero" data-edit-label="首頁最上面的大圖" src="assets/v2/03-homepage/home-hero.webp" loading="lazy" width="946" height="307" alt="N.T Cookie × N.T Canelé　客製糖霜餅乾 × 豪宅裡の可麗露　造型訂製・節慶禮盒・活動甜點"></div>
   <form class="home-search" action="shop.html" method="get" role="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input name="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" data-edit="home.search-hint" data-edit-label="搜尋欄提示" data-edit-placeholder placeholder="搜尋商品，例如：皮卡丘、抹茶" aria-label="搜尋所有商品" required><button type="submit" data-edit="home.search" data-edit-label="搜尋按鈕">搜尋</button></form>
@@ -83,10 +79,10 @@
   </nav>
 </main>
 
-<script src="js/event-offer.js?v=1209b"></script>
-<script src="js/home-carousel.js?v=1209b"></script>
-<script src="js/config.js?v=1209b"></script>
-<script src="js/app.js?v=1209b"></script>
+<script src="js/event-offer.js?v=1209c"></script>
+<script src="js/home-carousel.js?v=1209c"></script>
+<script src="js/config.js?v=1209c"></script>
+<script src="js/app.js?v=1209c"></script>
 <script>
   /* ================= 連結設定 =================
      'line'          → 開啟 LINE 官方帳號聊天室
