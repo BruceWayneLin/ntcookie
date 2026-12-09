@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="crust" x2=".85" y2="1">
+      <stop stop-color="#a85f38"/>
+      <stop offset=".52" stop-color="#914a2d"/>
+      <stop offset="1" stop-color="#5a3023"/>
+    </linearGradient>
+    <linearGradient id="crown" x2=".6" y2="1">
+      <stop stop-color="#eabb76"/>
+      <stop offset=".58" stop-color="#ca894d"/>
+      <stop offset="1" stop-color="#ab6138"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#crust)" stroke="#69412b" stroke-width="1.4" stroke-linejoin="round"
+        d="M5.5 8.4Q5.9 5.5 9 5q2.2-2.6 5.3-1.8 3-1.6 5.6.1 3.2-.3 4.6 2.4 2.2.8 2.5 3.4l2.3 15.1q.4 2.8-2.7 3.1-2.1 2.7-5.8 1.6-3.1 2.7-6.8.9-4.1 1-6.5-1.9-4.7-.1-4.6-3.5Z"/>
+  <!-- The raised flutes fan out from the lobes of the crown. -->
+  <g fill="#603522">
+    <path d="M8.1 10.1q.8.9 1.2 1L7.5 27.3q-1.2-1.1-.9-3.3Z"/>
+    <path d="M13.1 11.1q1.2 1.1 2 1.1l-.8 16.9q-2-1-1.9-3.2Z"/>
+    <path d="M19.5 11.6q1.3-.1 1.9-1.2l.6 15.3q.1 1.8-1.3 3Z"/>
+    <path d="M25 9.3q.9-.3 1.2-.9l1.7 15.4q.3 1.8-.9 2.7Z"/>
+  </g>
+  <path fill="none" stroke="#db9759" stroke-width="1.05" stroke-linecap="round"
+        d="m6.4 12.4-1.1 8.2m5.9-6.8-.7 8.1m6.8-7.6.1 10.7m6.1-12.2.7 7.5"/>
+  <path fill="url(#crown)" stroke="#69412b" stroke-width="1.4" stroke-linejoin="round"
+        d="M5.5 8.4Q5.9 5.5 9 5q2.2-2.6 5.3-1.8 3-1.6 5.6.1 3.2-.3 4.6 2.4 2.2.8 2.5 3.4-1 1.7-3.9 1.2-1.2 2.5-4.4 1.4-2.9 2.3-5.6 0-3 .8-4.4-1.7-3.3.2-3.2-1.6Z"/>
+  <path fill="#754029" d="M10.8 7.3q1.1-1.7 3.2-1.7 2.1-1.5 4-.3 2.6-.2 4 1.8-.7 1.4-3.4 1.1-2.1 1.5-4.1.1-2.4.5-3.7-1Z"/>
+  <path fill="none" stroke="#f6d395" stroke-width="1" stroke-linecap="round" d="M8.5 7q.6-.8 1.5-1m4.9 3.8q1.4.8 2.6.2"/>
+</svg>

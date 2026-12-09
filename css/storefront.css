@@ -29,7 +29,7 @@ html:has(.storefront) { background: #faf4ed; }
 .store-header:has(+ .store-main > .shop-hero) { min-height: clamp(60px, 15vw, 76px); }
 
 /* On small phones, give the brand the space left by each page's actual controls. */
-@media (max-width: 359px) {
+@media (max-width: 389px) {
   .store-header {
     grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
     column-gap: 8px;
@@ -70,12 +70,19 @@ html:has(.storefront) { background: #faf4ed; }
   overflow-wrap: anywhere;
 }
 
-.store-brand::before {
+.store-brand::before,
+.store-brand::after {
   content: "";
   flex: none;
   width: .72em;
   aspect-ratio: 1;
-  background: url("../assets/v2/icons/raisin-cookie.svg") center / contain no-repeat;
+  background: center / contain no-repeat;
+}
+.store-brand::before {
+  background-image: url("../assets/v2/icons/raisin-cookie.svg?v=1210c");
+}
+.store-brand::after {
+  background-image: url("../assets/v2/icons/canele.svg");
 }
 .store-actions { display: flex; justify-self: end; gap: 4px; }
 .store-actions .circle-btn { width: 44px; height: 44px; box-shadow: 0 2px 8px rgba(120, 70, 45, .14), inset 0 0 0 1px var(--store-rule); }
