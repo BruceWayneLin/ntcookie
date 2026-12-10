@@ -5,7 +5,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 5px clamp(6px, 2%, 14px);
+  padding: 5px clamp(14px, 3.8vw, 28px);
   color: #512117;
   background: linear-gradient(110deg, #eed7c6, #f9eae0 40%, #e6c9b9);
 }
@@ -13,17 +13,18 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  background: #fff6ec;
-  color: inherit;
-  font: 400 23px/1 var(--sans);
+  background: #fff;
+  color: #3a2118;
+  box-shadow: 0 2px 8px rgba(120, 70, 45, .14), inset 0 0 0 1px #e6d5c9;
 }
+.meringue-toolbar .circle-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .meringue-brand {
   flex: 1;
   text-align: center;
   min-width: 0;
   line-height: 0;
 }
-.meringue-brand .nt-logo { width: clamp(104px, 34vw, 170px); }
+.meringue-brand .nt-logo { width: clamp(84px, 26vw, 134px); margin: 9px 0 5px; }
 .meringue-art { position: relative; overflow: hidden; container-type: inline-size; }
 .meringue-art img {
   width: 100%;
