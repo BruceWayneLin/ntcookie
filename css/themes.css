@@ -245,3 +245,6 @@ img[src*="assets/events/"]:not(.home-slide-image, [data-carousel-fallback]) { ob
 
 .hero-poster-target { position: absolute; inset: 0; z-index: 1; }
 .cm-head:has(.hero-poster-target) :is(.cm-hot, .cm-cart) { z-index: 2; }
+
+/* N.T Cookie logo, shown wherever the shop name used to be plain text */
+.nt-logo { display: inline-block; max-width: 100%; height: auto; vertical-align: middle; }

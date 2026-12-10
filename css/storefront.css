@@ -57,33 +57,8 @@ html:has(.storefront) { background: #faf4ed; }
 }
 .storefront .nt-back { margin: 18px auto 6px; text-decoration: none; }
 
-.store-brand {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .18em;
-  margin: 0;
-  color: var(--store-ink);
-  font: 700 clamp(1.15rem, 5.4vw, 1.7rem)/1.15 var(--serif);
-  letter-spacing: .04em;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-.store-brand::before,
-.store-brand::after {
-  content: "";
-  flex: none;
-  width: .72em;
-  aspect-ratio: 1;
-  background: center / contain no-repeat;
-}
-.store-brand::before {
-  background-image: url("../assets/v2/icons/raisin-cookie.svg?v=1210c");
-}
-.store-brand::after {
-  background-image: url("../assets/v2/icons/canele.svg");
-}
+.store-brand { margin: 0; padding: 5px 0; min-width: 0; line-height: 0; text-align: center; }
+.store-brand .nt-logo { width: clamp(112px, 37vw, 190px); }
 .store-actions { display: flex; justify-self: end; gap: 4px; }
 .store-actions .circle-btn { width: 44px; height: 44px; box-shadow: 0 2px 8px rgba(120, 70, 45, .14), inset 0 0 0 1px var(--store-rule); }
 
@@ -381,10 +356,11 @@ html[data-event-tab-pending] .event-loading { display: block; margin: 18px 0; co
 .contact-page .cp-line { display: flex; align-items: center; justify-content: center; min-height: 52px; margin: 6px auto 8px; max-width: 420px; border-radius: 999px; background: #06c755; color: #fff; font: 800 1rem/1 var(--sans); text-decoration: none; box-shadow: 0 6px 16px rgba(6, 199, 85, .25); }
 .contact-page .cp-note { margin: 0 0 22px; text-align: center; font-size: .8125rem; color: var(--store-muted); }
 .contact-page .cp-info { max-width: 420px; margin: 0 auto 26px; padding: 6px 18px; border-top: 1px solid var(--store-rule); border-bottom: 1px solid var(--store-rule); }
-.contact-page .cp-info div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px dashed var(--store-rule); }
+.contact-page .cp-info div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px dashed var(--store-rule); }
 .contact-page .cp-info div:last-child { border-bottom: 0; }
 .contact-page .cp-info dt { flex: none; font-size: .875rem; color: var(--store-muted); }
 .contact-page .cp-info dd { margin: 0; min-width: 0; text-align: right; font-weight: 700; color: var(--store-ink); overflow-wrap: anywhere; }
+.contact-page .cp-info dd .nt-logo { width: 120px; }
 .contact-page .cp-info a { color: inherit; text-decoration: none; }
 
 /* 11-30 聯絡我們：留言表單 */
