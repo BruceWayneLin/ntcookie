@@ -558,3 +558,11 @@ details[open]:is(.category-picker, .banner-options, .secondary-actions) > summar
 .hs-event-picker { flex: 1 0 100%; }
 .hs-event-picker .field { margin: 8px 0; }
 .hs-add:disabled { opacity: .45; }
+
+/* 設定 → 網站 Logo */
+.lg-pv { display: grid; place-items: center; padding: 16px; border: 1px solid var(--edge); border-radius: 14px; background: #faf4ed; }
+.lg-pv img { width: min(260px, 100%); aspect-ratio: 900 / 365; object-fit: contain; }
+.lg-wait { margin: 10px 0 0; color: #9a4f08; font-weight: 700; }
+.lg-clear:not([hidden]) { display: flex; margin-top: 10px; }
+.lg-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.lg-pv ~ [hidden], .lg-acts [hidden] { display: none; }

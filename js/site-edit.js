@@ -184,6 +184,7 @@
   // a picture: her own (data-edit-img, kept with the site's words) or a page's big picture (data-edit-ban, kept with the shop banners)
   function editImage(el, ban) {
     const key = ban ? el.dataset.editBan : el.dataset.editImg;
+    if (key === 'brand.logo') { NTC.toast('Logo 請到「後台 → 設定 → 網站 Logo」換', 3600); return; } // 要去白底、留透明，不走一般照片的壓縮
     const img = ban ? (el.querySelector('img.cm-own') || el.querySelector('img')) : el;
     const own = ban ? !!(NTC.catalogBanners || {})[key] : !!site[key];
     const now = img && img.currentSrc ? img.currentSrc : img ? img.src : '';

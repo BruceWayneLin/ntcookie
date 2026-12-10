@@ -247,4 +247,4 @@ img[src*="assets/events/"]:not(.home-slide-image, [data-carousel-fallback]) { ob
 .cm-head:has(.hero-poster-target) :is(.cm-hot, .cm-cart) { z-index: 2; }
 
 /* N.T Cookie logo, shown wherever the shop name used to be plain text */
-.nt-logo { display: inline-block; max-width: 100%; height: auto; vertical-align: middle; }
+.nt-logo { display: inline-block; max-width: 100%; height: auto; vertical-align: middle; aspect-ratio: 900 / 365; object-fit: contain !important; }

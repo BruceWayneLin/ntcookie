@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW" class="admin">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1210d"></script>
+<script src="js/event-theme.js?v=1210e"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,12 +11,12 @@
 <meta name="theme-color" content="#f8ede7">
 <link rel="icon" href="assets/favicon.png">
 <link rel="preload" as="script" href="https://static.line-scdn.net/liff/edge/2/sdk.js">
-<link rel="stylesheet" href="css/app.css?v=1210d">
+<link rel="stylesheet" href="css/app.css?v=1210e">
 <link rel="stylesheet" href="css/shop-tiles.css?v=1011">
-<link rel="stylesheet" href="css/admin-events.css?v=1210d">
+<link rel="stylesheet" href="css/admin-events.css?v=1210e">
 <link rel="stylesheet" href="css/admin-mkt.css?v=1208a">
-<link rel="stylesheet" href="css/themes.css?v=1210d">
-<link rel="stylesheet" href="css/admin.css?v=1210d">
+<link rel="stylesheet" href="css/themes.css?v=1210e">
+<link rel="stylesheet" href="css/admin.css?v=1210e">
 </head>
 <body>
 <svg class="ui-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -39,7 +39,7 @@
   <symbol id="ui-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
 </svg>
 <header class="topbar">
-  <a class="brand" href="index.html" aria-label="回首頁"><img class="nt-logo" src="assets/v2/brand/nt-cookie-logo.webp?v=1210d" width="900" height="365" alt="N.T Cookie｜Cookie &amp; Canelé"></a>
+  <a class="brand" href="index.html" aria-label="回首頁"><img class="nt-logo" src="assets/v2/brand/nt-cookie-logo.webp?v=1210e" width="900" height="365" alt="N.T Cookie｜Cookie &amp; Canelé"></a>
   <span class="console-name">店家後台</span>
   <button type="button" class="toolbar-action" id="reload" aria-label="重新整理"><svg class="ui-icon" aria-hidden="true"><use href="#ui-refresh"/></svg><span>重新整理</span></button>
   <button type="button" class="toolbar-action" id="nav-toggle" aria-controls="tabs" aria-expanded="false"><svg class="ui-icon" aria-hidden="true"><use href="#ui-menu"/></svg>選單</button>
@@ -68,15 +68,16 @@
     <p class="note" id="ver"></p>
   </div>
 </div>
-<script src="js/config.js?v=1210d"></script>
-<script src="js/app.js?v=1210d"></script>
+<script src="js/config.js?v=1210e"></script>
+<script src="js/app.js?v=1210e"></script>
 <script src="js/shop-tiles.js?v=1081"></script>
 <script src="js/cookie-edge.js?v=1122e"></script>
 <script src="js/cookie-photo.js?v=1126f"></script>
-<script src="js/admin-events.js?v=1210d"></script>
-<script src="js/event-offer.js?v=1210d"></script>
-<script src="js/home-carousel.js?v=1210d"></script>
-<script src="js/admin-home-slides.js?v=1210d"></script>
+<script src="js/admin-events.js?v=1210e"></script>
+<script src="js/event-offer.js?v=1210e"></script>
+<script src="js/home-carousel.js?v=1210e"></script>
+<script src="js/admin-home-slides.js?v=1210e"></script>
+<script src="js/admin-logo.js?v=1210e"></script>
 <script src="js/admin-mkt.js?v=1208d"></script>
 <script>
 (async function () {
@@ -262,7 +263,7 @@
   }
 
   async function loadOrders() { const r = await NTC.api('/admin/orders'); orders = r.orders; statuses = r.statuses; canDeleteReal = !!r.canDeleteReal; }
-  async function loadSettings() { const r = await NTC.api('/admin/settings'); settings = r.settings; ready = r.ready; }
+  async function loadSettings() { const r = await NTC.api('/admin/settings'); settings = r.settings; ready = r.ready; NTC.paintLogo(settings); }
   // waiting badges = things waiting for the shop: transfers to confirm (訂單), new requests (客製)
   function paintTabs() {
     const current = $('#tabs').querySelector('.on');
@@ -1293,7 +1294,7 @@
         const url = x.kind ? '/admin/site-records/' + [x.kind, x.id, x.field].map(encodeURIComponent).join('/') : '/admin/site/' + encodeURIComponent(k);
         const body = x.kind ? { reset: true, expected: x.v, image: x.image } : { t: x.t, value: '' };
         const result = await NTC.api(url, { method: 'PUT', body });
-        settings = result.settings;
+        settings = result.settings; NTC.paintLogo(settings);
         if (x.kind === 'product') products = [];
         renderSite(); NTC.toast(result.superseded ? '這筆資料已在別處更新，已保留最新內容' : '用回原本的了，客人現在看到的是原本的樣子', 3000); }
       catch (e) { NTC.toast(e.message, 3500); } finally { NTC.loading(false); } }));
@@ -1705,7 +1706,7 @@
     const inviteUrl = new URL(`admin.html?invite=${s.adminInvite}`, location.href).href;
     const liffInvite = NTC_CONFIG.liffId ? `https://liff.line.me/${NTC_CONFIG.liffId}/admin.html?invite=${s.adminInvite}` : '';
     app.innerHTML = `
-      <div class="settings-list"><section class="panel"><h2>首頁輪播</h2><div id="s-home-slides"></div></section><section class="panel"><h2>接單日期</h2>
+      <div class="settings-list"><section class="panel"><h2>網站 Logo</h2><div id="s-logo"></div></section><section class="panel"><h2>首頁輪播</h2><div id="s-home-slides"></div></section><section class="panel"><h2>接單日期</h2>
         <div class="grid2"><label class="field"><span>最早可預約：今天＋幾天</span><input id="s-lead" type="text" inputmode="numeric" pattern="[0-9]*" min="0" value="${s.leadDays}"></label>
           <label class="field"><span>最晚可預約：今天＋幾天</span><input id="s-max" type="text" inputmode="numeric" pattern="[0-9]*" min="1" value="${s.maxDays}"></label></div>
         <label class="field"><span>每天最多接幾筆訂單（0＝不限）</span><input id="s-perday" type="text" inputmode="numeric" pattern="[0-9]*" min="0" value="${s.maxOrdersPerDay}"></label>
@@ -1773,12 +1774,19 @@
         <code>${esc(liffInvite || inviteUrl)}</code>
         <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost small" id="s-copyinv" style="flex:1">複製邀請連結</button><button class="btn ghost small" id="s-rotate" style="flex:1">換一個新連結</button></div></section></div>`;
     const publicCatalog = NTC.api('/catalog');
+    const logoPanel = NTC.mountLogoSettings($('#s-logo'), { settings: s, saved: (next) => { settings = next; const sm = $('#s-logo').closest('.acc').querySelector('.acc-h small'); sm.textContent = logoSummary(next); } });
     const homeEditor = NTC.mountHomeSlidesSettings($('#s-home-slides'), { settings: s, upload: uploadBanner, markDirty: setDirty, publicCatalog });
     let week = [...s.closedWeekdays]; let blocked = [...s.blockedDates];
     app.querySelectorAll('#s-week .chip').forEach((b) => (b.onclick = () => { const d = +b.dataset.d; week = week.includes(d) ? week.filter((x) => x !== d) : [...week, d]; b.classList.toggle('on'); }));
     app.querySelectorAll('#s-blocked [data-d]').forEach((b) => (b.onclick = () => { blocked = blocked.filter((x) => x !== b.dataset.d); b.remove(); }));
     $('#s-addbtn').onclick = () => { const v = $('#s-addday').value; if (v && !blocked.includes(v)) { blocked.push(v); $('#s-blocked').insertAdjacentHTML('beforeend', `<button type="button" class="tag-del" data-d="${v}">${v} ✕</button>`); $('#s-blocked .note')?.remove(); $('#s-blocked').lastElementChild.onclick = (e) => { blocked = blocked.filter((x) => x !== v); e.target.remove(); }; } };
     const put = async (body, msg = '已儲存') => {
+      if (logoPanel.pending()) { // 儲存會重畫整頁：新 Logo 還沒確定，先別讓它不見
+        const section = $('#s-logo').closest('.acc');
+        if (!section.classList.contains('open')) section.querySelector('.acc-h').click();
+        section.scrollIntoView({ block: 'center' });
+        return NTC.toast('新的 Logo 還沒決定：請先按「確定更新」或「不要這張」', 3500);
+      }
       NTC.loading(true, '儲存中…');
       try { settings = (await NTC.api('/admin/settings', { method: 'PUT', body })).settings; if ('homeSlides' in body) NTCEventTheme.savedEvents(); renderSettings(); renderShopBar(); NTC.toast(msg); }
       catch (e) { NTC.toast(e.message, 3500); } finally { NTC.loading(false); }
@@ -1855,9 +1863,11 @@
     foldSettings();
   }
   // each settings section folds to its title + a one-line summary of what is set; fields stay in the page, so 儲存設定 still saves everything
+  const logoSummary = (s) => ((s.site || {})['brand.logo'] ? '自己換的圖' : '原本的圖');
   function foldSettings() {
     const s = settings; const pays = [s.payments.transfer && '銀行轉帳', s.payments.linepay && 'LINE Pay', s.payments.ecpay && '信用卡'].filter(Boolean);
     const sum = {
+      '網站 Logo': logoSummary(s),
       首頁輪播: `${NTCEventOffer.migrateHome(s, NTCEventTheme.today()).slides.length} 張圖片`,
       接單日期: `最早今天＋${s.leadDays} 天${(s.closedWeekdays || []).length ? '・公休週' + [...s.closedWeekdays].sort().map((d) => '日一二三四五六'[d]).join('') : ''}${(s.blockedDates || []).length ? `・${s.blockedDates.length} 天不接單` : ''}`,
       店家出貨提醒: `${s.shippingReminderDays === 0 ? '到貨當天' : '到貨前 ' + s.shippingReminderDays + ' 天'}・上午 9 點`,
@@ -1884,7 +1894,7 @@
     setDirty(false);
     // The carousel editor tracks its own draft; merely choosing a file (or a
     // failed upload) is not a settings change.
-    const mark = (e) => { if (!e.target.closest('#s-addphone, #s-addlabel, #s-addday, #s-home-slides')) setDirty(true); };
+    const mark = (e) => { if (!e.target.closest('#s-addphone, #s-addlabel, #s-addday, #s-home-slides, #s-logo')) setDirty(true); };
     app.oninput = mark; app.onchange = mark;
     ['#s-week', '#s-blocked', '#s-addbtn', '#s-ctadd', '#s-ctrm', '#s-atadd', '#s-atrm'].forEach((q) => { const el = $(q); if (el) el.addEventListener('click', () => setDirty(true)); });
   }
