@@ -300,7 +300,7 @@ test('checkout render keeps draft fields and renders consent only for an active 
   S.terms = custom; render();
   const block = app.innerHTML.match(/<section[^>]*class="checkout-section checkout-terms"[\s\S]*?<\/section>/)[0];
   assert.ok(block.includes('<h2 id="terms-heading">' + esc(custom.title) + '</h2>'));
-  assert.ok(block.includes('<p>第一段 續行</p><p>第二段 &lt;script&gt; &amp;</p>'));
+  assert.ok(block.includes('<p>第一段\n續行</p><p>第二段 &lt;script&gt; &amp;</p>'));
   assert.ok(block.includes('<span>' + esc(custom.agree) + '</span>'));
   assert.doesNotMatch(block, /<script>|data-edit=/);
   S.terms = { title: ' ', body: ' ', agree: ' ' }; render();
