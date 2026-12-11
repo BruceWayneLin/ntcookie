@@ -235,7 +235,7 @@ test('admin settings panel displays the terms safely, saves changes and resets v
     NTC_CONFIG: {}, NOTE_TOPICS: [], ready: {}, MutationObserver: class { observe() {} },
     setDirty: v => dirty.push(v), foldSettings: () => {}, renderShopBar: () => {}, uploadBanner: () => {},
     NTC: {
-      orderTerms, inlineCopy: copies.inlineCopy, shopNotes: () => [],
+      orderTerms, orderNotes: (rows) => rows, inlineCopy: copies.inlineCopy, shopNotes: () => [],
       mountLogoSettings: () => ({ pending: () => false }), mountHomeSlidesSettings: () => ({ value: () => undefined }),
       loading: () => {}, toast: () => {},
       api: async (path, args) => {

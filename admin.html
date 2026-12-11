@@ -137,7 +137,7 @@
   } catch (e) { /* private browsing */ }
   let orderPage = 1;
   let products = []; let settings = null; let ready = {}; let inqs = null; let inqStatuses = {}; let inqFilter = 'open'; let inqP = null; let dirty = false; let prodCat = null; const openAcc = new Set();
-  const NOTE_TOPICS = [['date', '到貨日'], ['cookie', '造型餅乾'], ['canele', '可麗露'], ['meringue', '馬林糖一口酥'], ['pay', '付款'], ['custom', '客製造型'], ['fraud', '防詐騙提醒']]; // 購物須知：自動寫好的六則（同 js/app.js NTC.shopNotes）
+  const NOTE_TOPICS = [['date', '到貨日'], ['cookie', '造型餅乾'], ['canele', '可麗露'], ['meringue', '馬林糖一口酥'], ['frozen-shipping', '可麗露冷凍免運優惠'], ['pay', '付款'], ['custom', '客製造型'], ['terms', '訂單取消與退款須知'], ['fraud', '防詐騙提醒']]; // 購物須知：自動寫好的幾則（同 js/app.js NTC.shopNotes）
 
   // ---------- who are you?  The LINE account decides: admins go straight in, everyone else is stopped here.
   NTC.preferAdmin = true;
@@ -1714,7 +1714,13 @@
     const sn = { over: {}, off: [], extra: [], ...(s.shopNotes || {}) };
     const terms = NTC.orderTerms(s.terms);
     const defaultTerms = NTC.orderTerms();
-    const snExtraRow = (x) => `<div class="sn sn-x"><label class="field"><span>標題</span><input class="snt" maxlength="20" placeholder="例如：保存方式" value="${esc(x.title || '')}"></label><label class="field"><span>內容</span><textarea class="snx" maxlength="400" rows="2">${esc(x.text || '')}</textarea></label><button type="button" class="btn ghost small sn-del">刪除這一則</button></div>`;
+    const snHead = '<div class="sn-head"><button type="button" class="btn ghost small sn-up" aria-label="往上移">↑</button><button type="button" class="btn ghost small sn-down" aria-label="往下移">↓</button><span class="sp"></span>';
+    const snExtraRow = (x) => `<div class="sn sn-x">${snHead}<button type="button" class="btn ghost small sn-del">刪除</button></div><label class="field"><span>標題</span><input class="snt" maxlength="20" placeholder="例如：保存方式" value="${esc(x.title || '')}"></label><label class="field"><span>內容</span><textarea class="snx" maxlength="400" rows="3">${esc(x.text || '')}</textarea></label></div>`;
+    // Every note shows the words customers read now, ready to edit. Words left as written automatically keep following the settings.
+    const snRow = ({ key: k, title }) => `<div class="sn" data-k="${k}">${snHead}<label class="tg"><span class="note" style="margin:0">顯示</span><input type="checkbox" class="sn-show" data-k="${k}" ${sn.off.includes(k) ? '' : 'checked'}></label></div>
+      ${k === 'terms' ? '<p class="note" style="margin:0"><b>訂單取消與退款須知</b>：文字請在下面「訂單取消與退款須知」改，這裡會跟著變。</p>' : `<label class="field"><span>標題</span><input class="sn-title" data-k="${k}" data-auto="${esc(title)}" maxlength="20" value="${esc(sn.titles?.[k] || title)}"></label>
+      <label class="field"><span>內容</span><textarea class="sn-over" data-k="${k}" maxlength="400" rows="5" placeholder="自動寫好的內容載入中…">${esc(sn.over[k] || '')}</textarea></label>${k === 'date' ? '<p class="note" style="margin:0">這則的日期每天會自動更新；改過以後日期就固定了。</p>' : ''}`}</div>`;
+    const snRows = NTC.orderNotes([...NOTE_TOPICS.map(([key, title]) => ({ key, title })), ...sn.extra.map((x, i) => ({ key: 'x' + i, extra: x }))], sn.order);
     const inviteUrl = new URL(`admin.html?invite=${s.adminInvite}`, location.href).href;
     const liffInvite = NTC_CONFIG.liffId ? `https://liff.line.me/${NTC_CONFIG.liffId}/admin.html?invite=${s.adminInvite}` : '';
     app.innerHTML = `
@@ -1765,13 +1771,8 @@
         <p class="note" style="margin:0">最後一級的片數填大一點（例如 999）＝「幾片以上」都是這個運費。同一張訂單有馬林糖一口酥時，會跟餅乾裝同一箱寄，運費一律算這裡的最高一級。</p></section>
       <section class="panel"><h2>公告</h2><label class="field"><span>顯示在購物車最上面（選填）</span><textarea id="s-notice" maxlength="300" placeholder="例如：12/24–12/26 聖誕檔期已滿">${esc(s.notice)}</textarea></label></section>
       <section class="panel"><h2>購物須知</h2>
-        <p class="note" style="margin:0 0 12px">客人在「線上商店」最下面點「購物須知」會看到這些說明。每一則平常會<b>照你的設定自動寫好</b>（運費、起訂量改了，這裡會跟著變）。想換成自己的話，寫在格子裡就會改用你寫的；清空格子就回到自動。<a href="shop.html#notes" target="_blank" rel="noopener" style="white-space:nowrap">看客人看到的樣子 ›</a></p>
-        <div id="sn-list">${NOTE_TOPICS.map(([k, t]) => `<div class="sn" data-k="${k}">
-          <label class="tg" style="display:flex;margin-bottom:4px"><b>${t}</b><span class="sp"></span><span class="note" style="margin:0 6px 0 0">顯示</span><input type="checkbox" class="sn-show" data-k="${k}" ${sn.off.includes(k) ? '' : 'checked'}></label>
-          <p class="note sn-auto" data-k="${k}">自動寫好的內容載入中…</p>
-          <label class="field"><span>改用我自己寫的（留空＝用上面自動寫好的）</span><textarea class="sn-over" data-k="${k}" maxlength="400" rows="2">${esc(sn.over[k] || '')}</textarea></label></div>`).join('')}</div>
-        <p style="font-weight:700;margin:16px 0 6px;font-size:13px;color:var(--ink2)">自己加的說明（例如：保存方式、取貨地點）</p>
-        <div id="sn-extra">${sn.extra.map(snExtraRow).join('')}</div>
+        <p class="note" style="margin:0 0 12px">客人點「購物須知」會看到這些，直接改文字就好，用 ↑↓ 換順序。沒改過的內容會<b>跟著你的設定自動更新</b>（運費、起訂量）；改過後想回到自動，把格子清空再儲存。<a href="shop.html#notes" target="_blank" rel="noopener" style="white-space:nowrap">看客人看到的樣子 ›</a></p>
+        <div id="sn-list">${snRows.map((x) => x.extra ? snExtraRow(x.extra) : snRow(x)).join('')}</div>
         <button class="btn ghost small" id="sn-add" type="button">＋ 新增一則</button></section>
       <section class="panel"><h2>訂單取消與退款須知</h2>
         <p class="note" style="margin:0 0 12px">客人結帳時會看到，並且要打勾同意才能下單；商店的「購物須知」也會顯示同一份。留空會使用預設文字。</p>
@@ -1840,9 +1841,16 @@
         cookie: { ...s.cookie, series: undefined, groups: undefined, minPieces: +$('#s-cmin').value, shipping: { label: $('#s-clabel').value.trim(), tiers: [...app.querySelectorAll('#s-ctiers [data-i]')].map((r) => ({ upTo: +r.querySelector('.tu').value, fee: +r.querySelector('.tf').value })) } },
         canele: { ...c, assortedPrice: +$('#s-aprice').value, singleMinBoxes: +$('#s-smin').value, modes: c.modes.map((m, i) => ({ ...m, minBoxes: +app.querySelector(`.s-mode[data-i="${i}"]`).value })) },
         notice: $('#s-notice').value.trim(),
-        shopNotes: { over: Object.fromEntries([...app.querySelectorAll('.sn-over')].map((t) => [t.dataset.k, t.value.trim()]).filter(([, v]) => v)),
-          off: [...app.querySelectorAll('.sn-show')].filter((c) => !c.checked).map((c) => c.dataset.k),
-          extra: [...app.querySelectorAll('#sn-extra .sn-x')].map((r) => ({ title: r.querySelector('.snt').value.trim(), text: r.querySelector('.snx').value.trim() })).filter((x) => x.title || x.text) },
+        shopNotes: (() => {
+          const changed = (sel) => Object.fromEntries([...app.querySelectorAll(sel)].map((t) => [t.dataset.k, t.value.trim(), t.dataset.auto]).filter(([, v, auto]) => v && v !== auto).map(([k, v]) => [k, v]));
+          const extra = []; const order = [];
+          for (const row of app.querySelectorAll('#sn-list > .sn')) {
+            if (row.dataset.k) { order.push(row.dataset.k); continue; }
+            const x = { title: row.querySelector('.snt').value.trim(), text: row.querySelector('.snx').value.trim() };
+            if (x.title || x.text) { order.push('x' + extra.length); extra.push(x); }
+          }
+          return { over: changed('.sn-over'), titles: changed('.sn-title'), off: [...app.querySelectorAll('.sn-show')].filter((c) => !c.checked).map((c) => c.dataset.k), extra, order };
+        })(),
         terms: Object.fromEntries(Object.keys(defaultTerms).map(k => {
           const text = $('#s-terms-' + k).value.trim();
           return [k, text === defaultTerms[k] ? '' : text];
@@ -1855,14 +1863,25 @@
       box.insertAdjacentHTML('beforeend', `<div class="grid2" data-i="${n}"><label class="field"><span>${from} 片 ～ 幾片</span><input class="tu" type="text" inputmode="numeric" pattern="[0-9]*" min="1" value="${from + 5}"></label><label class="field"><span>運費</span><input class="tf" type="text" inputmode="numeric" pattern="[0-9]*" min="0" value="${last ? last.querySelector('.tf').value : 0}"></label></div>`); };
     $('#s-ctrm').onclick = () => { const box = $('#s-ctiers'); if (box.children.length > 1) box.lastElementChild.remove(); else NTC.toast('至少要留一級'); };
     // 購物須知: the text that is written automatically comes from what customers really get (/catalog), so it always matches the saved settings
-    publicCatalog.then((c) => { NTC.shopNotes(c.settings).forEach((r) => { const el = app.querySelector(`.sn-auto[data-k="${r.key}"]`); if (el) el.textContent = `自動寫好的：${r.auto}`; }); })
-      .catch(() => app.querySelectorAll('.sn-auto').forEach((el) => (el.textContent = '（自動寫好的內容暫時讀不到，不影響儲存）')));
+    publicCatalog.then((c) => { NTC.shopNotes(c.settings).forEach((r) => {
+      const el = app.querySelector(`.sn-over[data-k="${r.key}"]`); if (!el) return;
+      el.dataset.auto = r.auto; el.placeholder = r.auto; if (!el.value) el.value = r.auto;
+    }); app.querySelectorAll('.sn-over:not([data-auto])').forEach((el) => (el.placeholder = '目前沒有這個優惠，所以不會顯示')); })
+      .catch(() => app.querySelectorAll('.sn-over').forEach((el) => (el.placeholder = '（自動寫好的內容暫時讀不到，不影響儲存）')));
     $('#s-terms-reset').onclick = () => {
       for (const [k, v] of Object.entries(defaultTerms)) $('#s-terms-' + k).value = v;
       setDirty(true);
     };
-    $('#sn-add').onclick = () => { const box = $('#sn-extra'); if (box.children.length >= 10) return NTC.toast('最多 10 則'); box.insertAdjacentHTML('beforeend', snExtraRow({})); box.lastElementChild.querySelector('.snt').focus(); setDirty(true); };
-    $('#sn-extra').onclick = (e) => { const d = e.target.closest('.sn-del'); if (d) { d.closest('.sn-x').remove(); setDirty(true); } };
+    $('#sn-add').onclick = () => { const box = $('#sn-list'); if (box.querySelectorAll('.sn-x').length >= 10) return NTC.toast('最多 10 則'); box.insertAdjacentHTML('beforeend', snExtraRow({})); box.lastElementChild.querySelector('.snt').focus(); setDirty(true); };
+    $('#sn-list').onclick = (e) => {
+      const b = e.target.closest('.sn-del, .sn-up, .sn-down'); if (!b) return;
+      const row = b.closest('.sn'); const up = row.previousElementSibling; const down = row.nextElementSibling;
+      if (b.matches('.sn-del')) row.remove();
+      else if (b.matches('.sn-up') && up) up.before(row);
+      else if (b.matches('.sn-down') && down) down.after(row);
+      else return;
+      setDirty(true); if (row.isConnected) { b.focus({ preventScroll: true }); row.scrollIntoView({ block: 'center' }); }
+    };
     // tier rows: when an upper limit changes, the next row's 「從幾個起」 label follows
     [['#s-tiers', '盒'], ['#s-ctiers', '片'], ['#s-atiers', '罐']].forEach(([q, u]) => { const box = $(q); if (!box) return;
       const relabel = () => [...box.children].forEach((r, i, all) => { const sp = r.querySelector('label span'); if (sp) sp.textContent = `${i === 0 ? 1 : (+all[i - 1].querySelector('.tu').value || 0) + 1} ${u} ～ 幾${u}`; });
@@ -1902,7 +1921,7 @@
       可麗露禮盒規則: `綜合禮盒 ${money(s.canele.assortedPrice)}／盒`,
       造型餅乾規則: `${s.cookie.minPieces} 片起訂・運費 ${money(s.cookie.shipping.tiers[0].fee)} 起`,
       公告: s.notice ? s.notice.slice(0, 18) : '沒有公告',
-      購物須知: (() => { const n = s.shopNotes || {}; const a = Object.keys(n.over || {}).length; const x = (n.extra || []).length; const h = (n.off || []).length;
+      購物須知: (() => { const n = s.shopNotes || {}; const a = new Set([...Object.keys(n.over || {}), ...Object.keys(n.titles || {})]).size; const x = (n.extra || []).length; const h = (n.off || []).length;
         return [a && `${a} 則自己寫`, x && `${x} 則自己加`, h && `${h} 則隱藏`].filter(Boolean).join('・') || '全部自動寫好'; })(),
       訂單取消與退款須知: Object.values(s.terms || {}).some(Boolean) ? '自己寫的文字' : '預設文字',
       這支裝置: '登出',

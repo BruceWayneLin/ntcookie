@@ -583,6 +583,12 @@
   });
   // ---------------- 購物須知 (shop page + admin). Each note is written from the shop's settings, so it always matches the rules;
   // in the admin the owner can rewrite a note (shopNotes.over), hide it (off) or add her own (extra). Plain text only.
+  // The owner's order; a note that is not in it stays right after the note it normally follows.
+  NTC.orderNotes = (rows, order = []) => {
+    const out = order.map((key) => rows.find((r) => r.key === key)).filter(Boolean);
+    rows.forEach((r, i) => { if (!out.includes(r)) out.splice(i ? out.indexOf(rows[i - 1]) + 1 : 0, 0, r); });
+    return out;
+  };
   NTC.shopNotes = (S, asHtml = false) => {
     // Admin settings use the plain automatic wording. The storefront marks the
     // same captions while leaving delivery dates, tier bounds and fees live.
@@ -617,8 +623,8 @@
       ['fraud', '防詐騙提醒', note('fraud', `我們不會打電話或傳訊息要求您操作 ATM、網路銀行、「解除分期付款」，也不會索取信用卡號或簡訊驗證碼。訂單與付款資訊請以本站「我的訂單」和 LINE 官方帳號 ${CFG.lineId || '@ntcookie'} 為準；接到可疑來電請撥 165 反詐騙專線查證。`)],
     ];
     const n = S.shopNotes || {}; const over = n.over || {}; const off = n.off || [];
-    return [...auto.map(([key, title, text]) => ({ key, title, auto: text, text: over[key] ? note(key, over[key]) : text, custom: !!over[key], hidden: off.includes(key) })),
-      ...(n.extra || []).map((x, i) => ({ key: 'x' + i, title: x.title, text: note('x' + i, x.text), extra: true }))];
+    return NTC.orderNotes([...auto.map(([key, title, text]) => ({ key, title: n.titles?.[key] || title, auto: text, text: over[key] ? note(key, over[key]) : text, custom: !!over[key], hidden: off.includes(key) })),
+      ...(n.extra || []).map((x, i) => ({ key: 'x' + i, title: x.title, text: note('x' + i, x.text), extra: true }))], n.order);
   };
   NTC.calendar = (el, { settings, fullDates, value, onChange }) => {
     const rules = NTC.dateRules(settings, fullDates);

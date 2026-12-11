@@ -670,13 +670,21 @@ async function requireAdmin(event) {
 }
 
 // ---------------------------------------------------------------- 購物須知
-const NOTE_KEYS = ['date', 'cookie', 'canele', 'meringue', 'pay', 'custom', 'fraud'];
+const NOTE_KEYS = ['date', 'cookie', 'canele', 'meringue', 'frozen-shipping', 'pay', 'custom', 'terms', 'fraud']; // same as js/app.js NTC.shopNotes
 const multiline = (v, max) => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max); // like str(), but keeps the line breaks
-const cleanNotes = (n) => ({
+const cleanNotes = (n, was) => {
+  const clean = {
   over: Object.fromEntries(NOTE_KEYS.map((k) => [k, multiline(n?.over?.[k], 400)]).filter(([, v]) => v)),
   off: NOTE_KEYS.filter((k) => Array.isArray(n?.off) && n.off.includes(k)),
   extra: (Array.isArray(n?.extra) ? n.extra : []).map((x) => ({ title: str(x?.title, 20), text: multiline(x?.text, 400) })).filter((x) => x.title || x.text).slice(0, 10),
-});
+  };
+  // An admin page opened before these existed does not send them: keep what is saved.
+  const titles = Object.fromEntries(NOTE_KEYS.map((k) => [k, str((n?.titles ?? was?.titles)?.[k], 20)]).filter(([, v]) => v));
+  const order = [...new Set([n?.order ?? was?.order].flat())].filter((k) => NOTE_KEYS.includes(k) || /^x\d$/.test(k));
+  if (Object.keys(titles).length) clean.titles = titles;
+  if (order.length) clean.order = order;
+  return clean;
+};
 
 const cleanTerms = (t) => ({
   title: str(t?.title, 60),
@@ -2599,7 +2607,7 @@ async function route(event) {
           if (!Number.isInteger(b.shippingReminderDays) || b.shippingReminderDays < 0 || b.shippingReminderDays > 365) throw bad('出貨提醒天數請填 0 到 365 的整數');
           next.shippingReminderDays = b.shippingReminderDays;
         }
-        if (b.shopNotes !== undefined) next.shopNotes = cleanNotes(b.shopNotes);
+        if (b.shopNotes !== undefined) next.shopNotes = cleanNotes(b.shopNotes, settings.shopNotes);
         if (b.terms !== undefined) next.terms = cleanTerms(b.terms);
         if (b.packs !== undefined) next.packs = cleanPacks(b.packs);
         if (b.shipping) {
