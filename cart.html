@@ -21,6 +21,13 @@
   font-size: .875rem;
   line-height: 1.7;
 }
+.checkout-terms-box {
+  margin: 8px 0 12px;
+  padding: 10px 14px 6px;
+  border: 1px solid var(--checkout-rule);
+  border-radius: 9px;
+  background: #fffdfa;
+}
 .checkout-terms label {
   display: flex;
   align-items: center;
@@ -242,11 +249,13 @@
           <p id="formErr" class="err checkout-error" tabindex="-1" role="alert" hidden></p>
         </section>
         <section class="checkout-section checkout-terms" aria-labelledby="terms-heading">
-          <div class="checkout-section-head"><h2 id="terms-heading" data-edit="cart.terms-title" data-edit-label="訂單及退款須知標題">訂單取消與退款須知</h2></div>
-          <p data-edit="cart.terms-preparation" data-edit-label="退款須知・接單製作">本店甜點採接單製作，需提前備料及安排製作。</p>
+          <div class="checkout-terms-box">
+          <div class="checkout-section-head"><h2 id="terms-heading" data-edit="cart.terms-title" data-edit-label="訂單及退款須知標題">《訂單取消與退款須知》</h2></div>
+          <p data-edit="cart.terms-preparation" data-edit-label="退款須知・接單製作">本店甜點採接單客製化商品，需提前備料及安排製作。</p>
           <p data-edit="cart.terms-cancellation" data-edit-label="退款須知・取消與變更">訂單進入製作程序後，除依法得解除契約之情形外，恕不接受因個人因素取消、變更訂單或退款。</p>
           <p data-edit="cart.terms-exception" data-edit-label="退款須知・七日猶豫期">易於腐敗、保存期限較短及客製化商品，依法不適用七日猶豫期。</p>
           <p data-edit="cart.terms-refund" data-edit-label="退款須知・依法退款">若商品有瑕疵、品項錯誤或其他依法應退款之情形，將依相關法規辦理。</p>
+          </div>
           <label for="terms-agreed"><input id="terms-agreed" type="checkbox" autocomplete="off" required aria-describedby="terms-agreed-error"><span data-edit="cart.terms-agree" data-edit-label="同意退款須知">我已閱讀並同意上述須知。</span></label>
           ${error('terms-agreed')}
         </section>

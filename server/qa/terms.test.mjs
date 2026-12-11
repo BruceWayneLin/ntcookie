@@ -17,8 +17,8 @@ const { handler } = await import('../index.mjs');
 const read = file => readFileSync(new URL('../../' + file, import.meta.url), 'utf8');
 const cart = read('cart.html'), order = read('order.html'), admin = read('admin.html');
 const terms = [
-  '訂單取消與退款須知',
-  '本店甜點採接單製作，需提前備料及安排製作。',
+  '《訂單取消與退款須知》',
+  '本店甜點採接單客製化商品，需提前備料及安排製作。',
   '訂單進入製作程序後，除依法得解除契約之情形外，恕不接受因個人因素取消、變更訂單或退款。',
   '易於腐敗、保存期限較短及客製化商品，依法不適用七日猶豫期。',
   '若商品有瑕疵、品項錯誤或其他依法應退款之情形，將依相關法規辦理。',
