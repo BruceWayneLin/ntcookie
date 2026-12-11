@@ -877,7 +877,7 @@ function adminOrder(o) {
   const history = (o.history || []).map(({ at, note, line }) => ({ at, note, notification: line?.result }));
   const shipping = (o.history || []).findLast(h => h.line?.status === 'shipped')?.line.result;
   const shippingNotification = shipping || (o.shippingNotice && (o.shippingNotice.accepted ? 'accepted' : 'unconfirmed'));
-  return { ...publicOrder(o), byShop: !!o.byShop, token: o.token, user: o.user, payment: o.payment, adminNote: o.adminNote || '', adminMessage: o.adminMessage || '', history,
+  return { ...publicOrder(o), ...pick(o, ['termsAgreedAt']), byShop: !!o.byShop, token: o.token, user: o.user, payment: o.payment, adminNote: o.adminNote || '', adminMessage: o.adminMessage || '', history,
     shippingNotification, lineUnconfirmed: history.some(h => h.notification === 'unconfirmed') || shippingNotification === 'unconfirmed' };
 }
 
@@ -1330,6 +1330,7 @@ async function createOrder(event) {
   const now = new Date().toISOString();
   const o = {
     pk: 'ORDER', sk: orderNo, orderNo, token: rand(18), createdAt: now, status: 'pending',
+    ...(b.termsAgreed === true ? { termsAgreedAt: now } : {}),
     lines: priced.lines, subtotal: priced.subtotal, shipping: priced.shipping, total: priced.total, event: priced.event,
     date, note: str(b.note, 500), contact,
     payment: { method, status: 'unpaid', deadline: method === 'transfer' ? addDays(twDate(), int(settings.transferDays, 2)) : undefined },

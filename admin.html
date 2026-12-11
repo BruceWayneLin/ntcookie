@@ -312,6 +312,11 @@
   // ================= 行銷（11-30）：js/admin-mkt.js =================
   const renderMkt = () => NTC.mkt.render(app, () => tab === 'mkt');
 
+  function refundTermsWarning(o, action) {
+    if (!['making', 'shipped', 'done'].includes(o.status)) return '';
+    return `\n\n這筆訂單已在${o.statusLabel}，依退款須知不接受因個人因素取消。確定仍要${action}嗎？（瑕疵、品項錯誤等情形仍應依法退款）`;
+  }
+
   function wireCardDetails(box, o, saved) {
     const url = '/admin/ecpay/' + encodeURIComponent(o.orderNo);
     const content = box.querySelector('.card-detail');
@@ -343,7 +348,8 @@
           const error = content.querySelector('[data-error]');
           if (!d.pending && (!Number.isSafeInteger(amount) || amount <= 0 || amount > d.remaining)) { error.textContent = '請輸入剩餘可退範圍內的正整數'; return; }
           if (!d.pending && amount !== o.total && ['已授權', '操作取消'].includes(d.status)) { error.textContent = '部分退款請在綠界晚間關帳後辦理'; return; }
-          if (!confirm(`${o.orderNo}\n${d.pending ? '查核並完成上次退款' : '確定辦理信用卡退款'} ${money(amount)}？`)) return;
+          const warning = refundTermsWarning(o, '退款');
+          if (!confirm(`${o.orderNo}\n${d.pending ? '查核並完成上次退款' : warning ? '辦理信用卡退款' : '確定辦理信用卡退款'} ${money(amount)}${warning || '？'}`)) return;
           busy = true; refund.disabled = true; error.textContent = '正在核對綠界，請稍候…';
           try {
             const r = await NTC.api(url + '/refund', { method: 'POST', body: { amount, expectedRefunded: d.refunded, id: d.pending?.id || crypto.randomUUID() } });
@@ -510,6 +516,7 @@
     const { el, close } = NTC.sheet(`
       <h2>${esc(o.orderNo)} ${orderPill(o)}</h2>
       <p class="sub">下單 ${new Date(o.createdAt).toLocaleString('zh-TW', { hour12: false })}${o.user ? `・LINE：${esc(o.user.name)}` : o.statusLineLinked ? '・訪客已連結 LINE 訂單通知' : o.shippingLineLinked ? '・LINE 僅通知出貨' : '・未登入 LINE'}</p>
+      ${o.termsAgreedAt ? `<p class="note">已同意退款須知 ${new Date(o.termsAgreedAt).toLocaleString('zh-TW', { hour12: false })}</p>` : ''}
       ${o.statusLineLinked === false ? '<div class="panel"><h2>尚未開啟完整 LINE 訂單通知</h2><p>客人可在自己的訂單頁按「用 LINE 接收訂單通知」。</p></div>' : ''}
       ${o.lineUnconfirmed ? '<div class="panel"><h2>LINE 通知待確認</h2><p>請查看下方紀錄，確認客人是否收到該次通知。</p></div>' : ''}
       <div class="panel" style="padding:12px">
@@ -561,7 +568,10 @@
       try {
         const body = { status, adminMessage: el.querySelector('#o-msg').value, adminNote: el.querySelector('#o-note').value, ...extra };
         const d = el.querySelector('#o-date')?.value; if (d && d !== o.date) body.date = d;
-        if (body.status === 'cancelled' && o.status !== 'cancelled' && !confirm(`確定取消 ${o.orderNo}？`)) { NTC.loading(false); return; }
+        if (body.status === 'cancelled' && o.status !== 'cancelled') {
+          const warning = refundTermsWarning(o, '取消');
+          if (!confirm(warning ? o.orderNo + warning : `確定取消 ${o.orderNo}？`)) return;
+        }
         if (['paid', 'making', 'shipped', 'done'].includes(body.status) && body.status !== o.status && !['paid','refunded'].includes(o.payment.status) && !body.markPaid) {
           if (!confirm(moneyCheck())) { NTC.loading(false); return; }
           body.markPaid = true;

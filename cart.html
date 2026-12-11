@@ -14,6 +14,31 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="css/app.css?v=1210f">
 <link rel="stylesheet" href="css/checkout.css?v=1121i">
+<style>
+.checkout-terms p {
+  margin: 6px 0 10px;
+  color: var(--checkout-muted);
+  font-size: .875rem;
+  line-height: 1.7;
+}
+.checkout-terms label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid var(--checkout-rule);
+  border-radius: 9px;
+  background: #fffdfa;
+  font-size: .875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.checkout-terms label:has(:checked) { border-color: var(--checkout-accent); background: #f8eee3; }
+.checkout-terms label:has([aria-invalid="true"]) { border-color: var(--red); }
+.checkout-terms input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--checkout-accent); }
+.checkout-terms .checkout-error { color: var(--red); margin: 6px 0 0; }
+</style>
 <link rel="stylesheet" href="css/themes.css?v=1210f">
 </head>
 <body class="checkout">
@@ -216,6 +241,15 @@
           <p id="card-minimum" class="err checkout-error" role="alert" ${form.payment === 'ecpay' && cardError ? '' : 'hidden'}>${cardError}</p>
           <p id="formErr" class="err checkout-error" tabindex="-1" role="alert" hidden></p>
         </section>
+        <section class="checkout-section checkout-terms" aria-labelledby="terms-heading">
+          <div class="checkout-section-head"><h2 id="terms-heading" data-edit="cart.terms-title" data-edit-label="訂單及退款須知標題">訂單取消與退款須知</h2></div>
+          <p data-edit="cart.terms-preparation" data-edit-label="退款須知・接單製作">本店甜點採接單製作，需提前備料及安排製作。</p>
+          <p data-edit="cart.terms-cancellation" data-edit-label="退款須知・取消與變更">訂單進入製作程序後，除依法得解除契約之情形外，恕不接受因個人因素取消、變更訂單或退款。</p>
+          <p data-edit="cart.terms-exception" data-edit-label="退款須知・七日猶豫期">易於腐敗、保存期限較短及客製化商品，依法不適用七日猶豫期。</p>
+          <p data-edit="cart.terms-refund" data-edit-label="退款須知・依法退款">若商品有瑕疵、品項錯誤或其他依法應退款之情形，將依相關法規辦理。</p>
+          <label for="terms-agreed"><input id="terms-agreed" type="checkbox" autocomplete="off" required aria-describedby="terms-agreed-error"><span data-edit="cart.terms-agree" data-edit-label="同意退款須知">我已閱讀並同意上述須知。</span></label>
+          ${error('terms-agreed')}
+        </section>
         <div class="checkout-dock">
           <div class="checkout-total"><span>${pc.needsDelivery ? NTC.copyHtml('cart.total-shipping', '總額標籤', '合計（含運）') : NTC.copyHtml('cart.total', '總額標籤', '合計')}</span><strong>${orderMoney(pc.total)}</strong></div>
           <button type="submit" class="checkout-primary" id="${pays.length ? 'submit' : 'chatOrder'}">${pays.length ? NTC.copyHtml('cart.submit', '送出訂單按鈕', '確認下單') : NTC.copyHtml('cart.send-line', '送出訂單按鈕', '用 LINE 傳送')}</button>
@@ -325,7 +359,7 @@
 
   function checkForm(pc) {
     keep();
-    ['items', 'arrival', 'f-name', 'f-phone', 'f-addr'].forEach(clearError);
+    ['items', 'arrival', 'f-name', 'f-phone', 'f-addr', 'terms-agreed'].forEach(clearError);
     $('#formErr').hidden = true;
     const { name, phone, address } = form.contact;
     form.contact = { name: name.trim(), phone: phone.trim(), address: address.trim() };
@@ -336,6 +370,7 @@
     else if (!/^[0-9+\-() ]{8,20}$/.test(form.contact.phone)) fail('請填正確的手機號碼', 'f-phone', 'cart.phone-required');
     else if (pc.needsDelivery && !form.contact.address) fail('請填收件地址', 'f-addr', 'cart.address-required');
     else if (pays.length && !form.payment) fail('請選擇付款方式', null, 'cart.payment-required');
+    else if (!$('#terms-agreed').checked) fail('請先閱讀並勾選同意訂單取消與退款須知', 'terms-agreed', 'cart.terms-required');
     else if (form.payment === 'ecpay' && NTC.cardMinimumError(pc.total)) $('#checkout-form input[value="ecpay"]').focus();
     else return true;
     return false;
@@ -345,6 +380,7 @@
   function chatOrder(pc, fee, total) {
     if (!checkForm(pc)) return;
     persist();
+    $('#terms-agreed').checked = false;
     const text = ['您好，我想訂購：', ...pc.lines.map((l) => `・${l.name} ×${l.qty}${l.it.type === 'canele-assorted' || l.temp === 'cookie' ? `（${l.detail}）` : ''}　${money(l.subtotal)}`),
       `運費 ${fee ? money(fee) : '免運'}／合計 ${money(total)}`, pc.needsDelivery && `${S.dateLabel || '日期'}：${NTC.fmtDate(form.date)}`,
       `${pc.needsDelivery ? '收件人' : '聯絡人'}：${form.contact.name} ${form.contact.phone}`, form.contact.address && `地址：${form.contact.address}`, form.note ? `備註：${form.note}` : ''].filter(Boolean).join('\n');
@@ -364,8 +400,9 @@
     try {
       const r = await NTC.api('/orders', { method: 'POST', body: {
         items: NTC.cart.items(), date: pc.needsDelivery ? form.date : '', contact: form.contact, note: form.note,
-        payment: form.payment, returnBase: location.href, inLine: false,
+        payment: form.payment, returnBase: location.href, inLine: false, termsAgreed: true,
       } });
+      $('#terms-agreed').checked = false;
       // remember the order in this browser (guests find it again from 我的訂單)
       try { const list = JSON.parse(localStorage.getItem('ntc-orders') || '[]'); list.unshift({ no: r.orderNo, t: r.token, total: r.total, at: Date.now() }); localStorage.setItem('ntc-orders', JSON.stringify(list.slice(0, 30))); } catch (e) { /* ignore */ }
       NTC.track('order', { no: r.orderNo, value: r.total }); // 行銷：這一次逛有下單
