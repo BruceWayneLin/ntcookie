@@ -141,6 +141,7 @@ const DEFAULT_SETTINGS = {
   notice: '',
   // 購物須知（商店頁）：每一則平常照上面的設定自動寫好；店主可以改寫（over）、隱藏（off）、自己加（extra）
   shopNotes: { over: {}, off: [], extra: [] },
+  terms: { title: '', body: '', agree: '' },
   pauseOrders: true, // 暫停接單：客人只能看、不能下單（管理員照樣能測）
   testMode: true, // 測試模式：只有管理員能線上結帳；客人看到「用 LINE 傳訂單給店家」
   admins: [],
@@ -439,7 +440,7 @@ function publicSettings(s, admin = false, products = null, ev = activeEvent(s)) 
       ecpay: !!(open && s.payments?.ecpay && ecpayReady()),
       transfer: !!(open && s.payments?.transfer && bankReady),
     },
-    canele: caneleEv ? { ...s.canele, assortedPrice: eventPrice(s.canele.assortedPrice, ev), assortedListPrice: int(s.canele.assortedPrice) } : s.canele, notice: s.notice, shopNotes: cleanNotes(s.shopNotes), today: twDate(),
+    canele: caneleEv ? { ...s.canele, assortedPrice: eventPrice(s.canele.assortedPrice, ev), assortedListPrice: int(s.canele.assortedPrice) } : s.canele, notice: s.notice, shopNotes: cleanNotes(s.shopNotes), terms: cleanTerms(s.terms), today: twDate(),
     cookie: { minPieces: s.cookie.minPieces, shipping: s.cookie.shipping, groups: cookieGroups(s), series: products ? visibleSeries(s, products, admin) : [] },
     categories: catsOf(s), // 店主自己開的商品分類
     packs: cleanPacks(s.packs), // 馬林糖兩種包裝在頁面上的名稱
@@ -675,6 +676,12 @@ const cleanNotes = (n) => ({
   over: Object.fromEntries(NOTE_KEYS.map((k) => [k, multiline(n?.over?.[k], 400)]).filter(([, v]) => v)),
   off: NOTE_KEYS.filter((k) => Array.isArray(n?.off) && n.off.includes(k)),
   extra: (Array.isArray(n?.extra) ? n.extra : []).map((x) => ({ title: str(x?.title, 20), text: multiline(x?.text, 400) })).filter((x) => x.title || x.text).slice(0, 10),
+});
+
+const cleanTerms = (t) => ({
+  title: str(t?.title, 60),
+  body: multiline(t?.body, 2000),
+  agree: str(t?.agree, 100),
 });
 
 // ---------------------------------------------------------------- pricing
@@ -2584,7 +2591,7 @@ async function route(event) {
       }
       if (method === 'PUT' && path === '/admin/settings') {
         const b = parseBody(event);
-        const keys = ['leadDays', 'maxDays', 'maxOrdersPerDay', 'closedWeekdays', 'blockedDates', 'dateLabel', 'dateNote', 'shipping', 'freeShippingOver', 'freeShipBoxes', 'payments', 'bank', 'transferDays', 'canele', 'notice', 'shopNotes', 'testMode', 'pauseOrders', 'cookie'];
+        const keys = ['leadDays', 'maxDays', 'maxOrdersPerDay', 'closedWeekdays', 'blockedDates', 'dateLabel', 'dateNote', 'shipping', 'freeShippingOver', 'freeShipBoxes', 'payments', 'bank', 'transferDays', 'canele', 'notice', 'shopNotes', 'terms', 'testMode', 'pauseOrders', 'cookie'];
         const next = { ...settings, ...pick(b, keys), pk: 'SETTINGS', sk: 'main' };
         if ('homeSlides' in b) next.homeSlides = validateHomeSlides(b.homeSlides, settings.events);
         if ('freeShipBoxes' in b) next.freeShipBoxes = Math.min(99, Math.max(0, int(b.freeShipBoxes)));
@@ -2593,6 +2600,7 @@ async function route(event) {
           next.shippingReminderDays = b.shippingReminderDays;
         }
         if (b.shopNotes !== undefined) next.shopNotes = cleanNotes(b.shopNotes);
+        if (b.terms !== undefined) next.terms = cleanTerms(b.terms);
         if (b.packs !== undefined) next.packs = cleanPacks(b.packs);
         if (b.shipping) {
           const f = b.shipping.frozen || {}; const a = b.shipping.ambient || {};

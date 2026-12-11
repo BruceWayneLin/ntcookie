@@ -40,6 +40,40 @@ const request = async (url, method = 'GET', body, user) => {
   return { status: r.statusCode, ...JSON.parse(r.body) };
 };
 
+test('terms settings persist plain text, enforce limits, and survive cached admin saves', async t => {
+  let settings = { pk: 'SETTINGS', sk: 'main', homeSlides: { version: 2, slides: [] }, admins: [{ sub: 'owner' }] };
+  t.mock.method(DynamoDBDocumentClient.prototype, 'send', async ({ input }) => {
+    if (input.Key?.pk === 'SETTINGS') return { Item: structuredClone(settings) };
+    if (input.Item?.pk === 'SETTINGS') settings = structuredClone(input.Item);
+    if (input.ExpressionAttributeValues?.[':p'] === 'PRODUCT') return { Items: [] };
+    return {};
+  });
+  const check = async (expected) => {
+    for (const path of ['/catalog', '/admin/settings']) {
+      const r = await request(path, 'GET', undefined, path.startsWith('/admin') ? 'owner' : undefined);
+      assert.equal(r.status, 200, JSON.stringify(r));
+      assert.deepEqual(r.settings.terms, expected);
+    }
+  };
+  const save = async body => {
+    const r = await request('/admin/settings', 'PUT', body, 'owner');
+    assert.equal(r.status, 200, JSON.stringify(r));
+    return r.settings.terms;
+  };
+  const empty = { title: '', body: '', agree: '' };
+  await check(empty);
+  const custom = { title: '<script>alert(1)</script>', body: '第一段\n\n第二段 <script>', agree: '同意 <script>' };
+  assert.deepEqual(await save({ terms: { title: ' ' + custom.title + ' ', body: ' ' + custom.body.replaceAll('\n', '\r\n') + ' ', agree: custom.agree, ignored: true } }), custom);
+  assert.deepEqual(settings.terms, custom);
+  await check(custom);
+  assert.deepEqual(await save({ notice: 'old admin' }), custom);
+  await check(custom);
+  const long = { title: 'a'.repeat(60), body: 'b'.repeat(2000), agree: 'c'.repeat(100) };
+  assert.deepEqual(await save({ terms: Object.fromEntries(Object.entries(long).map(([k, v]) => [k, v + 'extra'])) }), long);
+  assert.deepEqual(await save({ terms: { title: ' ', body: '\r\n ', agree: '\t' } }), empty);
+  await check(empty);
+});
+
 test('all payment paths record only a literal true, using server time; legacy callers and public privacy', async t => {
   const settings = { pk: 'SETTINGS', sk: 'main', homeSlides: { version: 2, slides: [] }, testMode: false, pauseOrders: false,
     bank: { account: 'fixture' }, admins: [{ sub: 'owner' }] };
@@ -118,7 +152,11 @@ const fn = (src, name) => {
   return match[0];
 };
 const load = (src, names, globals) => runInNewContext(names.map(name => fn(src, name)).join('\n') + '\n({' + names.join(',') + '})', globals);
-const esc = v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+const shared = { NTC: {} };
+const appSource = read('js/app.js');
+runInNewContext(appSource.match(/^  NTC\.esc = .*;$/m)[0] + '\n' +
+  appSource.match(/^  NTC\.orderTerms = [\s\S]*?^  \}\);$/m)[0], shared);
+const { esc, orderTerms } = shared.NTC;
 const copies = {
   copyAttrs: (key, label) => 'data-edit="' + key + '" data-edit-label="' + label + '"',
   copyHtml: (_key, _label, text) => esc(text), inlineCopy: (_key, _label, text) => esc(text),
@@ -160,8 +198,12 @@ function checkout(method, needsDelivery, { valid = true, total = 300, reject = f
   return { ...f, fields, form, calls, persisted, forwards, loc, pc, gatewayForm };
 }
 
-test('checkout renders exact, individually editable copy, label, required unticked input and inline error above submit', () => {
-  for (const text of terms) assert.ok(cart.includes(text), text);
+test('checkout has one source of terms, label, required unticked input and inline error above submit', () => {
+  const expected = { title: terms[0], body: terms.slice(1, -1).join('\n\n'), agree: terms.at(-1) };
+  for (const value of [undefined, {}, { title: ' ', body: '\n\n', agree: '\t' }]) {
+    assert.deepEqual({ ...orderTerms(value) }, expected);
+  }
+  assert.deepEqual({ ...orderTerms({ body: '自訂' }) }, { ...expected, body: '自訂' });
   const block = cart.match(/<section[^>]*class="checkout-section checkout-terms"[\s\S]*?<\/section>/)?.[0];
   assert.ok(block, 'terms section');
   assert.ok(cart.indexOf(block) < cart.indexOf('<div class="checkout-dock">'));
@@ -171,8 +213,57 @@ test('checkout renders exact, individually editable copy, label, required untick
   assert.doesNotMatch(input, /\bchecked\b/);
   assert.match(input, /aria-describedby="terms-agreed-error"/);
   assert.match(block, /<label[^>]*for="terms-agreed"/);
-  assert.equal((block.match(/data-edit="/g) || []).length, terms.length);
+  assert.doesNotMatch(block, /data-edit=/);
   assert.match(cart, /\.checkout-terms label\s*\{[^}]*min-height:\s*44px/);
+});
+
+test('admin settings panel displays the terms safely, saves changes and resets via the existing save button', async () => {
+  const tiers = [{ upTo: 99, fee: 100 }];
+  const custom = { title: '<script> & "標題"', body: '第一段\n\n<script>', agree: '同意 "文字"' };
+  const settings = {
+    terms: custom, bank: {}, canele: { modes: [] }, closedWeekdays: [], blockedDates: [],
+    shipping: { frozen: { tiers }, ambient: { tiers } }, cookie: { shipping: { tiers } }, payments: {},
+  };
+  const nodes = new Map(), saves = [], dirty = [];
+  const $ = selector => {
+    if (!nodes.has(selector)) nodes.set(selector, { value: '', checkValidity: () => true, addEventListener: () => {} });
+    return nodes.get(selector);
+  };
+  const app = { querySelectorAll: () => [] };
+  const { renderSettings } = load(admin, ['renderSettings'], {
+    $, app, settings, esc, URL, location: { href: 'https://shop.example.test/admin.html' },
+    NTC_CONFIG: {}, NOTE_TOPICS: [], ready: {}, MutationObserver: class { observe() {} },
+    setDirty: v => dirty.push(v), foldSettings: () => {}, renderShopBar: () => {}, uploadBanner: () => {},
+    NTC: {
+      orderTerms, inlineCopy: copies.inlineCopy, shopNotes: () => [],
+      mountLogoSettings: () => ({ pending: () => false }), mountHomeSlidesSettings: () => ({ value: () => undefined }),
+      loading: () => {}, toast: () => {},
+      api: async (path, args) => {
+        if (path === '/catalog') return { settings };
+        if (path === '/admin/requests') return { requests: [] };
+        assert.equal(path, '/admin/settings'); assert.equal(args.method, 'PUT'); saves.push(args.body);
+        return { settings: { ...settings, terms: args.body.terms } };
+      },
+    },
+  });
+  renderSettings();
+  assert.match(app.innerHTML, /購物須知<\/h2>[\s\S]*訂單取消與退款須知<\/h2>/);
+  assert.ok(app.innerHTML.includes('id="s-terms-title" maxlength="60" value="' + esc(custom.title) + '"'));
+  assert.ok(app.innerHTML.includes('id="s-terms-body" maxlength="2000" rows="10">' + esc(custom.body) + '</textarea>'));
+  assert.ok(app.innerHTML.includes('id="s-terms-agree" maxlength="100" value="' + esc(custom.agree) + '"'));
+  assert.doesNotMatch(app.innerHTML, /<script>/);
+  for (const [k, v] of Object.entries(custom)) $('#s-terms-' + k).value = v;
+  await $('#s-save').onclick();
+  assert.deepEqual({ ...saves[0].terms }, custom);
+  $('#s-terms-title').value = ' ';
+  await $('#s-save').onclick();
+  assert.deepEqual({ ...saves[1].terms }, { ...custom, title: '' });
+  $('#s-terms-reset').onclick();
+  for (const [k, v] of Object.entries(orderTerms())) assert.equal($('#s-terms-' + k).value, v);
+  assert.equal(dirty.at(-1), true);
+  assert.equal(saves.length, 2, 'reset waits for settings save');
+  await $('#s-save').onclick();
+  assert.deepEqual({ ...saves[2].terms }, { title: '', body: '', agree: '' });
 });
 
 test('checkout render keeps draft fields and renders consent only for an active nonempty cart', () => {
@@ -190,13 +281,14 @@ test('checkout render keeps draft fields and renders consent only for an active 
     $: selector => ({ '#checkout-form': checkoutForm }[selector]), esc, money: String, orderMoney: String,
     cat: { byId: {} }, itemName: l => l.name, itemDetail: () => '', error: id => '<p id="' + id + '-error" hidden></p>',
     wireLines: () => {}, sending: false, clearError: () => {}, NTC: {
-      ...copies, cart: { items: () => items }, priceCart: () => pc, cardMinimumError: () => '', calendar: () => {},
+      ...copies, orderTerms, cart: { items: () => items }, priceCart: () => pc, cardMinimumError: () => '', calendar: () => {},
     },
   };
   const { render } = load(cart, ['render'], globals);
   for (const delivery of [true, false]) {
     pc.needsDelivery = delivery; render();
     assert.ok(app.innerHTML.includes('id="terms-agreed"'));
+    for (const text of terms) assert.ok(app.innerHTML.includes(text), text);
     assert.match(app.innerHTML, /id="f-name"[^>]*value="Fixture"/);
     assert.match(app.innerHTML, /id="f-note"[^>]*>draft-note<\/textarea>/);
     assert.equal(app.innerHTML.includes('id="arrival"'), delivery);
@@ -204,6 +296,15 @@ test('checkout render keeps draft fields and renders consent only for an active 
     assert.doesNotMatch(app.innerHTML.match(/<input id="terms-agreed"[^>]*>/)[0], /\bchecked\b/);
     assert.equal(typeof checkoutForm.onsubmit, 'function');
   }
+  const custom = { title: '<script> & "標題"', body: ' 第一段\n續行\n \n\n第二段 <script> & \n ', agree: '同意 <script> & "' };
+  S.terms = custom; render();
+  const block = app.innerHTML.match(/<section[^>]*class="checkout-section checkout-terms"[\s\S]*?<\/section>/)[0];
+  assert.ok(block.includes('<h2 id="terms-heading">' + esc(custom.title) + '</h2>'));
+  assert.ok(block.includes('<p>第一段 續行</p><p>第二段 &lt;script&gt; &amp;</p>'));
+  assert.ok(block.includes('<span>' + esc(custom.agree) + '</span>'));
+  assert.doesNotMatch(block, /<script>|data-edit=/);
+  S.terms = { title: ' ', body: ' ', agree: ' ' }; render();
+  for (const text of terms) assert.ok(app.innerHTML.includes(text), text);
   pays.length = 0; render();
   assert.ok(app.innerHTML.includes('id="chatOrder"'));
   assert.ok(app.innerHTML.includes('id="terms-agreed"'));

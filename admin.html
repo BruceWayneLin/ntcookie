@@ -1712,6 +1712,8 @@
     const s = settings; const b = s.bank || {}; const c = s.canele;
     const ambT = s.shipping.ambient.tiers && s.shipping.ambient.tiers.length ? s.shipping.ambient.tiers : [{ upTo: 999, fee: s.shipping.ambient.fee || 0 }];
     const sn = { over: {}, off: [], extra: [], ...(s.shopNotes || {}) };
+    const terms = NTC.orderTerms(s.terms);
+    const defaultTerms = NTC.orderTerms();
     const snExtraRow = (x) => `<div class="sn sn-x"><label class="field"><span>標題</span><input class="snt" maxlength="20" placeholder="例如：保存方式" value="${esc(x.title || '')}"></label><label class="field"><span>內容</span><textarea class="snx" maxlength="400" rows="2">${esc(x.text || '')}</textarea></label><button type="button" class="btn ghost small sn-del">刪除這一則</button></div>`;
     const inviteUrl = new URL(`admin.html?invite=${s.adminInvite}`, location.href).href;
     const liffInvite = NTC_CONFIG.liffId ? `https://liff.line.me/${NTC_CONFIG.liffId}/admin.html?invite=${s.adminInvite}` : '';
@@ -1771,6 +1773,12 @@
         <p style="font-weight:700;margin:16px 0 6px;font-size:13px;color:var(--ink2)">自己加的說明（例如：保存方式、取貨地點）</p>
         <div id="sn-extra">${sn.extra.map(snExtraRow).join('')}</div>
         <button class="btn ghost small" id="sn-add" type="button">＋ 新增一則</button></section>
+      <section class="panel"><h2>訂單取消與退款須知</h2>
+        <p class="note" style="margin:0 0 12px">客人結帳時會看到，並且要打勾同意才能下單。留空會使用預設文字。</p>
+        <label class="field"><span>標題</span><input id="s-terms-title" maxlength="60" value="${esc(terms.title)}"></label>
+        <label class="field"><span>內容（空一行分段）</span><textarea id="s-terms-body" maxlength="2000" rows="10">${esc(terms.body)}</textarea></label>
+        <label class="field"><span>勾選同意的文字</span><input id="s-terms-agree" maxlength="100" value="${esc(terms.agree)}"></label>
+        <button class="btn ghost small" id="s-terms-reset" type="button">恢復預設文字</button></section>
       </div><button class="btn block" id="s-save" style="margin-bottom:14px">儲存設定</button>
       <div class="settings-list"><section class="panel"><h2>這支裝置</h2><p class="note" style="margin:0 0 10px">登出後，下次打開後台要再用 LINE 登入。</p><button class="btn ghost small block" id="s-logout">登出這支裝置</button></section>
       <section class="panel"><h2>管理員</h2>
@@ -1835,6 +1843,10 @@
         shopNotes: { over: Object.fromEntries([...app.querySelectorAll('.sn-over')].map((t) => [t.dataset.k, t.value.trim()]).filter(([, v]) => v)),
           off: [...app.querySelectorAll('.sn-show')].filter((c) => !c.checked).map((c) => c.dataset.k),
           extra: [...app.querySelectorAll('#sn-extra .sn-x')].map((r) => ({ title: r.querySelector('.snt').value.trim(), text: r.querySelector('.snx').value.trim() })).filter((x) => x.title || x.text) },
+        terms: Object.fromEntries(Object.keys(defaultTerms).map(k => {
+          const text = $('#s-terms-' + k).value.trim();
+          return [k, text === defaultTerms[k] ? '' : text];
+        })),
         testMode: $('#s-test').checked,
         pauseOrders: $('#s-pause').checked,
       });
@@ -1845,6 +1857,10 @@
     // 購物須知: the text that is written automatically comes from what customers really get (/catalog), so it always matches the saved settings
     publicCatalog.then((c) => { NTC.shopNotes(c.settings).forEach((r) => { const el = app.querySelector(`.sn-auto[data-k="${r.key}"]`); if (el) el.textContent = `自動寫好的：${r.auto}`; }); })
       .catch(() => app.querySelectorAll('.sn-auto').forEach((el) => (el.textContent = '（自動寫好的內容暫時讀不到，不影響儲存）')));
+    $('#s-terms-reset').onclick = () => {
+      for (const [k, v] of Object.entries(defaultTerms)) $('#s-terms-' + k).value = v;
+      setDirty(true);
+    };
     $('#sn-add').onclick = () => { const box = $('#sn-extra'); if (box.children.length >= 10) return NTC.toast('最多 10 則'); box.insertAdjacentHTML('beforeend', snExtraRow({})); box.lastElementChild.querySelector('.snt').focus(); setDirty(true); };
     $('#sn-extra').onclick = (e) => { const d = e.target.closest('.sn-del'); if (d) { d.closest('.sn-x').remove(); setDirty(true); } };
     // tier rows: when an upper limit changes, the next row's 「從幾個起」 label follows
@@ -1888,6 +1904,7 @@
       公告: s.notice ? s.notice.slice(0, 18) : '沒有公告',
       購物須知: (() => { const n = s.shopNotes || {}; const a = Object.keys(n.over || {}).length; const x = (n.extra || []).length; const h = (n.off || []).length;
         return [a && `${a} 則自己寫`, x && `${x} 則自己加`, h && `${h} 則隱藏`].filter(Boolean).join('・') || '全部自動寫好'; })(),
+      訂單取消與退款須知: Object.values(s.terms || {}).some(Boolean) ? '自己寫的文字' : '預設文字',
       這支裝置: '登出',
       管理員: `${(s.admins || []).length} 位`,
     };

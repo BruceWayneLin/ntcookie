@@ -15,7 +15,9 @@
 <link rel="stylesheet" href="css/app.css?v=1210f">
 <link rel="stylesheet" href="css/checkout.css?v=1121i">
 <style>
+.checkout-terms { overflow-wrap: anywhere; }
 .checkout-terms p {
+  white-space: pre-line;
   margin: 6px 0 10px;
   color: var(--checkout-muted);
   font-size: .875rem;
@@ -152,6 +154,7 @@
     }
 
     const pc = NTC.priceCart(items, cat);
+    const terms = NTC.orderTerms(S.terms);
     const cardError = NTC.cardMinimumError(pc.total);
     const { fee, parts, eventBoxes, eventFree, boxQty, allBoxes, boxFree } = pc.shipping;
     let boxNote = '';
@@ -250,13 +253,10 @@
         </section>
         <section class="checkout-section checkout-terms" aria-labelledby="terms-heading">
           <div class="checkout-terms-box">
-          <div class="checkout-section-head"><h2 id="terms-heading" data-edit="cart.terms-title" data-edit-label="訂單及退款須知標題">《訂單取消與退款須知》</h2></div>
-          <p data-edit="cart.terms-preparation" data-edit-label="退款須知・接單製作">本店甜點採接單客製化商品，需提前備料及安排製作。</p>
-          <p data-edit="cart.terms-cancellation" data-edit-label="退款須知・取消與變更">訂單進入製作程序後，除依法得解除契約之情形外，恕不接受因個人因素取消、變更訂單或退款。</p>
-          <p data-edit="cart.terms-exception" data-edit-label="退款須知・七日猶豫期">易於腐敗、保存期限較短及客製化商品，依法不適用七日猶豫期。</p>
-          <p data-edit="cart.terms-refund" data-edit-label="退款須知・依法退款">若商品有瑕疵、品項錯誤或其他依法應退款之情形，將依相關法規辦理。</p>
+          <div class="checkout-section-head"><h2 id="terms-heading">${esc(terms.title)}</h2></div>
+          ${terms.body.split(/\n[^\S\n]*\n/).map(p => p.trim()).filter(Boolean).map(p => `<p>${esc(p.replace(/[^\S\n]+/g, ' '))}</p>`).join('')}
           </div>
-          <label for="terms-agreed"><input id="terms-agreed" type="checkbox" autocomplete="off" required aria-describedby="terms-agreed-error"><span data-edit="cart.terms-agree" data-edit-label="同意退款須知">我已閱讀並同意上述須知。</span></label>
+          <label for="terms-agreed"><input id="terms-agreed" type="checkbox" autocomplete="off" required aria-describedby="terms-agreed-error"><span>${esc(terms.agree)}</span></label>
           ${error('terms-agreed')}
         </section>
         <div class="checkout-dock">

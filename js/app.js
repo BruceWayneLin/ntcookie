@@ -570,6 +570,17 @@
     return { min, max, why, ok: (ymd) => !!ymd && !why(ymd) };
   };
   NTC.fmtDate = (ymd) => { if (!ymd) return ''; const d = new Date(ymd + 'T00:00:00Z'); return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日一二三四五六'[d.getUTCDay()]}）`; };
+  // Checkout terms: blank fields fall back to the original wording in both admin and cart.
+  NTC.orderTerms = (terms) => ({
+    title: terms?.title?.trim() || '《訂單取消與退款須知》',
+    body: terms?.body?.trim() || [
+      '本店甜點採接單客製化商品，需提前備料及安排製作。',
+      '訂單進入製作程序後，除依法得解除契約之情形外，恕不接受因個人因素取消、變更訂單或退款。',
+      '易於腐敗、保存期限較短及客製化商品，依法不適用七日猶豫期。',
+      '若商品有瑕疵、品項錯誤或其他依法應退款之情形，將依相關法規辦理。',
+    ].join('\n\n'),
+    agree: terms?.agree?.trim() || '我已閱讀並同意上述須知。',
+  });
   // ---------------- 購物須知 (shop page + admin). Each note is written from the shop's settings, so it always matches the rules;
   // in the admin the owner can rewrite a note (shopNotes.over), hide it (off) or add her own (extra). Plain text only.
   NTC.shopNotes = (S, asHtml = false) => {
