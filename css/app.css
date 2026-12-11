@@ -98,16 +98,20 @@ html:has(.portrait-notice[open]) { overflow: hidden; overscroll-behavior: none; 
 /* ---------- top bar (pages without a designed header) ---------- */
 .topbar {
   position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px;
-  max-width: var(--page); margin: 0 auto; padding: 10px 14px;
+  max-width: var(--page); margin: 0 auto; padding: 10px clamp(14px, 3.8vw, 28px);
   background: rgba(248, 237, 231, .94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   border-bottom: 1px solid rgba(234, 215, 204, .7);
 }
 .topbar h1 { flex: 1; margin: 0; text-align: center; font: 900 18px/1.2 var(--serif); letter-spacing: .08em; color: var(--ink); }
 .circle-btn {
-  position: relative; width: 42px; height: 42px; border-radius: 50%; border: 0; background: #fff; display: grid; place-items: center;
-  box-shadow: 0 2px 8px rgba(120, 70, 50, .14); cursor: pointer; text-decoration: none; flex: none;
+  position: relative; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 0; background: #fff; display: grid; place-items: center;
+  box-shadow: 0 2px 8px rgba(120, 70, 45, .14), inset 0 0 0 1px #e6d5c9; cursor: pointer; text-decoration: none; flex: none;
 }
 .circle-btn svg { width: 22px; height: 22px; stroke: var(--ink); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Over a page's illustrated header: same corners as the plain headers. */
+.circle-btn.head-back, .circle-btn.head-cart { position: absolute; z-index: 2; top: 10px; }
+.circle-btn.head-back { left: clamp(14px, 3.8vw, 28px); }
+.circle-btn.head-cart { right: clamp(14px, 3.8vw, 28px); }
 .circle-btn .badge, .cart-fab .badge, .cartbar .go .badge {
   position: absolute; top: -3px; right: -3px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px;
   background: var(--red); color: #fff; font: 700 11px/19px var(--sans); text-align: center;
@@ -388,12 +392,7 @@ html::after, .loading-cover .spinner, .portrait-spinner {
 .ckd-body { background: linear-gradient(180deg, #fdeee8 0, #fbe7df 40%, #f8e0d6 100%); }
 .ckd { --u: calc(min(100vw, var(--page)) / 1024); position: relative; width: min(100vw, var(--page)); margin: 0 auto; padding-bottom: calc(190 * var(--u)); overflow: hidden; }
 .ckd-has-bar .ckd { padding-bottom: calc(330 * var(--u) + env(safe-area-inset-bottom, 0px)); }
-.ckd-head { position: relative; height: calc(247 * var(--u)); background: url(../assets/cookies/ui/header.webp) 0 0 / 100% 100% no-repeat; }
-.ckd-hot { position: absolute; border: 0; background: transparent; cursor: pointer; }
-.ckd-cart { position: absolute; left: calc(896 * var(--u)); top: 0; width: max(calc(96 * var(--u)), 48px); height: max(calc(84 * var(--u)), 48px); display: grid; place-items: center; }
-.ckd-cart svg { width: calc(52 * var(--u)); height: calc(48 * var(--u)); fill: none; stroke: #2b1913; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; min-width: 26px; min-height: 24px; }
-.ckd-cart .badge { position: absolute; right: calc(6 * var(--u)); top: calc(6 * var(--u)); min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: #e8432e; color: #fff; font: 700 11px/19px var(--sans); text-align: center; }
-.ckd-cart .badge[data-n="0"], .ckd-cart .badge:empty { display: none; }
+.ckd-head { position: relative; height: calc(247 * var(--u)); background: url(../assets/cookies/ui/header-clear.webp) 0 0 / 100% 100% no-repeat; }
 .ckd-pill { position: absolute; left: calc(330 * var(--u)); width: calc(364 * var(--u)); top: calc(152 * var(--u)); height: calc(66 * var(--u)); margin: 0; display: grid; place-items: center;
   font: 900 calc(min(46, 360 / var(--n, 6) / 1.12) * var(--u))/1 var(--serif); letter-spacing: .1em; color: #2b1712; white-space: nowrap; }
 .ckd-banner { position: relative; display: flex; align-items: center; gap: calc(14 * var(--u)); margin: 0 calc(36 * var(--u)) calc(14 * var(--u)); padding: calc(10 * var(--u)) calc(12 * var(--u)); min-height: calc(297 * var(--u));
@@ -499,12 +498,7 @@ html::after, .loading-cover .spinner, .portrait-spinner {
 /* ---------------------------------------------------------------- 可麗露 v2：照美術手機稿（793 px 寬） */
 .cm-body { background: linear-gradient(180deg, #fdefe8 0, #fbebe3 50%, #f9e6dd 100%); }
 .cm { --u: calc(min(100vw, var(--page)) / 793); position: relative; width: min(100vw, var(--page)); margin: 0 auto; padding-bottom: calc(max(64px, calc(109 * var(--u))) + 14px + env(safe-area-inset-bottom, 0px)); }
-.cm-head { position: relative; height: calc(246 * var(--u)); background: url(../assets/v2/01-canele/m-header.webp) 0 0 / 100% 100% no-repeat; }
-.cm-hot { position: absolute; border: 0; background: transparent; cursor: pointer; }
-.cm-cart { position: absolute; left: calc(682 * var(--u)); top: 0; width: max(calc(108 * var(--u)), 48px); height: max(calc(108 * var(--u)), 48px); display: grid; place-items: center; }
-.cm-cart svg { width: max(26px, calc(58 * var(--u))); height: max(24px, calc(54 * var(--u))); fill: none; stroke: #3a1d12; stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
-.cm-cart .badge { position: absolute; right: calc(10 * var(--u)); top: calc(14 * var(--u)); min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #b3262c; color: #fff; font: 800 12px/20px var(--sans); text-align: center; }
-.cm-cart .badge:empty, .cm-cart .badge[data-n="0"] { display: none; }
+.cm-head { position: relative; height: calc(246 * var(--u)); background: url(../assets/v2/01-canele/m-header-clear.webp) 0 0 / 100% 100% no-repeat; }
 .cm-tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; margin: calc(7 * var(--u)) calc(18 * var(--u)) 0; border-radius: calc(18 * var(--u)); overflow: hidden; box-shadow: inset 0 0 0 max(1px, calc(2 * var(--u))) #d6b39d; background: #fffaf6; }
 .cm-tabs button { height: max(38px, calc(68 * var(--u))); border: 0; border-left: max(1px, calc(2 * var(--u))) solid #e2c6b4; background: none; cursor: pointer; color: #3a1d12; font: 900 max(14px, calc(30 * var(--u)))/1 var(--serif); letter-spacing: .08em; }
 .cm-tabs button:first-child { border-left: 0; }

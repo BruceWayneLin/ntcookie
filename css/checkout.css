@@ -23,7 +23,6 @@ html:has(.checkout) {
 }
 
 .checkout .topbar h1 { font: 700 1.125rem/1.35 var(--serif); }
-.checkout .circle-btn { width: 44px; height: 44px; background: transparent; box-shadow: none; }
 .checkout .wrap { padding: 16px var(--checkout-gutter) calc(20px + env(safe-area-inset-bottom, 0px)); }
 .checkout .checkout-has-dock { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
 .checkout .note { color: var(--checkout-muted); }

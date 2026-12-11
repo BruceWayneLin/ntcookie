@@ -13,7 +13,6 @@ html:has(.canele-selection) { background: #faf4ed; scroll-padding-bottom: 86px; 
 
 .canele-selection .cm { padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
 .canele-selection .cm-has-bar { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
-.canele-selection .cm-cart { left: auto; right: max(0px, calc(3 * var(--u))); }
 
 .canele-selection .cm-tabs {
   grid-template-columns: none;

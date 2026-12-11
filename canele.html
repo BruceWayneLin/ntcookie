@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<script src="js/event-theme.js?v=1211b"></script>
+<script src="js/event-theme.js?v=1211c"></script>
 <link rel="preconnect" href="https://n7tzxjzhjty5cngobe4wy7zlxe0efyyj.lambda-url.ap-northeast-1.on.aws" crossorigin>
 <script>/* stale-page guard, part 1 (see js/app.js) */try{(function(d){var n=performance.getEntriesByType&&performance.getEntriesByType('navigation')[0];if(n&&n.transferSize>0)return;d.className+=' vchk';setTimeout(function(){d.classList.remove('vchk')},1200)})(document.documentElement)}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,25 +16,21 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="preload" as="image" href="assets/v2/01-canele/m-header.webp" type="image/webp">
-<link rel="stylesheet" href="css/app.css?v=1211b">
+<link rel="stylesheet" href="css/app.css?v=1211c">
 <link rel="stylesheet" href="css/canele-selection.css?v=1126e">
 <style>/* 11-23 i: the owner's own picture at the top (admin → 商品 → 可麗露 → 可麗露頁最上面的大圖) */
 .cm-head.own { background: none; container-type: inline-size; } /* 高度跟原本的大圖一樣，不會突然拉長（店主 11-26） */
 .cm-head .cm-own { display: none; }
 .cm-head.own .cm-own { display: block; width: 100%; height: 100%; object-fit: contain; }
-.cm-head.own #back { left: 10px !important; top: 10px !important; width: 44px !important; height: 44px !important; border-radius: 50%; background: rgba(255, 248, 242, .92) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15 5l-7 7 7 7' fill='none' stroke='%233a1d12' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 22px no-repeat; box-shadow: 0 2px 8px rgba(60, 30, 20, .18); }
-.cm-head.own .cm-cart { left: auto; right: 10px; top: 10px; width: 44px; height: 44px; border-radius: 50%; background: rgba(255, 248, 242, .92); box-shadow: 0 2px 8px rgba(60, 30, 20, .18); }
-.cm-head.own .cm-cart svg { width: 24px; height: 22px; min-width: 0; min-height: 0; }
-.cm-head.own .cm-cart .badge { right: -4px; top: -4px; }
 </style>
-<link rel="stylesheet" href="css/themes.css?v=1211b">
+<link rel="stylesheet" href="css/themes.css?v=1211c">
 </head>
 <body class="cm-body canele-selection">
 <!-- designer's mobile layout (nt-canele-mobile-ux-slices, 793 px wide): header art + live tabs, cards, notes and checkout bar -->
 <main class="cm" id="page">
-  <header class="cm-head" data-edit-ban="page-canele" data-edit-label="可麗露頁最上面的大圖" data-edit-hint="原本的圖上印著「六入可麗露禮盒・每盒 6 顆・手工製作」，換成你的圖之後這幾個字就沒有了，要的話請寫在圖上。返回和購物車會變成兩顆白色圓鈕蓋在圖上。">
-    <button class="cm-hot" id="back" aria-label="返回" style="left:0;top:0;width:calc(120*var(--u));height:max(calc(110*var(--u)),48px)"></button>
-    <a class="cm-cart" href="cart.html" aria-label="購物車"><svg viewBox="0 0 48 44"><path d="M3 5h7l6 24h22l5-17H13"/><circle cx="19" cy="37" r="3.3"/><circle cx="35" cy="37" r="3.3"/></svg><span class="badge" data-cart-count></span></a>
+  <header class="cm-head" data-edit-ban="page-canele" data-edit-label="可麗露頁最上面的大圖" data-edit-hint="原本的圖上印著「六入可麗露禮盒・每盒 6 顆・手工製作」，換成你的圖之後這幾個字就沒有了，要的話請寫在圖上。返回和購物車兩顆白色圓鈕會蓋在圖上。">
+    <button type="button" class="circle-btn head-back" id="back" aria-label="返回上一頁"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+    <a class="circle-btn head-cart" href="cart.html" aria-label="購物車"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2L21 8H6.2"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg><span class="badge" data-cart-count></span></a>
     <h1 class="sr-only">N.T Canelé 豪宅裡の可麗露・六入可麗露禮盒（每盒 6 顆・手工製作）</h1>
   </header>
   <div class="cm-tabs" id="tabs" role="tablist" aria-label="禮盒種類" hidden></div>
@@ -48,9 +44,9 @@
 </main>
 <div class="cm-bar" id="bar" hidden></div>
 <dialog id="box-quantity" class="cm-quantity" aria-labelledby="quantity-title"></dialog>
-<script src="js/event-offer.js?v=1211b"></script>
-<script src="js/config.js?v=1211b"></script>
-<script src="js/app.js?v=1211b"></script>
+<script src="js/event-offer.js?v=1211c"></script>
+<script src="js/config.js?v=1211c"></script>
+<script src="js/app.js?v=1211c"></script>
 <script src="js/shop.js?v=1207x"></script>
 <script>
 (function () {

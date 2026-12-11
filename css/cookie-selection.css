@@ -1,9 +1,4 @@
 /* Keep the illustrated header and cards, and size the shopping controls in CSS pixels. */
-.ckd .ckd-cart {
-  left: auto;
-  right: calc(32 * var(--u));
-}
-
 /* Give the series photo the full card width so its designs are recognizable. */
 .ckd-acc-list {
   gap: clamp(12px, 3vw, 18px);

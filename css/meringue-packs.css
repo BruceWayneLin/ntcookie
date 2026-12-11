@@ -9,15 +9,6 @@
   color: #512117;
   background: linear-gradient(110deg, #eed7c6, #f9eae0 40%, #e6c9b9);
 }
-.meringue-toolbar .circle-btn {
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  background: #fff;
-  color: #3a2118;
-  box-shadow: 0 2px 8px rgba(120, 70, 45, .14), inset 0 0 0 1px #e6d5c9;
-}
-.meringue-toolbar .circle-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .meringue-brand {
   flex: 1;
   text-align: center;
