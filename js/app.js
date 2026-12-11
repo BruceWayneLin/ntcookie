@@ -603,6 +603,7 @@
     const amb = S.shipping.ambient.tiers?.length ? S.shipping.ambient.tiers : [{ upTo: 999, fee: S.shipping.ambient.fee || 0 }];
     const pay = [S.payments.transfer && caption('order.pay-transfer', '銀行轉帳'), S.payments.linepay && caption('order.pay-linepay', 'LINE Pay'), S.payments.ecpay && caption('order.pay-ecpay', '信用卡')].filter(Boolean);
     const boxNote = NTC.boxShippingNote(S, asHtml);
+    const terms = NTC.orderTerms(S.terms);
     const auto = [
       ['date', '到貨日', note('date-start', '每一份都是接單後手工製作，最早可選') + ' ' + NTC.fmtDate(NTC.dateRules(S).min) + ' ' + note('arrival', '到貨。') + caption('delivery.date-note', S.dateNote || '')],
       ['cookie', '造型餅乾', S.cookie.minPieces + ' ' + note('cookie-min', '片起訂，可跨系列搭配。') + caption('cookies.ship-label', S.cookie.shipping.label) + '：' + tiers(S.cookie.shipping.tiers, '片', S.cookie.minPieces) + '。'],
@@ -611,6 +612,8 @@
       ...(boxNote ? [['frozen-shipping', '可麗露冷凍免運優惠', boxNote]] : []),
       ['pay', '付款', pay.length ? pay.join('、') + note('pay-production', '。確認收到款項後開始製作。') : note('pay-line', '下單後會用 LINE 跟您確認付款方式。')],
       ['custom', '客製造型', note('custom', '系列裡沒有的圖案，請到「聊聊客製需求」留言並附參考照片，我們報價後再製作。')],
+      // Same text as the checkout agreement; the owner edits it once, in 設定 → 訂單取消與退款須知.
+      ['terms', terms.title.replace(/^《(.*)》$/, '$1'), asHtml ? NTC.esc(terms.body) : terms.body],
       ['fraud', '防詐騙提醒', note('fraud', `我們不會打電話或傳訊息要求您操作 ATM、網路銀行、「解除分期付款」，也不會索取信用卡號或簡訊驗證碼。訂單與付款資訊請以本站「我的訂單」和 LINE 官方帳號 ${CFG.lineId || '@ntcookie'} 為準；接到可疑來電請撥 165 反詐騙專線查證。`)],
     ];
     const n = S.shopNotes || {}; const over = n.over || {}; const off = n.off || [];

@@ -432,3 +432,8 @@ test('admin detail, cancellation and card refund handlers: warn once, decline wi
     assert.deepEqual(errors, status === 'cancelled' ? ['退款已完成'] : ['已儲存', '退款已完成']);
   }
 });
+
+test('the shop notes popup shows the same terms between custom and fraud, escaped', () => {
+  const src = read('js/app.js');
+  assert.match(src, /\['custom'[^\n]*\n[^\n]*\n\s*\['terms', [^\n]*asHtml \? NTC\.esc\(terms\.body\)[^\n]*\n\s*\['fraud'/);
+});

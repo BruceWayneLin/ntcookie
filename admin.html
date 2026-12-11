@@ -1774,7 +1774,7 @@
         <div id="sn-extra">${sn.extra.map(snExtraRow).join('')}</div>
         <button class="btn ghost small" id="sn-add" type="button">＋ 新增一則</button></section>
       <section class="panel"><h2>訂單取消與退款須知</h2>
-        <p class="note" style="margin:0 0 12px">客人結帳時會看到，並且要打勾同意才能下單。留空會使用預設文字。</p>
+        <p class="note" style="margin:0 0 12px">客人結帳時會看到，並且要打勾同意才能下單；商店的「購物須知」也會顯示同一份。留空會使用預設文字。</p>
         <label class="field"><span>標題</span><input id="s-terms-title" maxlength="60" value="${esc(terms.title)}"></label>
         <label class="field"><span>內容（空一行分段）</span><textarea id="s-terms-body" maxlength="2000" rows="10">${esc(terms.body)}</textarea></label>
         <label class="field"><span>勾選同意的文字</span><input id="s-terms-agree" maxlength="100" value="${esc(terms.agree)}"></label>
