@@ -1461,13 +1461,13 @@
       <div class="ban-acts"><label class="btn small">${own ? '換一張' : pic ? '換成自己的圖' : '放橫幅照片'}<input type="file" accept="image/*" class="ban-file" hidden></label>${own ? `<button type="button" class="btn ghost small ban-reset">${BAN0[key] || key === 'custom' ? '用回原本的圖' : '拿掉橫幅'}</button>` : ''}<a class="btn ghost small" href="shop.html" target="_blank" rel="noopener">看商店頁 ›</a></div>
       <p class="note" style="margin:8px 0 0">用橫的圖（寬大約是高的 2 倍），名稱要寫在圖上：客人在商店頁只會看到這張圖。上面看到的就是客人看到的樣子，換了馬上生效。</p></div>`; };
   // 可麗露頁、馬林糖頁「最上面的大圖」：店主可以換成自己的圖（key＝page-canele、page-meringue，跟商店頁的橫幅存在一起；沒放＝網站原本的設計圖）
-  const HERO0 = { 'page-canele': { src: 'assets/v2/01-canele/m-header.webp', page: 'canele.html', name: '可麗露' }, 'page-meringue': { src: 'assets/v2/02-meringue/jar-and-bag-banner.jpg', page: 'meringue.html', name: '馬林糖' } };
+  const HERO0 = { 'page-canele': { src: 'assets/v2/01-canele/m-header-clear.webp', page: 'canele.html', name: '可麗露' }, 'page-meringue': { src: 'assets/v2/02-meringue/jar-and-bag-banner.jpg', page: 'meringue.html', name: '馬林糖' } };
   const heroBlock = (key) => { const h = HERO0[key]; const own = banOf(key); const cn = key === 'page-canele';
     const src = own ? (banShot[own] || asset(own)) : asset(h.src);
     return `<div class="banbox" data-ban="${key}" data-name="${h.name}頁" data-label="${h.name}頁最上面的大圖"><p class="ban-t">${h.name}頁最上面的大圖<small>客人打開${h.name}頁${cn ? '' : '（小罐裝、大包裝兩頁）'}第一眼看到的圖${own ? '（現在用的是你放的圖）' : '（現在是網站原本的設計圖）'}</small></p>
-      <div class="herobox${own ? ' own' : cn ? '' : ' mg'}"><img src="${esc(src)}" alt="">${own && cn ? '<i class="hb l"></i><i class="hb r"></i>' : ''}</div>
+      <div class="herobox${own ? ' own' : cn ? '' : ' mg'}"><img src="${esc(src)}" alt="">${cn ? '<i class="hb l"></i><i class="hb r"></i>' : ''}</div>
       <div class="ban-acts"><label class="btn small">${own ? '換一張' : '換成自己的圖'}<input type="file" accept="image/*" class="ban-file" hidden></label>${own ? '<button type="button" class="btn ghost small ban-reset">用回原本的圖</button>' : ''}<a class="btn ghost small" href="${h.page}" target="_blank" rel="noopener">看${h.name}頁 ›</a></div>
-      <p class="note" style="margin:8px 0 0">${cn ? '原本的圖上印著「六入可麗露禮盒・每盒 6 顆・手工製作」，換成你的圖之後這幾個字就沒有了，需要的話請寫在圖上。返回和購物車會變成兩顆白色圓鈕，蓋在圖的左上角和右上角。' : '最上面那一條（返回、店名、購物車）不變，你的圖放在它下面；大包裝那一頁原本貼在圖上的「大包裝 至少 50 顆」也會一起拿掉。'}圖片會在橫幅內完整顯示。上面看到的就是客人看到的樣子，換了馬上生效。</p></div>`; };
+      <p class="note" style="margin:8px 0 0">${cn ? '原本的圖上印著「六入可麗露禮盒・每盒 6 顆・手工製作」，換成你的圖之後這幾個字就沒有了，需要的話請寫在圖上。返回和購物車兩顆白色圓鈕會蓋在圖的左上角和右上角。' : '最上面那一條（返回、店名、購物車）不變，你的圖放在它下面；大包裝那一頁原本貼在圖上的「大包裝 至少 50 顆」也會一起拿掉。'}圖片會在橫幅內完整顯示。上面看到的就是客人看到的樣子，換了馬上生效。</p></div>`; };
   async function uploadBanner(file) {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('請選 JPG、PNG 或 WebP 格式');
     if (file.size > 2000000) throw new Error('請選擇 2 MB 以下的原圖');

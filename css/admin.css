@@ -137,8 +137,8 @@ code { background: var(--soft); padding: 2px 6px; border-radius: 6px; font-size:
 .herobox img { display: block; width: 100%; height: auto; }
 .herobox.mg img { margin: -10.5% 0 -1.9%; } /* the meringue art carries a mock toolbar: the page hides it the same way */
 .herobox.own img { margin: 0; max-height: 75cqw; object-fit: contain; }
-.herobox .hb { position: absolute; top: 2.6%; width: 11.3%; aspect-ratio: 1; border-radius: 50%; background: rgba(255, 248, 242, .92); box-shadow: 0 1px 4px rgba(60, 30, 20, .2); }
-.herobox .hb.l { left: 2.6%; } .herobox .hb.r { right: 2.6%; }
+.herobox .hb { position: absolute; top: 2.7cqw; width: 11.7cqw; aspect-ratio: 1; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(60, 30, 20, .2); }
+.herobox .hb.l { left: 3.8cqw; } .herobox .hb.r { right: 3.8cqw; }
 #g-head h2 small { margin-left: 8px; font: 600 12.5px/1 var(--sans); color: var(--muted); }
 .addbar .btn { margin: 0; }
 .grow { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
