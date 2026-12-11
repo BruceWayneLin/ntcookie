@@ -2612,6 +2612,8 @@ async function route(event) {
         if ('homeSlides' in b) next.homeSlides = validateHomeSlides(b.homeSlides, settings.events);
         if (Array.isArray(b.freeShipSkip)) next.freeShipSkip = [...new Set(b.freeShipSkip.map((x) => str(x, 20)).filter(Boolean))].slice(0, 40);
         if ('freeShipBoxes' in b) next.freeShipBoxes = Math.min(99, Math.max(0, int(b.freeShipBoxes)));
+        // 店主還開著舊的後台頁（不知道 freeShipSkip）：存別的設定時，不要把新設定的免運盒數蓋回 0
+        if (b.shopNotes !== undefined && b.freeShipSkip === undefined && !int(b.freeShipBoxes)) next.freeShipBoxes = settings.freeShipBoxes;
         if (b.shippingReminderDays !== undefined) {
           if (!Number.isInteger(b.shippingReminderDays) || b.shippingReminderDays < 0 || b.shippingReminderDays > 365) throw bad('出貨提醒天數請填 0 到 365 的整數');
           next.shippingReminderDays = b.shippingReminderDays;

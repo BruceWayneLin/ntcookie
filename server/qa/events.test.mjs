@@ -134,6 +134,11 @@ try {
   try {
     r = await api('PUT', '/admin/settings', { freeShipBoxes: 4 }, ADMIN);
     ok('freeShipBoxes saved', r.status === 200, r.json);
+    await api('PUT', '/admin/settings', { freeShipBoxes: 0, shopNotes: before?.shopNotes || {} }, ADMIN);
+    ok('an admin page opened before this release does not switch it off', (await api('GET', '/catalog')).json.settings.freeShipBoxes === 4);
+    await api('PUT', '/admin/settings', { freeShipBoxes: 0, freeShipSkip: [], shopNotes: before?.shopNotes || {} }, ADMIN);
+    ok('the current admin page can switch it off', (await api('GET', '/catalog')).json.settings.freeShipBoxes === 0);
+    await api('PUT', '/admin/settings', { freeShipBoxes: 4 }, ADMIN);
     await api('PUT', '/admin/events', { events: [] }, ADMIN);
     so = await shipOrder([{ type: 'product', productId: can.id, qty: 3 }]);
     ok('all-year: 3 boxes < 4 → normal shipping', so.shipping?.fee > 0 && !so.shipping.boxFree, so.shipping);
