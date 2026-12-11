@@ -622,9 +622,11 @@
       ['terms', terms.title.replace(/^《(.*)》$/, '$1'), asHtml ? NTC.esc(terms.body) : terms.body],
       ['fraud', '防詐騙提醒', note('fraud', `我們不會打電話或傳訊息要求您操作 ATM、網路銀行、「解除分期付款」，也不會索取信用卡號或簡訊驗證碼。訂單與付款資訊請以本站「我的訂單」和 LINE 官方帳號 ${CFG.lineId || '@ntcookie'} 為準；接到可疑來電請撥 165 反詐騙專線查證。`)],
     ];
+    // What the owner wrote in 設定 → 購物須知 shows as written; an older page-editor caption never covers it.
+    const own = (text) => asHtml ? NTC.esc(text) : text;
     const n = S.shopNotes || {}; const over = n.over || {}; const off = n.off || [];
-    return NTC.orderNotes([...auto.map(([key, title, text]) => ({ key, title: n.titles?.[key] || title, auto: text, text: over[key] ? note(key, over[key]) : text, custom: !!over[key], hidden: off.includes(key) })),
-      ...(n.extra || []).map((x, i) => ({ key: 'x' + i, title: x.title, text: note('x' + i, x.text), extra: true }))], n.order);
+    return NTC.orderNotes([...auto.map(([key, title, text]) => ({ key, title: n.titles?.[key] || title, ownTitle: !!n.titles?.[key], auto: text, text: over[key] ? own(over[key]) : text, custom: !!over[key], hidden: off.includes(key) })),
+      ...(n.extra || []).map((x, i) => ({ key: 'x' + i, title: x.title, ownTitle: true, text: own(x.text), extra: true }))], n.order);
   };
   NTC.calendar = (el, { settings, fullDates, value, onChange }) => {
     const rules = NTC.dateRules(settings, fullDates);
@@ -792,7 +794,7 @@
     // 編輯模式：後台「網站」打開 ?edit=1；換頁也一直開著，按「完成」才關（只有店家帳號存得了）
     try {
       if (/[?&]edit=1(&|$)/.test(location.search)) sessionStorage.setItem('ntc-site-edit', '1');
-      if (sessionStorage.getItem('ntc-site-edit') === '1' && !/admin\.html$/.test(location.pathname)) { const s = document.createElement('script'); s.src = 'js/site-edit.js?v=1210f'; document.body.appendChild(s); }
+      if (sessionStorage.getItem('ntc-site-edit') === '1' && !/admin\.html$/.test(location.pathname)) { const s = document.createElement('script'); s.src = 'js/site-edit.js?v=1211a'; document.body.appendChild(s); }
     } catch (e) { /* no session storage: no edit mode */ }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', siteBoot); else siteBoot();

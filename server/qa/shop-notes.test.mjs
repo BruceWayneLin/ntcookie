@@ -29,3 +29,15 @@ test('an admin page opened before this release keeps the saved titles and order'
   assert.deepEqual(n.titles, was.titles); assert.deepEqual(n.order, was.order);
   assert.equal(cleanNotes({ titles: {}, order: [] }, was).order, undefined);
 });
+
+test('an admin page opened before this release keeps the notes it does not know', () => {
+  const was = { over: { 'frozen-shipping': '滿五盒免運' }, off: ['frozen-shipping'] };
+  const n = cleanNotes({ over: {}, off: [], extra: [] }, was);
+  assert.deepEqual(n.over, was.over); assert.deepEqual(n.off, was.off);
+  assert.deepEqual(cleanNotes({ over: {}, off: [], titles: {}, order: [] }, was).off, []);
+});
+
+test('text the owner wrote in admin is never covered by an old page-editor caption', () => {
+  const block = app.slice(app.indexOf('  NTC.shopNotes ='), app.indexOf('  NTC.calendar ='));
+  assert.match(block, /text: over\[key\] \? own\(over\[key\]\)/); assert.match(block, /text: own\(x\.text\)/);
+});

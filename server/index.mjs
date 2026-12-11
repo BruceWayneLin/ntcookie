@@ -681,6 +681,10 @@ const cleanNotes = (n, was) => {
   // An admin page opened before these existed does not send them: keep what is saved.
   const titles = Object.fromEntries(NOTE_KEYS.map((k) => [k, str((n?.titles ?? was?.titles)?.[k], 20)]).filter(([, v]) => v));
   const order = [...new Set([n?.order ?? was?.order].flat())].filter((k) => NOTE_KEYS.includes(k) || /^x\d$/.test(k));
+  if (was && !n?.titles) for (const k of ['frozen-shipping', 'terms']) {
+    if (was.over?.[k]) clean.over[k] = multiline(was.over[k], 400);
+    if (was.off?.includes(k) && !clean.off.includes(k)) clean.off.push(k);
+  }
   if (Object.keys(titles).length) clean.titles = titles;
   if (order.length) clean.order = order;
   return clean;
