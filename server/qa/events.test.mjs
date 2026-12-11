@@ -144,7 +144,15 @@ try {
     await api('PUT', '/admin/events', { events: [{ id: 'xm', name: '聖誕節', theme: 'christmas', enabled: true, start: ymd(0), end: ymd(3), pct: 0, scope: 'some', productIds: [can.id], freeShipQty: 6 }] }, ADMIN);
     so = await shipOrder([{ type: 'product', productId: can.id, qty: 4 }]);
     ok('event with its own rule wins: 4 boxes not free during a 6-box event', so.shipping?.fee > 0 && !so.shipping.boxFree && !so.shipping.eventFree, so.shipping);
-  } finally { await api('PUT', '/admin/settings', { freeShipBoxes: int0(before?.freeShipBoxes) }, ADMIN); }
+    const other = (await api('GET', '/catalog')).json.products.find((p) => p.category === 'canele' && p.id !== can.id && p.active && !p.soldOut);
+    so = await shipOrder([{ type: 'product', productId: other.id, qty: 4 }]);
+    ok('other canelé styles get the everyday rule during a 6-box event', so.shipping?.fee === 0 && so.shipping.boxFree?.qty === 4, so.shipping);
+    so = await shipOrder([{ type: 'product', productId: other.id, qty: 3 }, { type: 'product', productId: can.id, qty: 3 }]);
+    ok('event boxes do not top up the everyday rule', so.shipping?.fee > 0 && !so.shipping.boxFree, so.shipping);
+    await api('PUT', '/admin/settings', { freeShipSkip: ['canele'] }, ADMIN);
+    so = await shipOrder([{ type: 'product', productId: other.id, qty: 4 }]);
+    ok('a style the owner unticked does not count', so.shipping?.fee > 0 && !so.shipping.boxFree, so.shipping);
+  } finally { await api('PUT', '/admin/settings', { freeShipBoxes: int0(before?.freeShipBoxes), freeShipSkip: before?.freeShipSkip || [] }, ADMIN); }
 
   // off or out of range → nothing
   r = await api('PUT', '/admin/events', { events: [{ id: 'mom', name: '母親節', theme: 'mothers-day', enabled: false, start: ymd(0), end: ymd(0), pct: 85 }, { id: 'later', name: '父親節', theme: 'fathers-day', enabled: true, start: ymd(2), end: ymd(4), pct: 80 }] }, ADMIN);

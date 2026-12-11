@@ -1746,8 +1746,16 @@
         <div id="s-atiers">${ambT.map((t, i) => `<div class="grid2" data-i="${i}"><label class="field"><span>${i === 0 ? '1' : ambT[i - 1].upTo + 1} 罐 ～ 幾罐</span><input class="tu" type="text" inputmode="numeric" pattern="[0-9]*" min="1" value="${t.upTo}"></label><label class="field"><span>運費</span><input class="tf" type="text" inputmode="numeric" pattern="[0-9]*" min="0" value="${t.fee}"></label></div>`).join('')}</div>
         <div class="row" style="gap:8px;margin-bottom:6px"><button class="btn ghost small" id="s-atadd" type="button">＋ 加一級</button><button class="btn ghost small" id="s-atrm" type="button">－ 刪最後一級</button></div>
         <p class="note" style="margin:0 0 12px">最後一級的罐數填 999＝「幾罐以上」都是這個運費。馬林糖和造型餅乾一起訂時會裝同一箱，運費算「造型餅乾運費」的最高一級。</p>
-        <label class="field"><span>滿多少免運（0＝不免運）</span><input id="s-free" type="text" inputmode="numeric" pattern="[0-9]*" min="0" value="${s.freeShippingOver}"></label>
-        <label class="field"><span>${NTC.inlineCopy('admin.frozen-box-rule', '平常冷凍免運盒數', '冷凍可麗露同一張訂單滿 N 盒免運（餅乾、馬林糖常溫另計；0＝不免運）')}</span><input id="s-free-boxes" name="freeShipBoxes" type="text" inputmode="numeric" pattern="[0-9]{1,2}" value="${s.freeShipBoxes ?? 0}"></label></section>
+        <label class="field"><span>滿多少免運（0＝不免運）</span><input id="s-free" type="text" inputmode="numeric" pattern="[0-9]*" min="0" value="${s.freeShippingOver}"></label></section>
+      <section class="panel"><h2>可麗露滿盒免運</h2>
+        <p class="note" style="margin:0 0 12px">平常就有的優惠，不用開活動。同一張訂單的可麗露加起來滿幾盒，冷凍運費就免費；餅乾、馬林糖的運費另計。</p>
+        <label class="tg" style="display:flex;margin-bottom:12px"><b>開啟滿盒免運</b><span class="sp"></span><input type="checkbox" id="s-box-on" ${s.freeShipBoxes > 0 ? 'checked' : ''}></label>
+        <div id="s-box-rule" ${s.freeShipBoxes > 0 ? '' : 'hidden'}>
+          <label class="field"><span>滿幾盒免運</span><input id="s-free-boxes" name="freeShipBoxes" type="text" inputmode="numeric" pattern="[1-9][0-9]?" value="${s.freeShipBoxes || ''}" placeholder="例如：6"></label>
+          <p style="font-weight:700;margin:0 0 8px;font-size:13px;color:var(--ink2)">哪些款式算進去</p>
+          ${NTC.frozenStyles(s).map((x) => `<label class="tg" style="display:flex;min-height:44px">${esc(x.name)}<span class="sp"></span><input type="checkbox" class="s-box-style" data-id="${esc(x.id)}" ${(s.freeShipSkip || []).includes(x.id) ? '' : 'checked'}></label>`).join('')}
+          <p class="note" style="margin:8px 0 0">以後新開的冷凍款式會自動算進去。活動有自己的「滿幾盒免運」時，活動商品照活動算，其他款式照這裡算。</p>
+        </div></section>
       <section class="panel"><h2>付款方式</h2>
         <label class="tg red" style="display:flex;margin-bottom:6px"><b>暫停接單</b>${s.pauseOrders ? '<span class="flag">開著：客人只能看，不能下單</span>' : '<span class="flag ok">關閉：客人可以下單</span>'}<span class="sp"></span><input type="checkbox" id="s-pause" ${s.pauseOrders ? 'checked' : ''}></label>
         <p class="note" style="margin:0 0 12px">開著時客人的購物車只會顯示「目前暫停接單」（可以搭配下面的「公告」寫原因，例如「12/24–12/26 休息」）。管理員不受影響，可以照常測試下單。</p>
@@ -1810,14 +1818,17 @@
       try { settings = (await NTC.api('/admin/settings', { method: 'PUT', body })).settings; if ('homeSlides' in body) NTCEventTheme.savedEvents(); renderSettings(); renderShopBar(); NTC.toast(msg); }
       catch (e) { NTC.toast(e.message, 3500); } finally { NTC.loading(false); }
     };
+    $('#s-box-on').onchange = () => { $('#s-box-rule').hidden = !$('#s-box-on').checked; };
     $('#s-save').onclick = () => {
-      const boxInput = $('#s-free-boxes');
+      const boxInput = $('#s-free-boxes'); const boxOn = $('#s-box-on').checked;
       boxInput.value = boxInput.value.normalize('NFKC').trim();
-      if (!boxInput.checkValidity()) {
+      const boxStyles = [...app.querySelectorAll('.s-box-style')];
+      const noStyle = !boxStyles.some((x) => x.checked);
+      if (boxOn && (!boxInput.value || !boxInput.checkValidity() || noStyle)) {
         const section = boxInput.closest('.acc');
         if (!section.classList.contains('open')) section.querySelector('.acc-h').click();
         boxInput.focus();
-        return NTC.toast('免運盒數請填 0～99 的整數');
+        return NTC.toast(noStyle ? '滿盒免運請至少選一種款式' : '滿盒免運的盒數請填 1～99 的整數');
       }
       let homeSlides;
       try { homeSlides = homeEditor.value(); }
@@ -1834,7 +1845,7 @@
         shipping: { frozen: { label: s.shipping.frozen.label, maxPerParcel: +$('#s-maxbox').value, tiers: [...app.querySelectorAll('#s-tiers [data-i]')].map((r) => ({ upTo: +r.querySelector('.tu').value, fee: +r.querySelector('.tf').value })) },
           ambient: { label: s.shipping.ambient.label, tiers: [...app.querySelectorAll('#s-atiers [data-i]')].map((r) => ({ upTo: +r.querySelector('.tu').value, fee: +r.querySelector('.tf').value })) } },
         dateNote: $('#s-datenote').value.trim(),
-        freeShippingOver: +$('#s-free').value, freeShipBoxes: Number(boxInput.value),
+        freeShippingOver: +$('#s-free').value, freeShipBoxes: boxOn ? Number(boxInput.value) : 0, freeShipSkip: boxStyles.filter((x) => !x.checked).map((x) => x.dataset.id),
         payments: { linepay: $('#s-p-lp').checked, ecpay: $('#s-p-ec').checked, transfer: $('#s-p-tr').checked },
         bank: { name: $('#s-bname').value.trim(), code: $('#s-bcode').value.trim(), account: $('#s-bacc').value.trim(), holder: $('#s-bholder').value.trim() },
         transferDays: +$('#s-tdays').value,
@@ -1916,7 +1927,8 @@
       首頁輪播: `${NTCEventOffer.migrateHome(s, NTCEventTheme.today()).slides.length} 張圖片`,
       接單日期: `最早今天＋${s.leadDays} 天${(s.closedWeekdays || []).length ? '・公休週' + [...s.closedWeekdays].sort().map((d) => '日一二三四五六'[d]).join('') : ''}${(s.blockedDates || []).length ? `・${s.blockedDates.length} 天不接單` : ''}`,
       店家出貨提醒: `${s.shippingReminderDays === 0 ? '到貨當天' : '到貨前 ' + s.shippingReminderDays + ' 天'}・上午 9 點`,
-      運費: `${s.freeShipBoxes > 0 ? `平常可麗露滿 ${s.freeShipBoxes} 盒冷凍免運・` : ''}冷凍 ${money(s.shipping.frozen.tiers[0].fee)} 起・馬林糖 ${money((s.shipping.ambient.tiers || [{ fee: s.shipping.ambient.fee }])[0].fee)} 起${s.freeShippingOver ? `・滿 ${money(s.freeShippingOver)} 免運` : ''}`,
+      可麗露滿盒免運: s.freeShipBoxes > 0 ? `滿 ${s.freeShipBoxes} 盒免運${(s.freeShipSkip || []).length ? '・部分款式' : ''}` : '關閉',
+      運費: `冷凍 ${money(s.shipping.frozen.tiers[0].fee)} 起・馬林糖 ${money((s.shipping.ambient.tiers || [{ fee: s.shipping.ambient.fee }])[0].fee)} 起${s.freeShippingOver ? `・滿 ${money(s.freeShippingOver)} 免運` : ''}`,
       付款方式: (pays.join('、') || '還沒開任何付款方式') + (s.testMode ? '・測試模式開著' : ''),
       可麗露禮盒規則: `綜合禮盒 ${money(s.canele.assortedPrice)}／盒`,
       造型餅乾規則: `${s.cookie.minPieces} 片起訂・運費 ${money(s.cookie.shipping.tiers[0].fee)} 起`,

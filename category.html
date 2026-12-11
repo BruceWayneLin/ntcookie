@@ -101,7 +101,7 @@
     }
     const frozen = cat.temp === 'frozen';
     const ship = NTC.$('#cat-ship');
-    const boxNote = NTC.boxShippingNote(c.settings);
+    const boxNote = NTC.boxShippingNote(c.settings, true, cat.id);
     ship.innerHTML = NTC.inlineCopy(frozen ? 'category.ship-frozen' : 'category.ship-ambient', '宅配方式', frozen ? '❄️ 冷凍宅配寄送' : '常溫宅配寄送')
       + NTC.inlineCopy('category.ship-note', '到貨日與運費提醒', '・到貨日與運費在購物車確認') + (boxNote ? '・' + boxNote : '');
     ship.hidden = false;

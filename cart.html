@@ -158,14 +158,16 @@
     const cardError = NTC.cardMinimumError(pc.total);
     const { fee, parts, eventBoxes, eventFree, boxQty, allBoxes, boxFree } = pc.shipping;
     let boxNote = '';
-    if (eventBoxes > 0) {
+    if (eventBoxes > 0 && !boxFree) {
       boxNote = eventFree
         ? NTC.copyParts('cart.frozen-event-free')`${eventFree.name}活動・可麗露滿 ${eventFree.qty} 盒冷凍免運 ✓`
         : NTC.copyParts('cart.frozen-event-remaining')`${S.event.name}活動：可麗露再 ${S.event.freeShipQty - eventBoxes} 盒冷凍免運`;
-    } else if (boxQty && parts.length) {
-      boxNote = boxFree
+    }
+    const otherFrozen = pc.lines.some((l) => l.temp === 'frozen') && !allBoxes; // only styles that do not count toward this rule
+    if (boxQty && parts.length && !eventFree && !otherFrozen) {
+      boxNote += (boxNote ? '<br>' : '') + (boxFree
         ? NTC.copyParts('cart.frozen-box-free')`可麗露滿 ${boxFree.qty} 盒冷凍免運 ✓`
-        : NTC.copyParts('cart.frozen-box-remaining')`可麗露再 ${boxQty - allBoxes} 盒冷凍免運`;
+        : (eventBoxes ? '其他' : '') + NTC.copyParts('cart.frozen-box-remaining')`可麗露再 ${boxQty - allBoxes} 盒冷凍免運`);
     }
     const frozen = parts.find((part) => part.kind === 'frozen');
     const splitShipping = frozen && parts.length > 1;

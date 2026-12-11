@@ -352,13 +352,17 @@
   NTC.cardMinimumError = (total) => total < 30 ? NTC.copyParts('cart.card-min')`信用卡付款至少需 ${'NT' + NTC.money(30)}，請改用銀行轉帳。` : '';
 
   // Box-count rules and shipping fees — keep in sync with calcShipping in server/index.mjs.
-  const boxThreshold = s => s.event?.freeShipQty || !Number.isFinite(+s.freeShipBoxes)
+  const boxThreshold = s => !Number.isFinite(+s.freeShipBoxes)
     ? 0 : Math.min(99, Math.max(0, Math.round(+s.freeShipBoxes)));
-  NTC.boxShippingNote = (s, asHtml = true) => {
-    const qty = boxThreshold(s);
-    if (!qty) return '';
+  // Canelé styles the box rule can cover: the built-in boxes plus every frozen category the owner opened.
+  NTC.frozenStyles = (s) => [{ id: 'canele', name: '可麗露（單一口味、綜合禮盒）' }, ...(s.categories || []).filter((c) => c.temp === 'frozen')];
+  NTC.boxShippingNote = (s, asHtml = true, category = '') => {
+    const qty = boxThreshold(s); const skip = s.freeShipSkip || [];
+    if (!qty || skip.includes(category)) return '';
+    const out = NTC.frozenStyles(s).filter((x) => skip.includes(x.id)).map((x) => x.name);
+    if (s.event?.freeShipQty) out.push(s.event.name + '活動商品');
     const rule = asHtml ? NTC.copyParts('delivery.frozen-box-rule') : String.raw;
-    return rule`可麗露（冷凍）滿 ${qty} 盒免運；餅乾、馬林糖另計。`;
+    return rule`可麗露（冷凍）滿 ${qty} 盒免運；餅乾、馬林糖另計。` + (out.length ? (asHtml ? NTC.esc : String)(`（${out.join('、')}不計入）`) : '');
   };
   NTC.shipping = (lines, subtotal, s) => {
     const sh = s.shipping; const parts = [];
@@ -384,20 +388,22 @@
       parts.push({ kind: 'ambient', label: sh.ambient.label, units: jars, parcels: 1, fee: (at.find((t) => jars <= t.upTo) || at[at.length - 1]).fee });
     }
     const event = s.event;
-    const eventBoxes = event?.freeShipQty ? lines.reduce((count, line) => {
-      if (line.unit !== '盒' || line.temp !== 'frozen' || line.category === 'topup') return count; // 只算冷凍（可麗露）盒
+    const isBox = (line) => line.unit === '盒' && line.temp === 'frozen' && line.category !== 'topup'; // 只算冷凍（可麗露）盒
+    const inEvent = (line) => {
+      if (!event?.freeShipQty) return false;
       const id = line.it?.type === 'product' ? line.it.productId : null;
       // A list price identifies a discounted event item even when /catalog omits the scope.
-      const eligible = line.listPrice != null || event.scope === 'all' || event.cats?.includes(line.category)
-        || (id && (event.prices?.[id] || event.productIds?.includes(id)));
-      return eligible ? count + line.qty : count;
-    }, 0) : 0;
+      return !!(line.listPrice != null || event.scope === 'all' || event.cats?.includes(line.category)
+        || (id && (event.prices?.[id] || event.productIds?.includes(id))));
+    };
+    const countBoxes = (test) => lines.filter((line) => isBox(line) && test(line)).reduce((sum, line) => sum + line.qty, 0);
+    const eventBoxes = countBoxes(inEvent);
     const hasFrozen = parts.some((p) => p.kind === 'frozen');
     const eventFree = event?.freeShipQty > 0 && eventBoxes >= event.freeShipQty && hasFrozen
       ? { name: event.name, qty: event.freeShipQty } : undefined;
     const boxQty = boxThreshold(s);
-    const allBoxes = lines.filter(l => l.unit === '盒' && l.temp === 'frozen').reduce((sum, l) => sum + l.qty, 0);
-    const boxFree = boxQty > 0 && allBoxes >= boxQty && hasFrozen ? { qty: boxQty } : undefined;
+    const allBoxes = countBoxes((line) => !inEvent(line) && !(s.freeShipSkip || []).includes(line.category));
+    const boxFree = !eventFree && boxQty > 0 && allBoxes >= boxQty && hasFrozen ? { qty: boxQty } : undefined;
     if (s.freeShippingOver > 0 && subtotal >= s.freeShippingOver) parts.forEach((p) => { p.fee = 0; });
     // 滿 N 盒免運只免冷凍（可麗露）那一件；餅乾、馬林糖常溫另外寄，照原本運費（店主 12-07）— keep in sync with calcShipping
     if (eventFree || boxFree) parts.forEach((p) => { if (p.kind === 'frozen') p.fee = 0; });

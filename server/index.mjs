@@ -118,7 +118,8 @@ const DEFAULT_SETTINGS = {
     ambient: { label: '黑貓常溫宅配', tiers: [{ upTo: 3, fee: 130 }, { upTo: 999, fee: 170 }] },
   },
   freeShippingOver: 0, // 0 = 不免運
-  freeShipBoxes: 0, // 平常：同一張訂單（同一個地址）滿幾盒免運；0＝不免運。活動有自己的「滿幾盒免運」時以活動為準
+  freeShipBoxes: 0, // 平常：同一張訂單（同一個地址）滿幾盒免運；0＝不免運。活動有自己的「滿幾盒免運」時，活動商品照活動算，其他款式照這個算
+  freeShipSkip: [], // 不算進上面那個盒數的款式（分類 id）；新開的款式自動算進去
   payments: { linepay: true, ecpay: true, transfer: true },
   bank: { name: '', code: '', account: '', holder: '' },
   transferDays: 2, // 轉帳期限（天）
@@ -433,7 +434,7 @@ function publicSettings(s, admin = false, products = null, ev = activeEvent(s)) 
     pauseOrders: !!(s.pauseOrders && !admin),
     leadDays: s.leadDays, maxDays: s.maxDays, closedWeekdays: s.closedWeekdays, blockedDates: s.blockedDates,
     maxOrdersPerDay: s.maxOrdersPerDay, dateLabel: s.dateLabel, dateNote: s.dateNote || '',
-    shipping: { ...s.shipping, ambient: { label: s.shipping.ambient.label, tiers: ambientTiers(s), fee: ambientTiers(s)[0].fee } }, freeShippingOver: s.freeShippingOver, freeShipBoxes: int(s.freeShipBoxes), // fee: for pages still cached from before the tiers
+    shipping: { ...s.shipping, ambient: { label: s.shipping.ambient.label, tiers: ambientTiers(s), fee: ambientTiers(s)[0].fee } }, freeShippingOver: s.freeShippingOver, freeShipBoxes: int(s.freeShipBoxes), freeShipSkip: s.freeShipSkip || [], // fee: for pages still cached from before the tiers
     shippingOptions: [], // older cached pages still read this
     payments: {
       linepay: !!(open && s.payments?.linepay && linepayReady()),
@@ -703,7 +704,7 @@ const tierFee = (tiers, n) => (tiers.find((t) => n <= t.upTo) || tiers[tiers.len
 const ambientTiers = (s) => { const a = s.shipping?.ambient || {}; const t = cleanTiers(a.tiers); return t.length ? t : [{ upTo: 999, fee: int(a.fee) }]; };
 const TEMP = { canele: 'frozen', meringue: 'ambient', cookie: 'cookie' };
 // keep in sync with NTC.shipping in js/app.js
-function calcShipping(lines, subtotal, settings, eventFree = null) {
+function calcShipping(lines, subtotal, settings, eventFree = null, allBoxes = 0) {
   const sh = settings.shipping; const parts = [];
   const boxes = lines.filter((l) => l.temp === 'frozen').reduce((a, l) => a + l.qty, 0);
   if (boxes) {
@@ -729,10 +730,9 @@ function calcShipping(lines, subtotal, settings, eventFree = null) {
   // 只有冷凍（可麗露）那一件免運；餅乾、馬林糖是常溫，另外寄，照原本運費（店主 12-07：「餅乾跟馬林糖不能跟可麗露算一起」）
   const freeFrozen = () => parts.forEach((p) => { if (p.kind === 'frozen') p.fee = 0; });
   if (free) freeFrozen(); // 節慶活動：冷凍活動商品同一張訂單（同一個地址）滿 N 盒
-  // 平常（或活動沒設「滿幾盒免運」時）：冷凍盒裝商品同一張訂單滿 N 盒，冷凍那一件免運
+  // 平常：店主勾選的冷凍盒裝款式（allBoxes，不含已照活動算的）同一張訂單滿 N 盒，冷凍那一件免運
   const allQty = Math.min(99, Math.max(0, int(settings.freeShipBoxes)));
-  const allBoxes = lines.filter((l) => l.unit === '盒' && l.temp === 'frozen').reduce((a, l) => a + l.qty, 0);
-  const boxFree = !eventFree && allQty > 0 && allBoxes >= allQty && parts.some((p) => p.kind === 'frozen') ? { qty: allQty } : undefined;
+  const boxFree = !free && allQty > 0 && allBoxes >= allQty && parts.some((p) => p.kind === 'frozen') ? { qty: allQty } : undefined;
   if (boxFree) freeFrozen();
   return { label: parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋'), fee: parts.reduce((a, p) => a + p.fee, 0), parts, eventFree: free, boxFree };
 }
@@ -798,8 +798,12 @@ function priceOrder(reqItems, products, settings, { admin = false } = {}) {
   const subtotal = lines.reduce((a, l) => a + l.subtotal, 0);
   const deliveryLines = lines.filter((l) => l.temp !== 'none');
   const deliverySubtotal = deliveryLines.reduce((a, l) => a + l.subtotal, 0);
-  const shipBoxes = ev?.freeShipQty ? deliveryLines.filter((l) => l.unit === '盒' && l.temp === 'frozen' && eventShipCounts(ev, l.type === 'canele-assorted' ? 'canele' : byId.get(l.productId)?.category, l.type === 'canele-assorted' ? null : l.productId)).reduce((a, l) => a + l.qty, 0) : 0;
-  const shipping = calcShipping(deliveryLines, deliverySubtotal, settings, ev?.freeShipQty ? { name: ev.name, qty: ev.freeShipQty, boxes: shipBoxes } : null);
+  const catOf = (l) => (l.type === 'canele-assorted' ? 'canele' : byId.get(l.productId)?.category);
+  const inEvent = (l) => eventShipCounts(ev, catOf(l), l.type === 'canele-assorted' ? null : l.productId);
+  const countBoxes = (test) => deliveryLines.filter((l) => l.unit === '盒' && l.temp === 'frozen' && test(l)).reduce((a, l) => a + l.qty, 0);
+  const shipBoxes = countBoxes(inEvent);
+  const generalBoxes = countBoxes((l) => !inEvent(l) && !(settings.freeShipSkip || []).includes(catOf(l)));
+  const shipping = calcShipping(deliveryLines, deliverySubtotal, settings, ev?.freeShipQty ? { name: ev.name, qty: ev.freeShipQty, boxes: shipBoxes } : null, generalBoxes);
   const event = ev && lines.some((l) => l.listPrice) ? { id: ev.id, name: ev.name, pct: ev.pct } : undefined;
   return { lines, subtotal, shipping, needsDelivery: deliveryLines.length > 0, total: subtotal + shipping.fee, event };
 }
@@ -2606,6 +2610,7 @@ async function route(event) {
         const keys = ['leadDays', 'maxDays', 'maxOrdersPerDay', 'closedWeekdays', 'blockedDates', 'dateLabel', 'dateNote', 'shipping', 'freeShippingOver', 'freeShipBoxes', 'payments', 'bank', 'transferDays', 'canele', 'notice', 'shopNotes', 'terms', 'testMode', 'pauseOrders', 'cookie'];
         const next = { ...settings, ...pick(b, keys), pk: 'SETTINGS', sk: 'main' };
         if ('homeSlides' in b) next.homeSlides = validateHomeSlides(b.homeSlides, settings.events);
+        if (Array.isArray(b.freeShipSkip)) next.freeShipSkip = [...new Set(b.freeShipSkip.map((x) => str(x, 20)).filter(Boolean))].slice(0, 40);
         if ('freeShipBoxes' in b) next.freeShipBoxes = Math.min(99, Math.max(0, int(b.freeShipBoxes)));
         if (b.shippingReminderDays !== undefined) {
           if (!Number.isInteger(b.shippingReminderDays) || b.shippingReminderDays < 0 || b.shippingReminderDays > 365) throw bad('出貨提醒天數請填 0 到 365 的整數');
