@@ -9,6 +9,7 @@
   color: #512117;
   background: linear-gradient(110deg, #eed7c6, #f9eae0 40%, #e6c9b9);
 }
+.meringue-toolbar > .circle-btn { align-self: flex-start; margin-top: 5px; } /* 10px from the top, like every page */
 .meringue-brand {
   flex: 1;
   text-align: center;

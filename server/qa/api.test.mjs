@@ -126,8 +126,11 @@ r = await putSettings({ notice: '' }); ok('saving other settings leaves it alone
 r = await putSettings({ shopNotes: {} }); ok('clearing it goes back to automatic', JSON.stringify(r.json.settings.shopNotes) === '{"over":{},"off":[],"extra":[]}', r.json.settings.shopNotes);
 
 section('pricing, continued');
-r = await order({ note: 'x'.repeat(900), contact: { ...contact, name: '名'.repeat(80) } });
-let g = await call(`/orders/${r.json.orderNo}?t=${r.json.token}`); ok('long note/name are capped', g.json.order.note.length === 500 && g.json.order.contact.name.length === 40, [g.json.order.note.length, g.json.order.contact.name.length]);
+r = await order({ note: '長'.repeat(1200), contact: { ...contact, name: '名'.repeat(80) } });
+let g = await call(`/orders/${r.json.orderNo}?t=${r.json.token}`); ok('a long note is kept whole (no 500 cap); name still capped', g.json.order.note.length === 1200 && g.json.order.contact.name.length === 40, [g.json.order.note.length, g.json.order.contact.name.length]);
+r = await order({ note: 'x'.repeat(9000), contact });
+ok('a huge note still fits one LINE message (summary < 5000, says full text is in admin)', Array.from(r.json.summary || '').length < 5000 && /全文請看後台訂單/.test(r.json.summary || ''), (r.json.summary || '').length);
+g = await call(`/orders/${r.json.orderNo}?t=${r.json.token}`); ok('only an absurd note is cut, at 5000', g.json.order.note.length === 5000, g.json.order.note.length);
 
 section('order privacy');
 g = await call(`/orders/${O1.orderNo}`); ok('no token → 403', g.status === 403, g.status);

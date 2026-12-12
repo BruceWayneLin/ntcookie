@@ -16,8 +16,8 @@ html:has(.checkout) {
 }
 
 .checkout .topbar {
-  min-height: 58px;
-  padding: calc(5px + env(safe-area-inset-top, 0px)) var(--checkout-gutter) 5px;
+  min-height: 64px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) var(--checkout-gutter) 10px; /* round buttons 10px from the top, like every page */
   background: #faf4edf5;
   border-bottom-color: var(--checkout-rule);
 }

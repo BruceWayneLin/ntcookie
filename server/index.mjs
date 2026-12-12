@@ -38,7 +38,10 @@ const weekday = (ymd) => new Date(ymd + 'T00:00:00Z').getUTCDay();
 const rand = (n = 16) => crypto.randomBytes(n).toString('base64url');
 const randAlnum = (n) => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; const b = crypto.randomBytes(n); for (let i = 0; i < n; i++) s += a[b[i] % a.length]; return s; };
 const int = (v, d = 0) => (Number.isFinite(+v) ? Math.round(+v) : d);
-const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
+const str = (v, max = 200) => { const s = String(v ?? '').trim(); return s.length <= max ? s : Array.from(s).slice(0, max).join(''); }; // never splits an emoji
+// 客人的備註不限字數（12-13 店主）；LINE 一則訊息最多 5000 字，通知裡太長就截斷，全文在後台訂單裡。
+const NOTE_MAX = 5000;
+const lineNote = (s, max = 1000) => (Array.from(s).length > max ? Array.from(s).slice(0, max).join('') + '…（備註太長，全文請看後台訂單）' : s);
 
 function parseBody(event) {
   if (!event.body) return {};
@@ -1176,7 +1179,7 @@ function orderSummaryText(o, { title = '🧾 新訂單' } = {}) {
   block('🧁 其他', lines.filter((l) => l.line), (l) => [item(l) + ` ${l.unit || ''}`.trimEnd()]);
   if (out[out.length - 1] !== SEP) out.push(SEP);
   out.push(`商品　${$(o.subtotal)}`, `運費　${$(o.shipping?.fee)}`, `合計　${$(o.total)}`);
-  if (o.note) out.push('', `📝 備註：${o.note}`);
+  if (o.note) out.push('', `📝 備註：${lineNote(o.note)}`);
   return out.join('\n');
 }
 // 卡片上的字全部大一級（12-02 店主：字太小）。沒寫大小的字原本是 sm
@@ -1325,7 +1328,7 @@ function orderFlex(o, { title = '新訂單' } = {}) {
       sep, { type: 'box', layout: 'horizontal', margin: 'lg', contents: [T('品項', { flex: 6, size: 'xs', color: GRAY }), T('數量', { flex: 2, size: 'xs', color: GRAY, align: 'end' }), T('小計', { flex: 4, size: 'xs', color: GRAY, align: 'end' })] },
       ...items.map(({ isItem, ...x }) => x),
       sep, total('商品', $(o.subtotal)), total('運費', $(o.shipping?.fee)), total('合計', $(o.total), true),
-      ...(o.note ? [sep, { type: 'box', layout: 'vertical', margin: 'lg', backgroundColor: '#fbf3ee', cornerRadius: '8px', paddingAll: '10px', contents: [T('📝 備註', { size: 'xs', color: GRAY }), T(o.note, { margin: 'xs' })] }] : []),
+      ...(o.note ? [sep, { type: 'box', layout: 'vertical', margin: 'lg', backgroundColor: '#fbf3ee', cornerRadius: '8px', paddingAll: '10px', contents: [T('📝 備註', { size: 'xs', color: GRAY }), T(lineNote(o.note, 400), { margin: 'xs' })] }] : []),
     ] },
     footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [{ type: 'button', style: 'primary', color: BROWN, height: 'sm', action: { type: 'uri', label: '打開後台看這筆', uri: adminLink(o.orderNo) } },
       copyBtn(((b) => `${copyText(o).slice(0, 1000 - b.length - 1)}\n${b}`)(shipBlock(o)), '📋 複製訂單文字')] }, // 精簡版＋收件資料；太長就剪前面，收件資料一定完整
@@ -1355,7 +1358,7 @@ async function createOrder(event) {
     pk: 'ORDER', sk: orderNo, orderNo, token: rand(18), createdAt: now, status: 'pending',
     ...(b.termsAgreed === true ? { termsAgreedAt: now } : {}),
     lines: priced.lines, subtotal: priced.subtotal, shipping: priced.shipping, total: priced.total, event: priced.event,
-    date, note: str(b.note, 500), contact,
+    date, note: str(b.note, NOTE_MAX), contact,
     payment: { method, status: 'unpaid', deadline: method === 'transfer' ? addDays(twDate(), int(settings.transferDays, 2)) : undefined },
     byShop: isAdminOf(settings, viewer) ? true : undefined, // 店家自己下的單（測試用），後台可以刪
     user: user ? { sub: user.sub, name: user.name, picture: user.picture } : undefined,

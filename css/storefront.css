@@ -37,6 +37,8 @@ html:has(.storefront) { background: #faf4ed; }
 }
 
 .store-back { justify-self: start; }
+/* Round buttons sit 10px from the top on every page, whatever the logo's height. */
+.store-header > .circle-btn, .store-header > .store-actions { align-self: start; margin-top: 10px; }
 .storefront .nt-back { margin: 18px auto 6px; text-decoration: none; }
 
 .store-brand { margin: 0; padding: 14px 0 10px; min-width: 0; line-height: 0; text-align: center; }
