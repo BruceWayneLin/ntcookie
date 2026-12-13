@@ -62,5 +62,5 @@ test('cookie + meringue box: higher of both tiers, floor mixMin', async (t) => {
   const app = read('js/app.js'); const admin = read('admin.html');
   assert.match(app, /cs\.mixMin \?\? 170/); assert.doesNotMatch(app, /Math\.max\(fee, \.\.\.tiers\.map/);
   assert.match(app, /S\.cookie\.shipping\.mixMin \?\? 170/);
-  assert.match(admin, /id="s-cmix"/); assert.match(admin, /mixMin: \+\$\('#s-cmix'\)\.value/);
+  assert.match(admin, /id="s-cmix"/); assert.match(admin, /mixMin: \(\(v\) => .*\$\('#s-cmix'\)/);
 });

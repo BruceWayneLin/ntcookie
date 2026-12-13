@@ -285,12 +285,14 @@ section('造型餅乾（系列・單片・最少片數・運費級距・填字�
   ok('optional text, when given, is kept', r.status === 200 && r.json?.lines?.find((l) => l.productId === 'cookie-anpanman-stroller')?.text === 'MY HOME 520', r.json?.lines);
   await bad('a cup with a painted name (茶杯酷洛米) needs the name', { items: [CK('anpanman', 5), { type: 'product', productId: 'cookie-sanrio-kuromi-teacup', qty: 1 }] }, /無法訂購|請填寫名字/);
   r = await order2({ items: [CK('anpanman', 6), { type: 'product', productId: 'meringue-butter', qty: 1 }] }, ALICE);
-  ok('cookies + meringue ship in one (large) box: always the top cookie tier, 170', r.status === 200 && r.json?.shipping?.parts.length === 1 && r.json?.shipping?.fee === 170 && /含馬林糖/.test(r.json?.shipping?.label), r.json?.shipping);
+  ok('cookies + meringue ship in one box: 6 pieces + 1 jar → the 170 floor (higher of both tiers, never below mixMin)', r.status === 200 && r.json?.shipping?.parts.length === 1 && r.json?.shipping?.fee === 170 && /含馬林糖/.test(r.json?.shipping?.label), r.json?.shipping);
   r = await order2({ items: [CK('anpanman', 6), { type: 'product', productId: 'canele-original', qty: 1 }] }, ALICE);
   ok('cookies + canelé: frozen and cookie parcels charged separately', r.status === 200 && r.json?.shipping?.fee === 175 + 130 && r.json?.shipping?.parts.map((x) => x.kind).join() === 'frozen,cookie', r.json?.shipping);
   r = await putSettings({ cookie: { minPieces: 1, shipping: { label: 'X', tiers: [{ upTo: 9, fee: 120 }, { upTo: 999, fee: 180 }] }, series: SER.map((x) => ({ ...x, active: true })) } });
   r = await order2({ items: [CK('rattle', 1)] }, ALICE); ok('owner changes minimum to 1 and tiers → applied', r.status === 200 && r.json?.shipping?.fee === 120, r.json?.shipping);
   r = await order2({ items: [CK('rattle', 10)] }, ALICE); ok('10 pieces → new top tier $180', r.status === 200 && r.json?.shipping?.fee === 180, r.json?.shipping);
+  r = await putSettings({ cookie: { minPieces: 1, shipping: { label: 'X', tiers: [{ upTo: 9, fee: 120 }, { upTo: 999, fee: 180 }], mixMin: 300 }, series: SER.map((x) => ({ ...x, active: true })) } });
+  r = await order2({ items: [CK('rattle', 1), { type: 'product', productId: 'meringue-butter', qty: 1 }] }, ALICE); ok('owner sets the mixed-box minimum to 300 → applied', r.status === 200 && r.json?.shipping?.fee === 300, r.json?.shipping);
   r = await putSettings({ cookie: { ...COOKIE, shipping: { label: 'X', tiers: [] } } }); ok('cookie shipping needs at least one tier', r.status === 400, r.status);
   r = await putSettings({ cookie: { ...COOKIE, series: [...SER, { ...SER[0] }] } }); ok('duplicate series id refused', r.status === 400, r.status);
   r = await putSettings({ cookie: { ...COOKIE, series: [...SER, { id: 'x2', name: '' }] } }); ok('series without a name refused', r.status === 400, r.status);

@@ -1851,7 +1851,7 @@
         payments: { linepay: $('#s-p-lp').checked, ecpay: $('#s-p-ec').checked, transfer: $('#s-p-tr').checked },
         bank: { name: $('#s-bname').value.trim(), code: $('#s-bcode').value.trim(), account: $('#s-bacc').value.trim(), holder: $('#s-bholder').value.trim() },
         transferDays: +$('#s-tdays').value,
-        cookie: { ...s.cookie, series: undefined, groups: undefined, minPieces: +$('#s-cmin').value, shipping: { label: $('#s-clabel').value.trim(), mixMin: +$('#s-cmix').value, tiers: [...app.querySelectorAll('#s-ctiers [data-i]')].map((r) => ({ upTo: +r.querySelector('.tu').value, fee: +r.querySelector('.tf').value })) } },
+        cookie: { ...s.cookie, series: undefined, groups: undefined, minPieces: +$('#s-cmin').value, shipping: { label: $('#s-clabel').value.trim(), mixMin: ((v) => /^\d+$/.test(v) ? +v : 170)($('#s-cmix').value.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248)).trim()), tiers: [...app.querySelectorAll('#s-ctiers [data-i]')].map((r) => ({ upTo: +r.querySelector('.tu').value, fee: +r.querySelector('.tf').value })) } },
         canele: { ...c, assortedPrice: +$('#s-aprice').value, singleMinBoxes: +$('#s-smin').value, modes: c.modes.map((m, i) => ({ ...m, minBoxes: +app.querySelector(`.s-mode[data-i="${i}"]`).value })) },
         notice: $('#s-notice').value.trim(),
         shopNotes: (() => {

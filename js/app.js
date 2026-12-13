@@ -631,7 +631,7 @@
       ['date', '到貨日', note('date-start', '每一份都是接單後手工製作，最早可選') + ' ' + NTC.fmtDate(NTC.dateRules(S).min) + ' ' + note('arrival', '到貨。') + caption('delivery.date-note', S.dateNote || '')],
       ['cookie', '造型餅乾', S.cookie.minPieces + ' ' + note('cookie-min', '片起訂，可跨系列搭配。') + caption('cookies.ship-label', S.cookie.shipping.label) + '：' + tiers(S.cookie.shipping.tiers, '片', S.cookie.minPieces) + '。'],
       ['canele', '可麗露', note('box-size', '每盒 6 顆。') + caption('canele.frozen-label', S.shipping.frozen.label) + '：' + tiers(S.shipping.frozen.tiers, '盒') + note('frozen-limit', '；一件最多') + ' ' + S.shipping.frozen.maxPerParcel + ' ' + note('separate', '盒，會與常溫商品分開寄。')],
-      ['meringue', '馬林糖一口酥', caption('delivery.ambient', S.shipping.ambient.label) + '：' + tiers(amb, '罐') + note('combined', '。和造型餅乾一起訂會裝同一箱，運費') + ' ' + m(S.cookie.shipping.mixMin ?? 170) + ' 起（餅乾、馬林糖的級距取較高的）。'],
+      ['meringue', '馬林糖一口酥', caption('delivery.ambient', S.shipping.ambient.label) + '：' + tiers(amb, '罐') + note('combined', '。和造型餅乾一起訂會裝同一箱，運費') + ' ' + m(Math.max(S.cookie.shipping.mixMin ?? 170, Math.min(...S.cookie.shipping.tiers.map(t => t.fee)), Math.min(...amb.map(t => t.fee)))) + ' 起（餅乾、馬林糖的級距取較高的）。'],
       ...(boxNote ? [['frozen-shipping', '可麗露冷凍免運優惠', boxNote]] : []),
       ['pay', '付款', pay.length ? pay.join('、') + note('pay-production', '。確認收到款項後開始製作。') : note('pay-line', '下單後會用 LINE 跟您確認付款方式。')],
       ['custom', '客製造型', note('custom', '系列裡沒有的圖案，請到「聊聊客製需求」留言並附參考照片，我們報價後再製作。')],
