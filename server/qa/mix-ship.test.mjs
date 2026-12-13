@@ -62,5 +62,10 @@ test('cookie + meringue box: higher of both tiers, floor mixMin', async (t) => {
   const app = read('js/app.js'); const admin = read('admin.html');
   assert.match(app, /cs\.mixMin \?\? 170/); assert.doesNotMatch(app, /Math\.max\(fee, \.\.\.tiers\.map/);
   assert.match(app, /S\.cookie\.shipping\.mixMin \?\? 170/);
-  assert.match(admin, /id="s-cmix"/); assert.match(admin, /mixMin: \(\(v\) => .*\$\('#s-cmix'\)/);
+  assert.match(admin, /id="s-cmix"/);
+  // 後台「運費」: one section, order 造型餅乾 → 可麗露 → 馬林糖, each with an editable customer-facing name (owner 12-13)
+  const sec = admin.slice(admin.indexOf('<h2>運費</h2>'), admin.indexOf('<h2>可麗露滿盒免運</h2>'));
+  const at = ['id="s-clabel"', 'id="s-ctiers"', 'id="s-cmix"', 'id="s-flabel"', 'id="s-tiers"', 'id="s-alabel"', 'id="s-atiers"'].map((x) => sec.indexOf(x));
+  assert.ok(at.every((x, i) => x > 0 && (i === 0 || x > at[i - 1])), 'shipping order: cookie, canelé, meringue ' + at);
+  assert.match(admin, /frozen: \{ label: \$\('#s-flabel'\)/); assert.match(admin, /ambient: \{ label: \$\('#s-alabel'\)/); assert.match(admin, /mixMin: \(\(v\) => .*\$\('#s-cmix'\)/);
 });
