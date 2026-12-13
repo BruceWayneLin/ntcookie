@@ -137,7 +137,7 @@ const DEFAULT_SETTINGS = {
   // 造型餅乾：依系列單片選購；最少片數、運費級距、系列都由店家在後台設定
   cookie: {
     minPieces: 6,
-    shipping: { label: '黑貓宅配（造型餅乾）', tiers: [{ upTo: 8, fee: 130 }, { upTo: 999, fee: 170 }] },
+    shipping: { label: '黑貓宅配（造型餅乾）', tiers: [{ upTo: 8, fee: 130 }, { upTo: 999, fee: 170 }], mixMin: 170 }, // mixMin：餅乾＋馬林糖同一箱的最低運費
     // 分類（店主自己新增／改名／排序）。character、birthday 是首頁那兩張大卡片連過去的分類
     groups: [{ id: 'character', name: '卡通・收涎' }, { id: 'birthday', name: '慶生・抓週' }],
     series: [], // { id, name, desc, lines: [說明], photo（封面）, photos: [照片], groups: [分類 id], sort }
@@ -725,8 +725,9 @@ function calcShipping(lines, subtotal, settings, eventFree = null, allBoxes = 0)
     const cs = settings.cookie?.shipping || DEFAULT_SETTINGS.cookie.shipping;
     const tiers = [...(cs.tiers || [])].map((t) => ({ upTo: int(t.upTo), fee: int(t.fee) })).filter((t) => t.upTo > 0).sort((a, b) => a.upTo - b.upTo);
     const fee = (tiers.find((t) => pieces <= t.upTo) || tiers[tiers.length - 1] || { fee: 0 }).fee;
-    // 餅乾＋馬林糖裝同一箱：一定是大尺寸，運費＝餅乾運費的最高一級（店主：「跟餅乾一起訂，那一定是 170」）
-    parts.push(jars ? { kind: 'cookie', label: `${cs.label}（含${lines.some((l) => l.temp === 'ambient' && l.line) ? '常溫商品' : '馬林糖'}）`, units: pieces, parcels: 1, fee: Math.max(fee, ...tiers.map((t) => t.fee)) } : { kind: 'cookie', label: cs.label, units: pieces, parcels: 1, fee });
+    // 餅乾＋馬林糖裝同一箱：取餅乾級距、馬林糖級距較高的，但不低於「同箱最低運費」（店主：「跟餅乾一起訂，那一定是 170」；12-13 級距拉到 250，混裝不再一律最高級）
+    const mix = () => Math.max(fee, tierFee(ambientTiers(settings), jars), int(cs.mixMin ?? DEFAULT_SETTINGS.cookie.shipping.mixMin));
+    parts.push(jars ? { kind: 'cookie', label: `${cs.label}（含${lines.some((l) => l.temp === 'ambient' && l.line) ? '常溫商品' : '馬林糖'}）`, units: pieces, parcels: 1, fee: mix() } : { kind: 'cookie', label: cs.label, units: pieces, parcels: 1, fee });
   } else if (jars) parts.push({ kind: 'ambient', label: sh.ambient.label, units: jars, parcels: 1, fee: tierFee(ambientTiers(settings), jars) });
   const freeOver = int(settings.freeShippingOver);
   if (freeOver > 0 && subtotal >= freeOver) parts.forEach((p) => { p.fee = 0; });
@@ -2667,7 +2668,7 @@ async function route(event) {
             const binned = new Set(trashOf(settings).map((x) => x.id)); series = series.filter((x) => !binned.has(x.id)); // 也不會把剛刪掉（在回收區）的又加回來
           }
           for (const x of series) { if (!x.id || !x.name) throw bad('每個系列都要有名稱'); if (ids.has(x.id)) throw bad('系列代號重複'); ids.add(x.id); }
-          next.cookie = { minPieces: Math.min(200, Math.max(1, int(c.minPieces ?? settings.cookie.minPieces, 1))), shipping: { label: str(cs.label, 30) || DEFAULT_SETTINGS.cookie.shipping.label, tiers }, groups, series, trash: trashOf(settings) };
+          next.cookie = { minPieces: Math.min(200, Math.max(1, int(c.minPieces ?? settings.cookie.minPieces, 1))), shipping: { label: str(cs.label, 30) || DEFAULT_SETTINGS.cookie.shipping.label, tiers, mixMin: Math.max(0, int(cs.mixMin ?? settings.cookie.shipping.mixMin ?? DEFAULT_SETTINGS.cookie.shipping.mixMin)) }, groups, series, trash: trashOf(settings) };
         }
         let token;
         if (b.newAdminPass !== undefined && env.ALLOW_PASSCODE !== '1') throw bad('後台只能用 LINE 帳號登入，沒有店家密碼');

@@ -381,8 +381,10 @@
     if (pieces && s.cookie) { // 造型餅乾：依片數級距；馬林糖跟餅乾同一箱（運費取較高的）
       const cs = s.cookie.shipping; const tiers = [...(cs.tiers || [])].sort((a, b) => a.upTo - b.upTo);
       const fee = (tiers.find((t) => pieces <= t.upTo) || tiers[tiers.length - 1] || { fee: 0 }).fee;
-      // cookies + meringue share one (large) box: the top cookie tier
-      parts.push(jars ? { kind: 'cookie', label: `${cs.label}（含${lines.some((l) => l.temp === 'ambient' && l.line) ? '常溫商品' : '馬林糖'}）`, units: pieces, parcels: 1, fee: Math.max(fee, ...tiers.map((t) => t.fee)) } : { kind: 'cookie', label: cs.label, units: pieces, parcels: 1, fee });
+      // cookies + meringue share one box: the higher of the two tier fees, never below mixMin (同 server calcShipping)
+      const at = [...(sh.ambient.tiers && sh.ambient.tiers.length ? sh.ambient.tiers : [{ upTo: 999, fee: sh.ambient.fee || 0 }])].sort((a, b) => a.upTo - b.upTo);
+      const mix = () => Math.max(fee, (at.find((t) => jars <= t.upTo) || at[at.length - 1]).fee, cs.mixMin ?? 170);
+      parts.push(jars ? { kind: 'cookie', label: `${cs.label}（含${lines.some((l) => l.temp === 'ambient' && l.line) ? '常溫商品' : '馬林糖'}）`, units: pieces, parcels: 1, fee: mix() } : { kind: 'cookie', label: cs.label, units: pieces, parcels: 1, fee });
     } else if (jars) { // meringue alone: by the number of jars
       const at = [...(sh.ambient.tiers && sh.ambient.tiers.length ? sh.ambient.tiers : [{ upTo: 999, fee: sh.ambient.fee || 0 }])].sort((a, b) => a.upTo - b.upTo);
       parts.push({ kind: 'ambient', label: sh.ambient.label, units: jars, parcels: 1, fee: (at.find((t) => jars <= t.upTo) || at[at.length - 1]).fee });
@@ -629,7 +631,7 @@
       ['date', '到貨日', note('date-start', '每一份都是接單後手工製作，最早可選') + ' ' + NTC.fmtDate(NTC.dateRules(S).min) + ' ' + note('arrival', '到貨。') + caption('delivery.date-note', S.dateNote || '')],
       ['cookie', '造型餅乾', S.cookie.minPieces + ' ' + note('cookie-min', '片起訂，可跨系列搭配。') + caption('cookies.ship-label', S.cookie.shipping.label) + '：' + tiers(S.cookie.shipping.tiers, '片', S.cookie.minPieces) + '。'],
       ['canele', '可麗露', note('box-size', '每盒 6 顆。') + caption('canele.frozen-label', S.shipping.frozen.label) + '：' + tiers(S.shipping.frozen.tiers, '盒') + note('frozen-limit', '；一件最多') + ' ' + S.shipping.frozen.maxPerParcel + ' ' + note('separate', '盒，會與常溫商品分開寄。')],
-      ['meringue', '馬林糖一口酥', caption('delivery.ambient', S.shipping.ambient.label) + '：' + tiers(amb, '罐') + note('combined', '。和造型餅乾一起訂會裝同一箱，運費') + ' ' + m(Math.max(...S.cookie.shipping.tiers.map(t => t.fee))) + '。'],
+      ['meringue', '馬林糖一口酥', caption('delivery.ambient', S.shipping.ambient.label) + '：' + tiers(amb, '罐') + note('combined', '。和造型餅乾一起訂會裝同一箱，運費') + ' ' + m(S.cookie.shipping.mixMin ?? 170) + ' 起（餅乾、馬林糖的級距取較高的）。'],
       ...(boxNote ? [['frozen-shipping', '可麗露冷凍免運優惠', boxNote]] : []),
       ['pay', '付款', pay.length ? pay.join('、') + note('pay-production', '。確認收到款項後開始製作。') : note('pay-line', '下單後會用 LINE 跟您確認付款方式。')],
       ['custom', '客製造型', note('custom', '系列裡沒有的圖案，請到「聊聊客製需求」留言並附參考照片，我們報價後再製作。')],
