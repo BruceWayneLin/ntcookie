@@ -105,7 +105,7 @@ test('all payment paths record only a literal true, using server time; legacy ca
   });
   const cases = [
     ...methods.map(payment => ({ payment, termsAgreed: true })),
-    { payment: 'transfer', termsAgreed: true, items: [{ ...item, productId: 'topup', qty: 50 }], date: '' },
+    { payment: 'transfer', termsAgreed: true, items: [{ ...item, productId: 'topup', qty: 50 }], date: '', topupShip: 'paid' },
     ...methods.map(payment => ({ payment })), // cached pages, including card/LINE Pay
     { payment: 'transfer', termsAgreed: false }, { payment: 'transfer', termsAgreed: 'true' },
     { payment: 'transfer', termsAgreed: 1 },

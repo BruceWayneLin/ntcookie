@@ -439,6 +439,7 @@ function publicSettings(s, admin = false, products = null, ev = activeEvent(s)) 
     maxOrdersPerDay: s.maxOrdersPerDay, dateLabel: s.dateLabel, dateNote: s.dateNote || '',
     shipping: { ...s.shipping, ambient: { label: s.shipping.ambient.label, tiers: ambientTiers(s), fee: ambientTiers(s)[0].fee } }, freeShippingOver: s.freeShippingOver, freeShipBoxes: int(s.freeShipBoxes), freeShipSkip: s.freeShipSkip || [], // fee: for pages still cached from before the tiers
     shippingOptions: [], // older cached pages still read this
+    topupShipping: TOPUP_SHIP,
     payments: {
       linepay: !!(open && s.payments?.linepay && linepayReady()),
       ecpay: !!(open && s.payments?.ecpay && ecpayReady()),
@@ -739,7 +740,15 @@ function calcShipping(lines, subtotal, settings, eventFree = null, allBoxes = 0)
   if (boxFree) freeFrozen();
   return { label: parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋'), fee: parts.reduce((a, p) => a + p.fee, 0), parts, eventFree: free, boxFree };
 }
-function priceOrder(reqItems, products, settings, { admin = false } = {}) {
+// 一元專區（補差額）的配送選項：客人在購物車必選一項，運費加在一般運費之上（店主 12-13）。cart.html 從 /catalog 的 topupShipping 讀這份
+const TOPUP_SHIP = [
+  { id: 'paid', label: '補差額 / 已付運費專用', fee: 0 },
+  { id: 'b8', label: '黑貓常溫宅配 (1～8片)', fee: 130 },
+  { id: 'b90', label: '黑貓常溫宅配 (9片以上 / 90cm)', fee: 170 },
+  { id: 'b120', label: '黑貓常溫宅配 (大型箱 / 120cm)', fee: 210 },
+  { id: 'b150', label: '黑貓常溫宅配 (特大型箱 / 150cm)', fee: 250 },
+];
+function priceOrder(reqItems, products, settings, { admin = false, topupShip } = {}) {
   const byId = new Map(products.map((p) => [p.id, p]));
   const usable = (p) => p && !p.soldOut && (p.active || (admin && p.category === 'cookie')); // admins can test-order 未上架 cookies
   if (!Array.isArray(reqItems) || !reqItems.length) throw bad('購物車是空的');
@@ -807,6 +816,14 @@ function priceOrder(reqItems, products, settings, { admin = false } = {}) {
   const shipBoxes = countBoxes(inEvent);
   const generalBoxes = countBoxes((l) => !inEvent(l) && !(settings.freeShipSkip || []).includes(catOf(l)));
   const shipping = calcShipping(deliveryLines, deliverySubtotal, settings, ev?.freeShipQty ? { name: ev.name, qty: ev.freeShipQty, boxes: shipBoxes } : null, generalBoxes);
+  if (lines.some((l) => l.line === 'topup')) { // 疊加，不吃滿額／滿盒免運
+    const opt = TOPUP_SHIP.find((o) => o.id === topupShip);
+    if (!opt) throw bad('請選擇一元專區的配送方式');
+    shipping.parts.push({ kind: 'topup', label: opt.label, units: 1, parcels: 1, fee: opt.fee });
+    shipping.fee += opt.fee;
+    shipping.label = shipping.parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋');
+    shipping.topup = { ...opt };
+  }
   const event = ev && lines.some((l) => l.listPrice) ? { id: ev.id, name: ev.name, pct: ev.pct } : undefined;
   return { lines, subtotal, shipping, needsDelivery: deliveryLines.length > 0, total: subtotal + shipping.fee, event };
 }
@@ -1178,7 +1195,7 @@ function orderSummaryText(o, { title = '🧾 新訂單' } = {}) {
   block('🍬 馬林糖', lines.filter((l) => l.temp !== 'cookie' && l.temp !== 'frozen' && !l.line), (l) => [item(l) + ` ${l.unit || ''}`.trimEnd()]);
   block('🧁 其他', lines.filter((l) => l.line), (l) => [item(l) + ` ${l.unit || ''}`.trimEnd()]);
   if (out[out.length - 1] !== SEP) out.push(SEP);
-  out.push(`商品　${$(o.subtotal)}`, `運費　${$(o.shipping?.fee)}`, `合計　${$(o.total)}`);
+  out.push(`商品　${$(o.subtotal)}`, `運費　${$(o.shipping?.fee)}`, ...(o.shipping?.topup ? [`　含一元專區配送：${o.shipping.topup.label} ${$(o.shipping.topup.fee)}`] : []), `合計　${$(o.total)}`);
   if (o.note) out.push('', `📝 備註：${lineNote(o.note)}`);
   return out.join('\n');
 }
@@ -1327,7 +1344,7 @@ function orderFlex(o, { title = '新訂單' } = {}) {
         row('付款', payText, { color: paid ? '#3f7d4e' : '#b45309' })] },
       sep, { type: 'box', layout: 'horizontal', margin: 'lg', contents: [T('品項', { flex: 6, size: 'xs', color: GRAY }), T('數量', { flex: 2, size: 'xs', color: GRAY, align: 'end' }), T('小計', { flex: 4, size: 'xs', color: GRAY, align: 'end' })] },
       ...items.map(({ isItem, ...x }) => x),
-      sep, total('商品', $(o.subtotal)), total('運費', $(o.shipping?.fee)), total('合計', $(o.total), true),
+      sep, total('商品', $(o.subtotal)), total('運費', $(o.shipping?.fee)), ...(o.shipping?.topup ? [T(`含一元專區配送：${o.shipping.topup.label} ${$(o.shipping.topup.fee)}`, { size: 'xs', color: GRAY, align: 'end', wrap: true })] : []), total('合計', $(o.total), true),
       ...(o.note ? [sep, { type: 'box', layout: 'vertical', margin: 'lg', backgroundColor: '#fbf3ee', cornerRadius: '8px', paddingAll: '10px', contents: [T('📝 備註', { size: 'xs', color: GRAY }), T(lineNote(o.note, 400), { margin: 'xs' })] }] : []),
     ] },
     footer: { type: 'box', layout: 'vertical', paddingAll: '12px', contents: [{ type: 'button', style: 'primary', color: BROWN, height: 'sm', action: { type: 'uri', label: '打開後台看這筆', uri: adminLink(o.orderNo) } },
@@ -1340,13 +1357,13 @@ async function createOrder(event) {
   const viewer = await getUser(event).catch(() => null);
   const user = viewer && !viewer.shopAdmin ? viewer : null; // the LINE member this order belongs to (none for guests / 店家密碼)
   const [settings, products] = await Promise.all([getSettings(), listProducts()]);
-  const priced = priceOrder(b.items, products, settings, { admin: isAdminOf(settings, viewer) });
+  const priced = priceOrder(b.items, products, settings, { admin: isAdminOf(settings, viewer), topupShip: b.topupShip });
   const date = priced.needsDelivery ? b.date : '';
   if (priced.needsDelivery) await checkDate(date, settings);
   const contact = { name: str(b.contact?.name, 40), phone: str(b.contact?.phone, 20), address: str(b.contact?.address, 160) };
   if (!contact.name) throw bad('請填收件人姓名');
   if (!/^[0-9+\-() ]{8,20}$/.test(contact.phone)) throw bad('請填正確的手機號碼');
-  if (priced.needsDelivery && !contact.address) throw bad('請填收件地址');
+  if ((priced.needsDelivery || priced.shipping.topup?.fee) && !contact.address) throw bad('請填收件地址');
   const method = b.payment;
   const pub = publicSettings(settings, isAdminOf(settings, viewer));
   if (pub.pauseOrders) throw bad('目前暫停接單，敬請期待 ♡');

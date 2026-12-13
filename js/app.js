@@ -130,7 +130,7 @@
     + NTC.copyParts('delivery.event-threshold')`（${name}滿 ${qty} 盒）`;
   NTC.orderShippingOfferHtml = (shipping) => {
     const { eventFree, boxFree, parts } = shipping;
-    const rows = (eventFree || boxFree) && parts?.length ? parts : [shipping];
+    const rows = (eventFree || boxFree || shipping.topup) && parts?.length ? parts : [shipping];
     return rows.map((part) => {
       const parcels = part.parcels > 1 ? NTC.copyParts('cart.parcels')`（${part.parcels} 件）` : '';
       const label = NTC.inlineCopy('order.shipping', '運費標籤', '運費') + (part.label ? `（${NTC.esc(part.label)}${parcels}）` : '');
@@ -411,7 +411,7 @@
   };
 
   // price the cart with the live catalog (the server prices it again when the order is placed)
-  NTC.priceCart = (items, cat) => {
+  NTC.priceCart = (items, cat, topupShip) => {
     const s = cat.settings; const lines = [];
     const issue = key => (parts, ...values) => ({
       error: String.raw({ raw: parts }, ...values), errorHtml: NTC.copyParts(key)(parts, ...values),
@@ -469,7 +469,16 @@
     const deliveryLines = lines.filter((l) => l.temp !== 'none');
     const deliverySubtotal = deliveryLines.reduce((a, l) => a + l.subtotal, 0);
     const shipping = NTC.shipping(deliveryLines.filter((l) => l.ok), deliverySubtotal, s);
-    return { lines, subtotal, originalSubtotal: NTC.originalSubtotal(lines), shipping, needsDelivery: deliveryLines.length > 0, total: subtotal + shipping.fee, count: lines.reduce((a, l) => a + l.qty, 0), valid: lines.length > 0 && lines.every((l) => !l.error) };
+    // 一元專區配送選項：必選一項，運費疊加在一般運費上（keep in sync with priceOrder in server/index.mjs）
+    const topupOptions = lines.some((l) => l.line === 'topup') ? (s.topupShipping || []) : [];
+    const topupOpt = topupOptions.find((o) => o.id === topupShip);
+    if (topupOpt) {
+      shipping.parts.push({ kind: 'topup', label: topupOpt.label, units: 1, parcels: 1, fee: topupOpt.fee });
+      shipping.fee += topupOpt.fee;
+      shipping.label = shipping.parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋');
+      shipping.topup = { ...topupOpt };
+    }
+    return { topupOptions, topupShipMissing: topupOptions.length > 0 && !topupOpt, needsAddress: deliveryLines.length > 0 || !!topupOpt?.fee, lines, subtotal, originalSubtotal: NTC.originalSubtotal(lines), shipping, needsDelivery: deliveryLines.length > 0, total: subtotal + shipping.fee, count: lines.reduce((a, l) => a + l.qty, 0), valid: lines.length > 0 && lines.every((l) => !l.error) };
   };
 
   const CART_SVG = '<svg viewBox="0 0 24 24"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2L21 8H6.2"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg>';
