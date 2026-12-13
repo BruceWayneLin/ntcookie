@@ -482,7 +482,7 @@
         <span class="order-item"><span class="order-thumb">${o.lines[0]?.photo ? `<img alt="" loading="lazy" src="${esc(asset(o.lines[0].photo))}">` : '<svg class="ui-icon" aria-hidden="true"><use href="#ui-products"/></svg>'}</span>
           <span class="order-who"><small>${esc(o.orderNo)}</small><b>${esc(o.contact.name)}</b>
             <span>${esc(o.lines.map((l) => l.line === 'topup' ? `補差額 ${money(l.subtotal)}` : `${l.name} × ${l.qty}`).join('、'))}</span></span></span>
-        <span class="order-delivery"><span>${o.date ? NTC.fmtDate(o.date) : '無需配送'}</span><small>${esc(PAY[o.payment.method] || '')}
+        <span class="order-delivery"><span>${o.date ? NTC.fmtDate(o.date) : o.shipping?.topup?.fee ? '宅配・日期另行確認' : '無需配送'}</span><small>${esc(PAY[o.payment.method] || '')}
           ・${paymentLabel(o.payment)}</small></span>
         <span class="order-state">${orderPill(o)}</span>
         <span class="amt">${money(o.total)}</span>
@@ -512,6 +512,7 @@
   function openOrder(o) {
     const p = o.payment;
     const isTopupOnly = o.lines.length > 0 && o.lines.every((l) => l.temp === 'none');
+    const noDay = o.shipping?.topup?.fee ? '宅配・日期另行確認' : '無需配送'; // 一元專區選了付費宅配
     const receipts = { accepted: 'LINE 已受理', unlinked: '未連結 LINE', unconfirmed: 'LINE 待確認' };
     const { el, close } = NTC.sheet(`
       <h2>${esc(o.orderNo)} ${orderPill(o)}</h2>
@@ -524,8 +525,8 @@
         ${o.lines.map((l, i) => `<div class="row oline" style="padding:6px 0;align-items:flex-start">${l.photo ? `<button type="button" class="o-th" data-big="${i}" aria-label="放大看 ${esc(l.name)}"><img src="${esc(asset(l.photo))}" alt="" loading="lazy"></button>` : ''}<div style="flex:1;min-width:0"><b>${esc(l.name)}</b>${l.line === 'topup' ? '' : ` × ${l.qty}`}${l.detail ? `<div class="note">${esc(l.detail)}</div>` : ''}</div><b>${NTC.priceHtml(l.subtotal, l.listPrice == null ? null : l.listPrice * l.qty)}</b>${(l.photos || []).length ? `<div class="o-ths">${l.photos.map((u) => `<img src="${esc(asset(u))}" alt="" loading="lazy">`).join('')}</div>` : ''}</div>`).join('')}
         <div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px">${NTC.orderShippingOfferHtml(o.shipping)}</div>
         ${NTC.orderOffer(o)}<div class="row"><b>合計</b><span class="sp"></span><b style="color:var(--ink);font-size:18px">${money(o.total)}</b></div></div>
-      <dl class="kv order-kv" style="margin-bottom:12px"><dt>配送日期</dt><dd>${isTopupOnly ? '無需配送' : `${NTC.fmtDate(o.date)} <input type="date" id="o-date" value="${esc(o.date)}" style="margin-left:6px;border:1px solid #e6d2c6;border-radius:8px;padding:2px 4px">`}</dd>
-        <dt>${isTopupOnly ? '姓名' : '收件人'}</dt><dd>${esc(o.contact.name)}</dd><dt>手機</dt><dd><a href="tel:${esc(o.contact.phone)}">${esc(o.contact.phone)}</a></dd>${o.contact.address ? `<dt>地址</dt><dd>${esc(o.contact.address)}</dd>` : ''}
+      <dl class="kv order-kv" style="margin-bottom:12px"><dt>配送日期</dt><dd>${isTopupOnly ? noDay : `${NTC.fmtDate(o.date)} <input type="date" id="o-date" value="${esc(o.date)}" style="margin-left:6px;border:1px solid #e6d2c6;border-radius:8px;padding:2px 4px">`}</dd>
+        <dt>${isTopupOnly && !o.shipping?.topup?.fee ? '姓名' : '收件人'}</dt><dd>${esc(o.contact.name)}</dd><dt>手機</dt><dd><a href="tel:${esc(o.contact.phone)}">${esc(o.contact.phone)}</a></dd>${o.contact.address ? `<dt>地址</dt><dd>${esc(o.contact.address)}</dd>` : ''}
         <dt>客人備註</dt><dd style="white-space:pre-wrap;font-weight:500">${o.note ? esc(o.note) : '<span class="muted">（無）</span>'}</dd>
         <dt>付款</dt><dd>${esc(PAY[p.method] || '')}・${paymentLabel(p, true)}
           ${p.last5 ? `<br>客人回報末五碼 <b>${esc(p.last5)}</b>` : ''}${p.info ? `<br>${p.info.kind === 'atm' ? `ATM ${esc(p.info.bankCode)}-${esc(p.info.account)}` : `超商代碼 ${esc(p.info.code)}`}` : ''}
@@ -631,8 +632,8 @@
       block('馬林糖', lines.filter((l) => l.temp !== 'cookie' && l.temp !== 'frozen' && !l.line), (l) => [item(l) + (l.unit ? ' ' + l.unit : '')]);
       block('其他', lines.filter((l) => l.line), (l) => [l.line === 'topup' ? `・${l.name}　${money(l.subtotal)}` : item(l) + (l.unit ? ' ' + l.unit : '')]);
       const delivery = o.date ? `${o.date.slice(0, 4)}年${NTC.fmtDate(o.date)}` : '未定';
-      note.push('', isTopupOnly ? '無需配送' : `配送日期　${delivery}`,
-        `${isTopupOnly ? '姓名' : '收件人'}　${o.contact.name}`, `手機　${o.contact.phone}`);
+      note.push('', isTopupOnly ? noDay : `配送日期　${delivery}`,
+        `${isTopupOnly && !o.shipping?.topup?.fee ? '姓名' : '收件人'}　${o.contact.name}`, `手機　${o.contact.phone}`);
       if (o.contact.address) note.push(`地址　${o.contact.address}`);
       const text = note.join('\n');
       if (await NTC.copyText(text)) return NTC.toast('已複製訂單，可以貼到筆記');

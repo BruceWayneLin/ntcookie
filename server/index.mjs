@@ -818,7 +818,7 @@ function priceOrder(reqItems, products, settings, { admin = false, topupShip } =
   const shipping = calcShipping(deliveryLines, deliverySubtotal, settings, ev?.freeShipQty ? { name: ev.name, qty: ev.freeShipQty, boxes: shipBoxes } : null, generalBoxes);
   if (lines.some((l) => l.line === 'topup')) { // 疊加，不吃滿額／滿盒免運
     const opt = TOPUP_SHIP.find((o) => o.id === topupShip);
-    if (!opt) throw bad('請選擇一元專區的配送方式');
+    if (!opt) throw bad('請選擇一元專區的配送方式（看不到選項的話，請重新整理頁面）');
     shipping.parts.push({ kind: 'topup', label: opt.label, units: 1, parcels: 1, fee: opt.fee });
     shipping.fee += opt.fee;
     shipping.label = shipping.parts.map((p) => p.label + (p.parcels > 1 ? `（${p.parcels} 件）` : '')).join('＋');
@@ -885,7 +885,8 @@ function checkPayment(method, total, pub) {
   if (method === 'ecpay' && total < 30) throw bad('信用卡付款至少需 NT$30，請改用銀行轉帳。');
 }
 const isTopupOnly = (o) => !!o.lines?.length && o.lines.every((l) => l.temp === 'none');
-const orderDay = (o) => isTopupOnly(o) ? '無需配送' : dayOrNone(o.date);
+const noDay = (o) => o.shipping?.topup?.fee ? '宅配・日期另行確認' : '無需配送'; // 一元專區選了付費宅配：要寄，但沒有預約日
+const orderDay = (o) => isTopupOnly(o) ? noDay(o) : dayOrNone(o.date);
 const orderRecipient = (o, status) => o.user?.sub || o.statusLineId || (status === 'shipped' ? o.shippingLineId : undefined);
 const shippingRecipient = (o) => orderRecipient(o, 'shipped');
 // Keep shipping-only opt-ins valid when adding permission for all order updates.
@@ -1302,7 +1303,7 @@ function copyText(o) {
 }
 // 貼到筆記用的收件資料（12-02 店主自己筆記的寫法：日期、收件人、手機、地址，一項一行）
 const shipBlock = (o) => { const d = /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? new Date(o.date + 'T00:00:00Z') : null;
-  return [d ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日一二三四五六'[d.getUTCDay()]}）` : isTopupOnly(o) ? '無需配送' : '到貨日未定', '收件人', o.contact?.name || '', '手機', o.contact?.phone || '', ...(o.contact?.address ? ['地址', o.contact.address] : [])].join('\n'); };
+  return [d ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${'日一二三四五六'[d.getUTCDay()]}）` : isTopupOnly(o) ? noDay(o) : '到貨日未定', '收件人', o.contact?.name || '', '手機', o.contact?.phone || '', ...(o.contact?.address ? ['地址', o.contact.address] : [])].join('\n'); };
 // 同一張訂單的「格子」版（LINE Flex 卡片）：給店家的通知用。客人自己傳的那則照舊是文字（orderSummaryText）
 function orderFlex(o, { title = '新訂單' } = {}) {
   const $ = (n) => '$' + Number(n || 0).toLocaleString('en-US');

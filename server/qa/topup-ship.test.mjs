@@ -60,6 +60,7 @@ test('topup shipping: required choice, stacked fee, never waived, server-priced'
     assert.deepEqual(o.shipping.parts.map((p) => p.kind), ['topup']);
     assert.ok(r.summary.includes(label), 'LINE summary names the option');
     assert.equal(o.date, '', 'no delivery slot for a topup-only order');
+    assert.ok(r.summary.includes(fee ? '宅配・日期另行確認' : '無需配送'), 'a paid parcel is not shown as no-delivery');
   }
   const noAddr = { ...contact, address: '' };
   assert.match((await order({ topupShip: 'b8', contact: noAddr })).error, /地址/, 'a paid parcel needs an address');
@@ -91,4 +92,8 @@ test('cart, order and admin pages show and send the topup option', () => {
   assert.match(app, /NTC\.priceCart = \(items, cat, topupShip\)/);
   assert.match(app, /eventFree \|\| boxFree \|\| shipping\.topup/, 'order + admin list each shipping part');
   assert.match(page, /needsDelivery \|\| o\.shipping\?\.topup/);
+  assert.match(cart, /part\.kind !== 'topup'\)\.length > 1/, 'the topup option is not a frozen/ambient split');
+  assert.match(cart, /const agreed = \$\('#terms-agreed'\)\.checked; render\(\); \$\('#terms-agreed'\)\.checked = agreed;/, 'changing the option keeps consent');
+  const admin = read('admin.html');
+  assert.equal((admin.match(/宅配・日期另行確認/g) || []).length, 2, 'admin shows a paid topup parcel as shipping');
 });

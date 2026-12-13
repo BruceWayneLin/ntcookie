@@ -170,7 +170,7 @@
         : (eventBoxes ? '其他' : '') + NTC.copyParts('cart.frozen-box-remaining')`可麗露再 ${boxQty - allBoxes} 盒冷凍免運`);
     }
     const frozen = parts.find((part) => part.kind === 'frozen');
-    const splitShipping = frozen && parts.length > 1;
+    const splitShipping = frozen && parts.filter((part) => part.kind !== 'topup').length > 1; // 一元專區配送另計，不算冷凍／常溫分寄
     const productList = `<section class="checkout-section" id="cart-items">
       <div class="checkout-section-head">
         <h2 id="items-heading" tabindex="-1" aria-describedby="items-error">${S.pauseOrders ? '' : '<span aria-hidden="true" data-edit="cart.step-1" data-edit-label="結帳步驟 1 標記">1</span>'}<nt-copy data-edit="cart.items" data-edit-label="購物車商品標題">選購商品</nt-copy></h2>
@@ -284,7 +284,7 @@
     const checkout = $('#checkout-form');
     checkout.addEventListener('change', (event) => {
       if (event.target.name === 'topup-ship') { // 運費跟著變：重畫購物車
-        keep(); form.topupShip = event.target.value; render();
+        keep(); form.topupShip = event.target.value; const agreed = $('#terms-agreed').checked; render(); $('#terms-agreed').checked = agreed;
         $(`#topup-ship input[value="${CSS.escape(form.topupShip)}"]`)?.focus({ preventScroll: true });
         return;
       }
@@ -372,7 +372,7 @@
     error.hidden = false;
     if (field instanceof HTMLInputElement) field.setAttribute('aria-invalid', 'true');
     if (id === 'arrival') field.open = true;
-    const target = id === 'arrival' ? $('#arrival summary') : id === 'items' ? $('#items-heading') : field || error;
+    const target = id === 'arrival' ? $('#arrival summary') : id === 'topup-ship' ? field.querySelector('input') : id === 'items' ? $('#items-heading') : field || error;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: 'center' });
   }
