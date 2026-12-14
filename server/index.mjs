@@ -880,7 +880,7 @@ const settled = o => ['paid', 'refunded'].includes(o.payment?.status);
 const orderStatusLabel = o => o.status === 'paid' && o.payment?.status === 'refunded' ? '已退款' : STATUS[o.status] || o.status;
 const paymentReceipt = o => o.payment?.status === 'refunded' ? '已全額退款' : o.payment?.refunded ? `已部分退款 $${o.payment.refunded}` : o.payment?.status === 'paid' ? '已付款 ✓' : '';
 const netOrder = o => int(o.total) - int(o.payment?.refunded);
-const PAY_LABEL = { linepay: 'LINE Pay', ecpay: '信用卡', transfer: '銀行轉帳' };
+const PAY_LABEL = { linepay: 'LINE Pay', ecpay: '信用卡／Apple Pay', transfer: '銀行轉帳' };
 function checkPayment(method, total, pub) {
   if (pub.payments[method] !== true) throw bad('這個付款方式目前不能用');
   if (method === 'ecpay' && total < 30) throw bad('信用卡付款至少需 NT$30，請改用銀行轉帳。');
