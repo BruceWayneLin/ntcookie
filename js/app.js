@@ -624,7 +624,7 @@
       }).join('、');
     };
     const amb = S.shipping.ambient.tiers?.length ? S.shipping.ambient.tiers : [{ upTo: 999, fee: S.shipping.ambient.fee || 0 }];
-    const pay = [S.payments.transfer && caption('order.pay-transfer', '銀行轉帳'), S.payments.linepay && caption('order.pay-linepay', 'LINE Pay'), S.payments.ecpay && caption('order.pay-ecpay', '信用卡')].filter(Boolean);
+    const pay = [S.payments.transfer && caption('order.pay-transfer', '銀行轉帳'), S.payments.linepay && caption('order.pay-linepay', 'LINE Pay'), S.payments.ecpay && caption('order.pay-ecpay', '信用卡／Apple Pay')].filter(Boolean);
     const boxNote = NTC.boxShippingNote(S, asHtml);
     const terms = NTC.orderTerms(S.terms);
     const auto = [
