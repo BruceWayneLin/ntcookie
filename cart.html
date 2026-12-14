@@ -83,7 +83,7 @@
   let sending = false;
   const saved = (() => { try { return JSON.parse(localStorage.getItem('ntc-contact') || 'null'); } catch (e) { return null; } })();
   if (saved) form.contact = { ...form.contact, ...saved };
-  const APPLE_PAY_MARK = '<svg class="apple-pay-mark" viewBox="0 0 52 24" role="img" aria-label="Apple Pay"><rect width="52" height="24" rx="5"/><g transform="translate(6 3) scale(.72)"><path d="M15.6 4.2c.7-.9 1.2-2.1 1.1-3.3-1 .1-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.2 1.2.1 2.3-.6 3-1.5zm1.1 1.7c-1.7-.1-3.1.9-3.9.9s-2-.9-3.3-.9C7.8 6 6.2 7 5.4 8.5c-1.8 3.1-.5 7.6 1.2 10.1.8 1.2 1.8 2.6 3.1 2.5 1.2 0 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.6-1-2.6-4 0-2.5 2-3.7 2.1-3.8-1.2-1.7-3-1.9-3.6-1.9z"/></g><text x="22" y="16.6">Pay</text></svg>';
+  const APPLE_PAY_MARK = '<svg class="apple-pay-mark" viewBox="0 0 52 24" aria-hidden="true" focusable="false"><rect width="52" height="24" rx="5"/><g transform="translate(6 3) scale(.72)"><path d="M15.6 4.2c.7-.9 1.2-2.1 1.1-3.3-1 .1-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.2 1.2.1 2.3-.6 3-1.5zm1.1 1.7c-1.7-.1-3.1.9-3.9.9s-2-.9-3.3-.9C7.8 6 6.2 7 5.4 8.5c-1.8 3.1-.5 7.6 1.2 10.1.8 1.2 1.8 2.6 3.1 2.5 1.2 0 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.6-1-2.6-4 0-2.5 2-3.7 2.1-3.8-1.2-1.7-3-1.9-3.6-1.9z"/></g><text x="22" y="16.6">Pay</text></svg>';
   const pays = [
     ['linepay', 'LINE Pay', '用 LINE Pay 付款（可綁信用卡、LINE Points 折抵）'],
     ['ecpay', '信用卡／Apple Pay', '按「確認下單」後前往綠界付款頁，可選信用卡或 Apple Pay'],
