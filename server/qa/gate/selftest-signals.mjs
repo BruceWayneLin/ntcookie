@@ -4,9 +4,10 @@
 // Each case starts `tools/gate.sh --only=smoke` (or tests, or smoke,screens) in a process group of its own, waits for a moment when Chrome is up,
 // sends the signal (to the whole group, as Ctrl-C does, or to the gate alone, as kill does) and then FAILS if the gate
 // did not say FAIL with the usual exit code, took too long, or left any process it started (Chrome, local API, checks)
-// or any Chrome profile folder.
+// or any Chrome profile or Playwright temp folder.
 import { spawn, execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const gate = resolve(import.meta.dirname, '../../../tools/gate.sh');
@@ -29,7 +30,8 @@ const alive = (seen) => { const now = new Map(table().map((p) => [p.pid, p.comma
 
 async function runCase(name) {
   const c = CASES[name]; const seen = new Map(); let text = '';
-  const child = spawn('/bin/sh', [gate, `--only=${c.only || 'smoke'}`], { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const temp = mkdtempSync(join(tmpdir(), 'gate-selftest-')); // a TMPDIR of its own: Playwright puts Chrome's profile and artifacts there, nobody else does
+  const child = spawn('/bin/sh', [gate, `--only=${c.only || 'smoke'}`], { env: { ...process.env, TMPDIR: `${temp}/` }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const s of [child.stdout, child.stderr]) s.setEncoding('utf8').on('data', (d) => (text += d));
   const exited = new Promise((ok) => child.on('exit', (code, signal) => ok({ code, signal })));
   let done = false; exited.then(() => { done = true; });
@@ -69,7 +71,9 @@ async function runCase(name) {
   for (const [pid, command] of left) fails.push(`left running: ${pid} ${command.slice(0, 160)}`);
   const profiles = [...new Set([...seen.values()].flatMap((cmd) => [...cmd.matchAll(/--user-data-dir=(\S+)/g)].map((m) => m[1])))];
   for (const dir of profiles) if (existsSync(dir)) fails.push(`left the Chrome profile ${dir}`);
+  for (const f of readdirSync(temp)) if (/^playwright[-_]/.test(f) && !profiles.includes(join(temp, f))) fails.push(`left the temp folder ${join(temp, f)}`);
   for (const [pid] of left) { try { process.kill(pid, 'SIGKILL'); } catch {} } // tidy up after a failed case
+  rmSync(temp, { recursive: true, force: true });
   console.log(`${fails.length ? '✗' : '✓'} ${name}: ${c.signal} to the ${c.group ? 'group' : 'gate'} when ${{ chrome: 'Chrome starts', checks: 'the browser checks run', tests: 'the tests run', screens: 'the screens are compared' }[c.when]} · ${seen.size} processes, ${profiles.length} profiles seen`);
   for (const f of fails) console.log(`    ${f}`);
   if (fails.length) console.log(`    gate output: ${text.trim().split('\n').slice(-6).join(' | ').slice(0, 600)}`);
