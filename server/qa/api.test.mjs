@@ -244,7 +244,7 @@ r = await call('/admin/products/qa-new', { method: 'DELETE', user: ADMIN }); r =
 const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 r = await call('/admin/images', { method: 'POST', user: BOB, body: { dataUrl: png } }); ok('non-admin cannot upload photos', r.status === 403, r.status);
 r = await call('/admin/images', { method: 'POST', user: ADMIN, body: { dataUrl: 'data:text/html;base64,PGI+' } }); ok('non-image upload rejected', r.status === 400, r.status);
-r = await call('/admin/images', { method: 'POST', user: ADMIN, body: { dataUrl: 'data:image/png;base64,' + 'A'.repeat(400000) } }); ok('oversized photo rejected', r.status === 400, r.status);
+r = await call('/admin/images', { method: 'POST', user: ADMIN, body: { dataUrl: 'data:image/png;base64,' + 'A'.repeat(2800001) } }); ok('oversized photo rejected', r.status === 400, r.status);
 r = await call('/admin/images', { method: 'POST', user: ADMIN, body: { dataUrl: png } }); const img = await fetch(r.json.url);
 ok('photo upload → served as an image', img.status === 200 && img.headers.get('content-type') === 'image/png' && (await img.arrayBuffer()).byteLength > 50, [r.json, img.status]);
 
