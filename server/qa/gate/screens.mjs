@@ -25,27 +25,46 @@ const screens = ({ basket, date, no, token, jar }) => ({
   'admin-settings-open': ['admin.html', openAll, 'admin'], 'admin-no-login': ['admin.html'],
 });
 
-async function take({ browser, site, seen }, name, [path, act, who], device, devKey) {
+export async function take({ browser, site, seen }, name, [path, act, who], device, devKey) {
   const context = await browser.newContext({ ...device, locale: 'zh-TW', timezoneId: 'Asia/Taipei', reducedMotion: 'reduce' });
   try {
     if (typeof who === 'string') await context.addInitScript(([key, user]) => { localStorage.setItem('ntc-devkey', key); localStorage.setItem('ntc-devuser', user); }, [devKey, who === 'admin' ? ADMIN : 'Uqa-alice|Alice']);
     else if (who) await context.addInitScript((kept) => { for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, JSON.stringify(v)); }, who);
-    const page = await context.newPage(); page.setDefaultTimeout(15_000); seen?.watch(page, () => name);
-    await page.goto(site + path); await settle(page);
-    if (act) { await act(page); await settle(page); }
+    const page = await context.newPage(); page.setDefaultTimeout(15_000); seen?.watch(page, () => name); const net = network(page);
+    await page.goto(site + path); await settle(page, net);
+    if (act) { await act(page); await settle(page, net); }
     return PNG.sync.read(await page.screenshot({ fullPage: true, animations: 'disabled', caret: 'hide', timeout: 30_000 }));
   } finally { await context.close(); }
 }
-// Data in, pictures down to the last one at the bottom drawn, nothing moving.
-async function settle(page) {
-  await page.waitForLoadState('networkidle');
+// The page's own requests. Playwright's 'networkidle' comes once per page load: after a click it has already come and waits
+// for nothing, so on a busy Mac an admin tab was taken with its spinner still up (12-29, admin-mkt: 1440×900 against 1440×3995).
+function network(page) {
+  const open = new Set(); let last = Date.now();
+  const end = (q) => { open.delete(q); last = Date.now(); };
+  page.on('request', (q) => { open.add(q); last = Date.now(); }); page.on('requestfinished', end); page.on('requestfailed', end);
+  // nothing open for `ms` in a row; a request still open after `cap` is a page that never finishes loading, and says which
+  return async (ms = 500, cap = 30_000) => {
+    for (const t0 = Date.now(); open.size || Date.now() - last < ms; await new Promise((ok) => setTimeout(ok, 50))) {
+      if (Date.now() - t0 > cap) throw new Error(`still loading after ${cap / 1000} s: ${[...open].map((q) => q.url()).slice(0, 3).join(' ')}`);
+    }
+  };
+}
+// Data in, every picture loaded and drawn, no loading cover, nothing moving.
+async function settle(page, quiet) {
+  await quiet();
   await page.evaluate(async () => {
     const y = scrollY; for (let to = 0; to < document.documentElement.scrollHeight; to += innerHeight) { scrollTo(0, to); await new Promise((ok) => setTimeout(ok, 30)); }
     scrollTo(0, y);
   });
-  await page.waitForLoadState('networkidle');
+  await quiet();
   await page.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.images].filter((i) => i.currentSrc).map((i) => i.decode().catch(() => {}))); });
-  await page.waitForFunction(() => { const now = document.documentElement.scrollHeight + '|' + document.body.innerText.length; const same = window.__gateLast === now; window.__gateLast = now; return same; }, null, { polling: 250 });
+  // The site's loading cover (css/app.css: html::before while .page-opening/.vchk/.liffgo or a spinner in main; .loading-cover from NTC.loading) is gone,
+  // and the page has stopped growing.
+  await page.waitForFunction(() => {
+    const busy = getComputedStyle(document.documentElement, '::before').content !== 'none' || !!document.querySelector('.loading-cover.show');
+    const now = busy ? 'busy' : document.documentElement.scrollHeight + '|' + document.body.innerText.length; const same = !busy && window.__gateLast === now; window.__gateLast = now; return same;
+  }, null, { polling: 250, timeout: 30_000 });
+  await quiet();
 }
 
 function difference(a, b) {

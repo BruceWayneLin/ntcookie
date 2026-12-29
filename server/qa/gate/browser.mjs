@@ -5,8 +5,11 @@ export const CHROME = process.env.GATE_CHROME || '/Applications/Google Chrome.ap
 export const chromeFlags = (apiPort) => [`--host-resolver-rules=MAP * 127.0.0.1:${apiPort}, EXCLUDE localhost, EXCLUDE 127.0.0.1`, '--ignore-certificate-errors'];
 // No signal handling of Playwright's own: on Ctrl-C it would end the gate halfway through its cleanup (run.mjs stops everything, Chrome included).
 // Playwright's exit hook still kills a Chrome that is left and deletes its profile when the gate exits.
+// Pictures are drawn by the CPU, not the GPU: the GPU drew the shop header's scaled-down logo one of two ways depending on what else the page
+// held (alone: one drawing; with 40 photos below it: another), so the same header could differ by 64 pixels between before and after
+// (12-30, shop-phone). The CPU draws it the same way every time; selftest-settle.mjs's logo case holds this.
 export const openChrome = (apiPort) => chromium.launch({ executablePath: CHROME, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
-  args: [...chromeFlags(apiPort), '--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb'] });
+  args: [...chromeFlags(apiPort), '--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb', '--disable-gpu-rasterization'] });
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1';
 export const PHONE = { viewport: { width: 390, height: 844 }, userAgent: IPHONE, isMobile: true, hasTouch: true, locale: 'zh-TW', timezoneId: 'Asia/Taipei' };

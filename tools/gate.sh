@@ -5,7 +5,9 @@
 #   tools/gate.sh --expect=shop-phone,…     these screens are meant to look different (they must, or it fails)
 #   tools/gate.sh --base=<commit>           compare the screens with another version than the release (origin/main)
 #   tools/gate.sh --only=tests,smoke        part of it while working (tests, smoke, screens); not enough for a push
-#   tools/gate.sh --selftest                the gate's own check: stopped by Ctrl-C, kill or a closed terminal, it leaves nothing running (about 2 minutes)
+#   tools/gate.sh --selftest                the gate's own checks: a screen waits until its page is ready, however busy the Mac (slow data after a click,
+#                                           lazy pictures, the loading cover), and the logo is drawn the same however full the page; stopped by Ctrl-C,
+#                                           kill or a closed terminal, it leaves nothing running (about 2½ minutes)
 #
 # What it does, all on this Mac, without the QA stage, AWS or the live site:
 #   tests    every server/qa/*.test.mjs, against server/index.mjs on a local database
@@ -26,5 +28,9 @@ PATH="$(dirname "$node"):$PATH"; export PATH
 if [ ! -d node_modules/dynalite ] || [ ! -d node_modules/playwright-core ] || [ ! -d node_modules/pixelmatch ]; then
   echo "▸ packages (first time)"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error || { echo "FAIL: npm ci"; exit 1; }
 fi
-[ "${1:-}" = --selftest ] && exec node qa/gate/selftest-signals.mjs
+if [ "${1:-}" = --selftest ]; then
+  settle=0; node qa/gate/selftest-settle.mjs || settle=$?
+  [ "$settle" -le 128 ] || exit "$settle" # stopped by Ctrl-C or kill: stop here
+  node qa/gate/selftest-signals.mjs && exit "$settle"; exit 1
+fi
 exec node --import ./qa/gate/offline.mjs qa/gate/run.mjs "$@"
