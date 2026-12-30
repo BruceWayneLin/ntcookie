@@ -34,7 +34,7 @@ aws iam put-role-policy --role-name $ROLE --policy-name ntcookie-mail --policy-d
 
 rm -f /tmp/ntcookie-api.zip && zip -q -j /tmp/ntcookie-api.zip index.mjs ../js/event-offer.js
 if ! aws lambda get-function --region $REGION --function-name $FN >/dev/null 2>&1; then
-  aws lambda create-function --region $REGION --function-name $FN --runtime nodejs22.x --architectures arm64 \
+  aws lambda create-function --region $REGION --function-name $FN --runtime nodejs24.x --architectures arm64 \
     --handler index.handler --role arn:aws:iam::$ACCOUNT:role/$ROLE --zip-file fileb:///tmp/ntcookie-api.zip \
     --memory-size 1024 --timeout 20 --environment "Variables={TABLE=$TABLE}" >/dev/null
   aws lambda wait function-active-v2 --region $REGION --function-name $FN
