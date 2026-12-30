@@ -1,9 +1,9 @@
 // The gate. Start it with tools/gate.sh (right Node version, packages, offline); options are listed there.
 // Everything runs on this Mac and stays on it: the real server/index.mjs on a local database, the real pages in Chrome.
 import { spawn, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { constants as osConstants } from 'node:os';
+import { constants as osConstants, tmpdir } from 'node:os';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand } from '@aws-sdk/lib-dynamodb';
 import { createTable, startDb } from './local-db.mjs';
@@ -22,12 +22,17 @@ if (wrongPart.length) { console.log(`FAIL: --only takes ${PARTS.join(', ')}, not
 const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 1 << 28 });
 
 const TABLE = 'ntcookie-qa'; const DEV_KEY = 'gate'; const started = Date.now();
-const problems = []; const stops = []; let cleaning; let stopped;
+const problems = []; const stops = []; const chromes = []; let cleaning; let stopped;
 const fail = (stage, text) => { problems.push(`${stage}: ${text}`); console.log(`  ✗ ${text}`); };
 const seconds = (since) => `${Math.round((Date.now() - since) / 1000)}s`;
 
 rmSync(out, { recursive: true, force: true }); mkdirSync(join(out, 'logs'), { recursive: true });
 const netLog = join(out, 'logs/outside-connections.log'); writeFileSync(netLog, '');
+// Chrome's profiles and Playwright's temp folders, the gate's and its checks', all go into one folder of the gate's own. On a busy Mac a check can be
+// killed (3 s after it was asked to stop) before its Playwright has closed its Chrome and deleted the profile: the cleanup ends whatever still uses
+// this folder, and the exit deletes it.
+const temp = mkdtempSync(join(tmpdir(), 'ntc-gate-')); process.env.TMPDIR = temp;
+process.on('exit', () => { try { rmSync(temp, { recursive: true, force: true, maxRetries: 3 }); } catch { /* nothing more to do while exiting */ } });
 const key = join(out, 'key.pem'); const cert = join(out, 'cert.pem');
 execFileSync('/usr/bin/openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-keyout', key, '-out', cert, '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], { stdio: 'ignore' });
 
@@ -117,7 +122,7 @@ async function pages() {
   const extra = git('ls-files', '-z', '-o', '--exclude-standard').split('\0').filter(Boolean);
   if (extra.length) console.log(`  note: not in git yet, commit them with the change: ${extra.slice(0, 12).join(', ')}${extra.length > 12 ? ` … (${extra.length})` : ''}`);
   const shop = await openShop('shop', { SITE_ORIGINS: `https://brucewaynelin.github.io,${site.url.slice(0, -1)}` });
-  const seen = new Console(); const browser = await openChrome(shop.api.port); stops.push(() => browser.close());
+  const seen = new Console(); const browser = await openChrome(shop.api.port); chromes.push(browser);
   await openForBusiness({ browser, api: shop.api.url, devKey: DEV_KEY });
 
   let since = Date.now(); console.log('▸ core loop and browser checks');
@@ -136,11 +141,11 @@ async function pages() {
     const baseRoot = join(server, '.gate/base'); mkdirSync(baseRoot); // inside server/, so the release's server code finds node_modules
     execFileSync('/bin/sh', ['-c', 'git -C "$1" archive "$2" | tar -x -C "$3"', 'sh', root, base, baseRoot]);
     const before = await startSite(baseRoot, git('ls-tree', '-r', '-z', '--name-only', base).split('\0').filter(Boolean)); stops.push(before.close);
-    const beforeApi = await shop.startApi(baseRoot, 'release'); const beforeBrowser = await openChrome(beforeApi.port); stops.push(() => beforeBrowser.close());
+    const beforeApi = await shop.startApi(baseRoot, 'release'); const beforeBrowser = await openChrome(beforeApi.port); chromes.push(beforeBrowser);
     // A fresh Chrome on this side too: the smoke's Chrome has the logo decoded at full size (logo.browser.mjs) and draws it scaled down a little differently.
-    const afterBrowser = await openChrome(shop.api.port); stops.push(() => afterBrowser.close());
+    const afterBrowser = await openChrome(shop.api.port); chromes.push(afterBrowser);
     const screens = new Console(); const expected = (option('expect') || '').split(',').filter(Boolean);
-    const r = await compareScreens({ before: { browser: beforeBrowser, open: () => openChrome(beforeApi.port), site: before.url }, after: { browser: afterBrowser, open: () => openChrome(shop.api.port), site: site.url, seen: screens }, devKey: DEV_KEY, kept, pages: files.filter((f) => /^[^/]+\.html$/.test(f)), dir: join(out, 'screens') });
+    const r = await compareScreens({ before: { browser: beforeBrowser, open: () => openChrome(beforeApi.port), site: before.url }, after: { browser: afterBrowser, open: () => openChrome(shop.api.port), site: site.url, seen: screens }, devKey: DEV_KEY, kept, pages: files.filter((f) => /^[^/]+\.html$/.test(f)), dir: join(out, 'screens'), stopping: () => Boolean(cleaning) });
     for (const s of r) {
       if (s.error) fail('screens', `${s.name}: ${s.error}`);
       else if (s.changed && expected.includes(s.name)) console.log(`  ✓ ${s.name} changed, as expected`);
@@ -159,9 +164,15 @@ async function pages() {
 // one cleanup, whoever asks first: the end of the run and a signal wait for the same one (`cleaning` is declared at the top)
 const cleanup = () => (cleaning ||= (async () => {
   for (const c of running) killGroup(c);
-  for (const stop of stops.splice(0).reverse()) await Promise.race([Promise.resolve().then(stop).catch(() => {}), new Promise((ok) => setTimeout(ok, 5000))]);
+  const capped = (stop) => Promise.race([Promise.resolve().then(stop).catch(() => {}), new Promise((ok) => setTimeout(ok, 5000))]);
+  // the Chromes all at once: on a busy Mac each can take the whole 5 s, and one after another they took longer than a Ctrl-C should
+  await Promise.all(chromes.splice(0).map((b) => capped(() => b.close())));
+  for (const stop of stops.splice(0).reverse()) await capped(stop); // then the rest in order: an API stops before its database (closed under it, the database throws)
   for (let i = 0; i < 30 && running.size; i++) await new Promise((ok) => setTimeout(ok, 100)); // up to 3 s for the checks to end, then KILL
   for (const c of running) signalGroup(c, 'SIGKILL');
+  for (const line of execFileSync('/bin/ps', ['-axww', '-o', 'pid=,command='], { encoding: 'utf8' }).split('\n')) { // a killed check's Chrome
+    if (line.includes(`${temp}/`)) try { process.kill(+line.trim().split(' ')[0], 'SIGKILL'); } catch { /* already gone */ }
+  }
 })());
 // `on`, not `once`: a second Ctrl-C must not kill the gate before it has closed what it started. Exit 128 + the signal's number, as a shell does.
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { if (stopped) return; stopped = signal; console.log(`\nFAIL · stopped by ${signal}`); cleanup().finally(() => process.exit(128 + osConstants.signals[signal])); });

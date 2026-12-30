@@ -77,12 +77,13 @@ function difference(a, b) {
   return n || size ? { text: `${size}${n} pixels`, diff, big: !!size || n > 5000 } : null; // the logo noise has never been over 400 pixels
 }
 
-export async function compareScreens({ before, after, devKey, kept, pages, dir }) {
+export async function compareScreens({ before, after, devKey, kept, pages, dir, stopping = () => false }) {
   mkdirSync(dir); const all = Object.entries(screens(kept)); const jobs = [];
   for (const [name, spec] of all) for (const [size, device] of [['phone', PHONE], ['desktop', DESK]]) jobs.push({ name: `${name}-${size}`, spec, device });
   const results = pages.filter((p) => !all.some(([, [path]]) => path.split(/[?#]/)[0] === p)).map((p) => ({ name: p, error: 'this page has no screen yet: add it to the list in server/qa/gate/screens.mjs' }));
   const worker = async () => {
-    for (let job = jobs.shift(); job; job = jobs.shift()) {
+    // a stopped gate starts no more screens and compares none: each would open pages in a closing Chrome and hold up the cleanup
+    for (let job = jobs.shift(); job && !stopping(); job = jobs.shift()) {
       try {
         let last;
         // A difference has to be there three times. The last time each side gets a Chrome of its own that has drawn nothing else:
@@ -95,6 +96,7 @@ export async function compareScreens({ before, after, devKey, kept, pages, dir }
           const side = (s, i) => (fresh ? { ...s, browser: fresh[i] } : s);
           const [a, b] = await Promise.all([take(side(before, 0), job.name, job.spec, job.device, devKey), take(side(after, 1), job.name, job.spec, job.device, devKey)])
             .finally(() => fresh && Promise.all(fresh.map((x) => x.close())));
+          if (stopping()) break;
           last = difference(a, b); if (!last) break;
           for (const [kind, png] of [['before', a], ['after', b], ['diff', last.diff]]) writeFileSync(join(dir, `${job.name}.${kind}.png`), PNG.sync.write(png));
           if (round === 1 && last.big) break; // too big to be that noise: no need for the third time

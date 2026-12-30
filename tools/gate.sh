@@ -7,7 +7,7 @@
 #   tools/gate.sh --only=tests,smoke        part of it while working (tests, smoke, screens); not enough for a push
 #   tools/gate.sh --selftest                the gate's own checks: a screen waits until its page is ready, however busy the Mac (slow data after a click,
 #                                           lazy pictures, the loading cover), and the logo is drawn the same however full the page; stopped by Ctrl-C,
-#                                           kill or a closed terminal, it leaves nothing running (about 2½ minutes)
+#                                           kill or a closed terminal, it leaves nothing running (about 3 minutes)
 #
 # What it does, all on this Mac, without the QA stage, AWS or the live site:
 #   tests    every server/qa/*.test.mjs, against server/index.mjs on a local database

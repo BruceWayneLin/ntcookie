@@ -1,10 +1,10 @@
 // Self-test: a gate stopped from outside (Ctrl-C, kill, a closed terminal) must leave nothing behind.
-//   node qa/gate/selftest-signals.mjs            all cases, about two minutes (run from server/, Node 22)
+//   node qa/gate/selftest-signals.mjs            all cases, about three minutes (run from server/, Node 22)
 //   node qa/gate/selftest-signals.mjs int-group  one case
 // Each case starts `tools/gate.sh --only=smoke` (or tests, or smoke,screens) in a process group of its own, waits for a moment when Chrome is up,
 // sends the signal (to the whole group, as Ctrl-C does, or to the gate alone, as kill does) and then FAILS if the gate
 // did not say FAIL with the usual exit code, took too long, or left any process it started (Chrome, local API, checks)
-// or any Chrome profile or Playwright temp folder.
+// or anything in its TMPDIR (Chrome profiles, Playwright temp folders).
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,6 +20,9 @@ const CASES = {
   'int-screens': { signal: 'SIGINT', group: false, when: 'screens', code: 130, only: 'smoke,screens' }, // kill -INT while the screens are compared
   'term-pid': { signal: 'SIGTERM', group: false, when: 'checks', code: 143 }, // kill <gate>
   'hup-pid': { signal: 'SIGHUP', group: false, when: 'chrome', code: 129 }, // the terminal closed
+  // kill -INT while the checks are too busy to answer (frozen here, as a loaded Mac can starve them): the gate kills a check 3 s after asking
+  // it to stop, before its Playwright has closed its Chrome and deleted the profile (12-30: 3 of 6 self-tests left one under a load of 60-90)
+  'int-busy': { signal: 'SIGINT', group: false, when: 'check-chrome', code: 130, freeze: true },
 };
 const pick = process.argv.slice(2); const names = pick.length ? pick : Object.keys(CASES);
 const bad = names.filter((n) => !CASES[n]); if (bad.length) { console.log(`FAIL: no case ${bad.join(', ')} (${Object.keys(CASES).join(', ')})`); process.exit(2); }
@@ -47,13 +50,17 @@ async function runCase(name) {
     checks: () => procs.some((p) => /\.browser\.mjs/.test(p.command)),
     tests: () => procs.some((p) => /\.test\.mjs/.test(p.command)),
     screens: () => text.includes('▸ screens') && procs.filter((p) => /Google Chrome/.test(p.command) && !/--type=/.test(p.command)).length >= 2,
+    'check-chrome': () => procs.some((p) => /Google Chrome/.test(p.command) && !/--type=/.test(p.command) && checksIn(procs).includes(p.ppid)),
   })[c.when]();
+  const checksIn = (procs) => procs.filter((p) => /\.browser\.mjs/.test(p.command)).map((p) => p.pid);
+  // up to 10 minutes: a busy Mac (a load of 300) took almost 5 to get to the screens
   const t0 = Date.now(); let fired = 0;
-  while (!done && Date.now() - t0 < 150_000) { if (ready(scan())) { fired = Date.now(); break; } await sleep(50); }
+  while (!done && Date.now() - t0 < 600_000) { if (ready(scan())) { fired = Date.now(); break; } await sleep(50); }
   const fails = [];
   if (!fired) { fails.push(done ? 'the gate ended before the moment came' : 'the moment never came'); try { process.kill(-child.pid, 'SIGKILL'); } catch {} }
   else {
-    await sleep({ checks: 1500, screens: 3000 }[c.when] || 0); scan(); // let the checks' Chromes come up too
+    await sleep({ checks: 1500, screens: 3000 }[c.when] || 0); const procs = scan(); // let the checks' Chromes come up too
+    if (c.freeze) for (const pid of checksIn(procs)) { try { process.kill(pid, 'SIGSTOP'); } catch {} }
     try { process.kill(c.group ? -child.pid : child.pid, c.signal); } catch {}
     if (c.twice) { await sleep(300); try { process.kill(c.group ? -child.pid : child.pid, c.signal); } catch {} }
     // a watcher keeps recording what the gate still starts while it stops
@@ -66,15 +73,16 @@ async function runCase(name) {
       const took = Date.now() - fired; if (took > 20_000) fails.push(`took ${Math.round(took / 1000)} s to stop`);
     }
   }
-  await sleep(2000); // Chrome's helpers end a moment after Chrome
+  // Chrome's helpers end a moment after Chrome: up to 10 s on a busy Mac
+  for (const t1 = Date.now(); Date.now() - t1 < 10_000 && alive(seen).length;) await sleep(200);
   const left = alive(seen);
   for (const [pid, command] of left) fails.push(`left running: ${pid} ${command.slice(0, 160)}`);
   const profiles = [...new Set([...seen.values()].flatMap((cmd) => [...cmd.matchAll(/--user-data-dir=(\S+)/g)].map((m) => m[1])))];
   for (const dir of profiles) if (existsSync(dir)) fails.push(`left the Chrome profile ${dir}`);
-  for (const f of readdirSync(temp)) if (/^playwright[-_]/.test(f) && !profiles.includes(join(temp, f))) fails.push(`left the temp folder ${join(temp, f)}`);
+  for (const f of readdirSync(temp)) if (!profiles.includes(join(temp, f))) fails.push(`left ${join(temp, f)} in its temp folder`);
   for (const [pid] of left) { try { process.kill(pid, 'SIGKILL'); } catch {} } // tidy up after a failed case
   rmSync(temp, { recursive: true, force: true });
-  console.log(`${fails.length ? '✗' : '✓'} ${name}: ${c.signal} to the ${c.group ? 'group' : 'gate'} when ${{ chrome: 'Chrome starts', checks: 'the browser checks run', tests: 'the tests run', screens: 'the screens are compared' }[c.when]} · ${seen.size} processes, ${profiles.length} profiles seen`);
+  console.log(`${fails.length ? '✗' : '✓'} ${name}: ${c.signal} to the ${c.group ? 'group' : 'gate'} when ${{ chrome: 'Chrome starts', checks: 'the browser checks run', 'check-chrome': 'the browser checks are too busy to answer', tests: 'the tests run', screens: 'the screens are compared' }[c.when]} · ${seen.size} processes, ${profiles.length} profiles seen`);
   for (const f of fails) console.log(`    ${f}`);
   if (fails.length) console.log(`    gate output: ${text.trim().split('\n').slice(-6).join(' | ').slice(0, 600)}`);
   return fails.length === 0;
